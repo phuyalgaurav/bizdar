@@ -7,8 +7,8 @@
 | D01 | PostgreSQL is the authoritative business/evidence/outcome store | Relational integrity, provenance, and reproducible ranking outweigh an early distributed design |
 | D02 | Go fetcher/scheduler + Python ML/API | Uses each language where useful; shared contracts prevent divergent scoring logic |
 | D03 | Single-host deployment first | Meets the no-provider-spending constraint; availability and scale are bounded by existing hardware |
-| D04 | K2-Type is the primary model evaluation candidate | Matches the user's roughly 900M requirement; runtime feasibility and domain advantage remain gates |
-| D05 | GLiNER remains a feasible lightweight/multilingual challenger | Gives a practical alternative if K2 hardware/quality does not fit; no silent substitution |
+| D04 | IFM/K2-Type-0.9B is the selected runtime decision model | Explicit user selection on 16 October; hardware compatibility, task quality, and Laya superiority remain separate gates |
+| D05 | GLiNER/Laya remain offline comparison baselines | No automatic replacement of the selected K2 runtime; unsupported work remains pending/unknown |
 | D06 | A model extracts decisions; supervised economics rank sales actions | Public text confidence does not directly measure willingness to pay |
 | D07 | Need and sales priority are separate views | High technical need alone can target businesses unlikely to buy |
 | D08 | Unique ranks, honest equal probabilities | Total ordering is a product requirement; fabricated score uniqueness is not |
@@ -20,6 +20,8 @@
 | D14 | Autonomous acquisition is mandatory from the first release | Bundled catalog roots bootstrap search; datasets, new catalog links, mappings, refreshes, and provisional ranks require no user imports |
 | D15 | Known-compatible sources auto-admit; ambiguous candidates are isolated | Source uncertainty must not force per-dataset onboarding or stop the whole mission |
 | D16 | Adaptive discovery is measured against a simple scheduler | Novel usable entities and actual resource use matter; paper benchmarks do not establish Bizdar's advantage |
+| D17 | Self-hosted SearXNG is the selected web-search service | Adds web discovery without a paid search API; engine availability and upstream fan-out remain constraints |
+| D18 | Progressive deep crawling is the target profile | Search, sitemap traversal, 8/20/50-page inspection, selective rendering, and change detection increase useful coverage; site limits and global resources still apply |
 
 ## Open choices with defaults
 
@@ -45,7 +47,8 @@ These defaults allow engineering planning to continue. They are not facts about 
 | No willingness despite real need | Replies reject relevance/budget/timing | Narrow offer/segment, record reasons, use actual outcomes |
 | Label scarcity | Few matured paid outcomes | Keep purchase probabilities provisional, pool carefully, continue learning curves |
 | Vendor benchmark fails to transfer | Good public benchmark, weak Bizdar precision | Domain test before model promotion; retain strongest feasible baseline |
-| K2 cannot run on available hardware | CUDA-only path or memory/runtime failure | Benchmark local alternative; implement and test portability only if worthwhile |
+| K2 cannot run on available hardware | CUDA-only path or memory/runtime failure | Implement/test K2 compatibility on existing resources or report unresolved deployment; no silent alternate model |
+| Search fan-out hides costs/load | One local search produces several upstream calls | Per-engine health, conservative/exact accounting labels, explicit upstream budget integration |
 | Overconfident prediction | Reliability curve drifts; high-confidence errors | Recalibration/abstention and campaign-specific monitoring |
 | Feedback selection bias | Only top-ranked accounts receive labels | Stratified exploration, propensities, randomized policy evaluation |
 | Capacity bottleneck | Sales grow but delivery overruns destroy margin | Capacity-constrained selection, scoped offers, recorded actual effort |

@@ -28,7 +28,17 @@ Compare round-robin catalog queries, lexical priority, and the proposed adaptive
 
 Initial quality targets: admitted-dataset usefulness precision at least 95%, accepted identity-critical mapping precision at least 98%, and zero observed policy bypasses or private-network fetches in adversarial tests. Report sample sizes, intervals, abstention, automatic coverage, and resource use; these are release targets, not achieved guarantees. Tune automatic thresholds on development data only. A mapper that rejects everything cannot pass a discovery demonstration. Human audits score the output after autonomous execution and must not secretly repair inputs to make it pass.
 
+Private-network rejection applies to fetched URLs, redirects, and browser/engine destinations. Dedicated trusted-service clients may reach the configured private SearXNG/K2 endpoints; test that an untrusted result cannot reuse this exception to select another local destination.
+
 Inject aggregates with plausible titles, column swaps, cross-country address formats, license renewal duplicates, signed asset URLs, pagination loops, HTTP 200 with API failure, redirects, malformed archives, and delayed scheduler rewards. Candidate failures must produce traceable reasons while other sources continue. Historical replay recall is meaningful only within its labeled source graph; open-web/global recall is unknown. Discovery success does not establish buying propensity.
+
+## Selected-stack search and deep-crawl evaluation
+
+Run K2-Type as the selected runtime; comparison models are offline baselines. Compare catalog-only acquisition with catalog plus private SearXNG at matched global resource budgets. Test a disabled JSON format, timeout, empty response, partial engine suspension, stale cache, unsupported locale, duplicate result URLs, poisoned snippets, and search outage with direct-catalog continuation. Record query/page/engine configuration, captured responses, available engine attribution, and exact versus conservatively reserved upstream work.
+
+Compare eight-page inspection against progressive 20/50-page domain passes using the same eligible domains and matched request/byte/CPU allowances. Count supported new claims, official-site precision, useful new opportunities, unknowns, duplicate content, browser/model time, and evidence freshness. Cover multi-branch allowance sharing, sitemap loops, faceted URLs, delayed pages, rendered evidence, public PDFs, Retry-After, resource saturation, and opt-out persistence. Higher page count alone is not a success metric. Keep the [canonical profile](../data-acquisition/search-and-deep-crawl-plan.md) version with every run.
+
+K2 failure must leave model-dependent results pending/unknown and preserve the model revision; no hidden GLiNER/Laya substitution. Deterministic acquisition may continue within a bounded backlog. Configured service availability and published source/model metrics do not establish that this selected stack works until these checks are executed.
 
 ## Labeling program
 

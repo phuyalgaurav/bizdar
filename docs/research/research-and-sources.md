@@ -1,6 +1,6 @@
 # Research evidence and source register
 
-**Model/source baseline reviewed: 13 October 2026; autonomous discovery research added: 14 October 2026.** Sources below are primary model releases, author research, project documentation, or regulators. Model-card benchmarks are publisher reports. No models, research experiments, business acquisition pipelines, or sales experiments were reproduced during this documentation task. Three read-only catalog metadata probes were performed; their limited results are recorded in the discovery specification.
+**Model/source baseline reviewed: 13 October 2026; discovery research added: 14 October; K2/SearXNG/deep-crawl selection: 16 October 2026.** Sources below are primary model releases, author research, project documentation, or regulators. Model-card benchmarks are publisher reports. No models, research experiments, business acquisition pipelines, or sales experiments were reproduced during this documentation task. Three read-only catalog metadata probes were performed; their limited results are recorded in the discovery specification.
 
 ## Evidence standard
 
@@ -12,7 +12,7 @@ Source status means: **selected** for the plan; **candidate** requiring local ev
 
 | ID | Primary source | What it informs | Status and limit |
 |---|---|---|---|
-| R01 | [IFM K2-Type-0.9B release](https://huggingface.co/IFM/K2-Type-0.9B) | Primary typed System 1 candidate | Candidate; use the detailed [model plan](../models/system-one-model-plan.md), not a claim of proven lead accuracy |
+| R01 | [IFM K2-Type-0.9B release](https://huggingface.co/IFM/K2-Type-0.9B) | Selected typed System 1 runtime | User-selected; use the [model plan](../models/system-one-model-plan.md); deployment/quality are unverified |
 | R02 | [K2 decision server](https://huggingface.co/IFM/K2-Type-0.9B/blob/0648c43e30d20d85b621e3604c397f8af4d5b1de/jev/serve.py) and [pointer-head implementation](https://huggingface.co/IFM/K2-Type-0.9B/blob/0648c43e30d20d85b621e3604c397f8af4d5b1de/jev/model.py) | Device assumptions, output precision, adapter semantics | Source inspected; no execution or portability claim |
 | R03 | [GLiNER2.5-Decide](https://huggingface.co/fastino/GLiNER2.5-Decide) and [multilingual release](https://huggingface.co/fastino/GLiNER2.5-multi-Decide) | Smaller decision alternatives and language routing | Candidate; publisher benchmark differs from K2's benchmark |
 | R04 | [Laya release](https://huggingface.co/convaiinnovations/laya) and [code/benchmark documentation](https://github.com/LeonaDavinci/laya-system-one) | Fair baseline and configuration pitfalls | Reference/baseline; generic confidence is not paid-conversion probability |
@@ -73,6 +73,11 @@ The [detailed research review](autonomous-discovery-research.md) records the met
 | R40 | [DCAT-US metadata schema](https://resources.data.gov/resources/dcat-us/) | Consume compatible catalog feeds; unknown metadata remains unknown |
 | R41 | [schema.org Dataset](https://schema.org/Dataset) | Structured publisher metadata; validate actual resource content and permissions |
 | R42 | [DuckDB Parquet processing](https://duckdb.org/docs/current/data/parquet/overview) | Local projection/filtering; measured transfer caps still apply |
+| R43 | [SearXNG project/license](https://github.com/searxng/searxng) | Selected private self-hosted metasearch service; record AGPL notices and upstream dependencies |
+| R44 | [SearXNG Search API](https://docs.searxng.org/dev/search_api.html) | JSON search endpoint, query/locale/page contracts; results require underlying source validation |
+| R45 | [SearXNG outgoing settings](https://docs.searxng.org/admin/settings/settings_outgoing.html) | Bound outbound pools/timeouts and account for engine fan-out; pool size is not a whole-stack request budget |
+| R46 | [SearXNG limiter](https://docs.searxng.org/admin/searx.limiter.html) | Incoming protection uses Valkey; separate private-client access from upstream throttling |
+| R47 | [SearXNG search settings](https://docs.searxng.org/admin/settings/settings_search.html) | Enable JSON and preserve suspension on engine failures/access blocks |
 
 These are design references, not a requirement to install each research repository. Reuse of code or weights requires its own license and runtime check. The baseline does not require paid search, paid LLM calls, or a generative agent framework.
 
@@ -94,7 +99,7 @@ mmBERT declares MIT and TabICL declares BSD-3-Clause in their linked cards. Soft
 
 | Claim | Current status | What would establish it |
 |---|---|---|
-| K2-Type matches the user's approximately 900M reference | Strong identification hypothesis | User confirmation if a different model was intended |
+| K2-Type is the runtime model | Explicit user selection on 16 October 2026 | Hardware and domain acceptance remain unexecuted; selection does not prove accuracy |
 | K2-Type beats Laya for Bizdar | Unproven | Paired task/language-specific held-out comparison |
 | Bizdar predicts who will buy | Unproven | Matured outcomes, calibrated models, prospective policy test |
 | Rankings yield more contribution | Unproven | Comparable sales-effort experiment with collected cash and costs |
@@ -103,6 +108,7 @@ mmBERT declares MIT and TabICL declares BSD-3-Clause in their linked cards. Soft
 | International coverage is complete | Not claimed | No realistic complete global ground truth currently defined |
 | Bizdar autonomously finds and ingests datasets | Required, not implemented | Empty-database bootstrap plus held-out catalog/dataset/mapping tests without user dataset inputs |
 | Adaptive crawling improves acquisition efficiency | Unproven domain adaptation | More useful novel entities at comparable requests, bytes, CPU, and correctness than simple scheduling |
+| SearXNG plus deeper crawling improves useful coverage | Selected design, unproven gain | Matched-budget catalog/search and 8/20/50-page experiments with supported-evidence metrics |
 | Documentation structure and local links | Static checks performed at handoff | Link targets and fenced blocks checked; no application/runtime correctness implied |
 
 ## Refresh policy

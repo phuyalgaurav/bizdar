@@ -7,6 +7,8 @@ Use a single-host modular application with PostgreSQL as the system of record. I
 ```mermaid
 flowchart TD
     M[Service mission and resource budget] --> S[Coverage planner]
+    S --> Q[Private self-hosted SearXNG]
+    Q --> A[Catalog search and linked source discovery]
     S --> A[Catalog search and linked source discovery]
     A --> V[Policy, schema, and sample validation]
     V --> B[Automatic mapping and regional ingestion]
@@ -32,11 +34,12 @@ flowchart TD
 | Component | Language / technology | Responsibility |
 |---|---|---|
 | Mission and source planning | Python, PostgreSQL state | Select market cells, expand queries, evaluate coverage/yield, schedule adaptive probes and refreshes |
+| Web search | Private self-hosted SearXNG; Go client | Find datasets, catalogs, official sites, and public timing/intent signals; cache responses and account for upstream fan-out |
 | Catalog discovery | Go HTTP workers and STAC/CKAN/DCAT/HTML adapters | Find releases, dataset distributions, and new catalog links; persist cursors, budgets, and discovery lineage |
 | Admission and regional ingestion | Python, DuckDB, Arrow where needed | Validate row granularity and permissions, infer declarative mappings, read selected columns/regions, stream validated batches to PostgreSQL |
 | Fetch and scheduler | Go standard HTTP stack, pgx, HTML parser | URL normalization, robots policy, DNS/network safety, retries, content limits, job leases |
 | Browser inspection | Python Playwright | Render the small subset needing JavaScript; mobile screenshots and non-submitting journey checks |
-| Extraction and features | Python, Pydantic, HTML parsing, K2-Type decision adapter; optional GLiNER extraction | Evidence spans, categorical decisions, deterministic numeric features, uncertainty |
+| Extraction and features | Python, Pydantic, HTML parsing, selected K2-Type runtime | Evidence spans, categorical decisions, deterministic numeric features, uncertainty; comparison models remain offline |
 | Ranking and evaluation | Python, CatBoost, scikit-learn; optional TabICLv2 | Supervised outcomes, calibration, snapshot generation, evaluation reports |
 | Operator API/UI | Python FastAPI and templates | Review, corrections, query/filter/export, outcome entry, local authentication |
 | Storage and queue | PostgreSQL 18 baseline | Relational integrity, job ownership, evidence metadata, forecasts, sales history |
@@ -55,6 +58,8 @@ Discovery jobs additionally reference `mission_id`, `discovery_run_id`, `catalog
 
 Python parsers read staged local files by default. Remote Parquet optimization requires a validated Go-mediated asset/range gateway with the same network safety and budget accounting; otherwise oversized assets are deferred. Browser network isolation must likewise cover subresources and redirects. A library's internal HTTP client is not an exemption from global request/byte limits.
 
+SearXNG is an explicit additional network-owning service. Its upstream engine traffic participates in the shared egress budget through tested instrumentation/conservative reservations; one local query is not one upstream request. Fixed private search/model endpoints use a separate trusted-service client; arbitrary fetched URLs cannot reach local services. The [search and deep-crawl plan](../data-acquisition/search-and-deep-crawl-plan.md) owns fan-out accounting, progressive 8/20/50-page inspection, and adaptive concurrency profiles.
+
 Transaction boundary: claim a job, commit, perform network/ML work outside the transaction, then commit the result and follow-up jobs atomically. A unique operation key makes repeated delivery idempotent. An expired lease can be reclaimed; stale workers cannot complete a reclaimed job because completion checks the lease token. Files are written to temporary paths then renamed atomically before referencing them in committed metadata. A cleanup routine finds unreferenced files.
 
 Processing is **at least once**. Business records, evidence artifacts, and ranking membership are protected by explicit uniqueness constraints. Do not claim exactly-once HTTP requests or exactly-once delivery across crashes.
@@ -72,7 +77,8 @@ Blocked sources create `source_unavailable`, `rate_limited`, or `policy_blocked`
 ## Efficiency strategy
 
 - Reuse a pooled HTTP transport; respect a shared per-host request budget across workers.
-- Fetch cheap HTML before rendering. Skip unchanged content with conditional requests where supported.
+- Fetch cheap HTML before rendering. Skip unchanged content with conditional requests where supported; expand relevant site inspection progressively when new evidence continues to appear.
+- Cache SearXNG results by query/locale/engine configuration and suspend failing engines without changing to paid search or evading their blocks.
 - Cache extraction by artifact hash + model revision + schema version; cache deterministic features by code/config revision.
 - Batch and length-bucket model inputs. Keep models resident within a fixed memory budget; avoid loading a model per lead.
 - Recompute only affected opportunities when evidence or offer economics change.

@@ -2,6 +2,8 @@
 
 **Reviewed: 14 October 2026.** These readings extend the [source register](research-and-sources.md). Methods and limitations were inspected in the primary papers; no paper's experiments were reproduced. The proposed system is specified in [autonomous source discovery](../data-acquisition/autonomous-source-discovery.md).
 
+**Stack selection, 16 October 2026:** K2-Type is now the selected runtime model, and self-hosted SearXNG is the selected web-search service. The [search and deep-crawl plan](../data-acquisition/search-and-deep-crawl-plan.md) adds progressive site inspection, adaptive resource profiles, and engine fan-out accounting. The paper adaptations below remain unvalidated engineering hypotheses.
+
 ## Efficient Crawling for Scalable Web Data Acquisition — February 2026
 
 [Primary paper, extended version](https://arxiv.org/html/2602.11874v1). Read the problem definition, action grouping, URL reward estimator, sleeping-bandit algorithm, and evaluation setup. Its crawler groups links by DOM paths, learns which groups expose target files, and handles groups becoming unavailable. Experiments use statistical-data acquisition and cached web resources for comparisons. This supports adaptive exploration under a request budget, but finding a statistical file is not equivalent to finding active businesses.

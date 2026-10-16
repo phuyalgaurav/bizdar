@@ -1,6 +1,6 @@
 # Bizdar implementation plan
 
-**Planning baseline:** 14 October 2026. **Owner:** project operator. **Implementation status:** not started. **Market:** international. **Hardware:** undecided.
+**Planning baseline:** 16 October 2026. **Owner:** project operator. **Implementation status:** not started. **Market:** international. **Hardware:** undecided.
 
 ## Product decision
 
@@ -21,12 +21,13 @@ A business can have severe need and low commercial priority. A functioning websi
 | Automatically find datasets and businesses | Bundled catalog roots, linked-catalog discovery, STAC/CKAN/DCAT metadata, bounded previews, automatic mappings, adaptive source scheduling | Fresh database reaches ranked leads without user dataset inputs; held-out datasets/catalogs are discovered and invalid sources are skipped |
 | PostgreSQL contains the businesses and their data | Canonical businesses, locations, source observations, contacts, service opportunities, predictions, rank snapshots, and outcomes | Identity audit, provenance coverage, integrity checks, and restore drill |
 | Actual ranking, with unique positions | Learned need and outcome models; explicit provisional cold start; deterministic total ordering within each saved cohort | Better top-of-list quality and commercial results than simple baselines |
-| A System 1 model better than Laya | K2-Type-0.9B is the primary evaluation candidate; GLiNER2.5-Decide is the lightweight/multilingual challenger | Paired, held-out comparison against correctly configured Laya on Bizdar data |
+| Selected System 1 model: K2-Type | IFM/K2-Type-0.9B is the required runtime decision model; Laya/GLiNER are comparison baselines | Hardware/adapter correctness, evidence accuracy, and held-out Laya comparison; selection does not establish superiority |
+| Self-hosted search and deeper crawling | Private SearXNG plus direct catalogs; progressive 8/20/50-page inspection and resource-adaptive breadth | Useful evidence gain, search-engine availability, upstream fan-out accounting, and no access-control bypass |
 | $0 required software and APIs | Local inference and PostgreSQL; open data; no mandatory paid search, SaaS, proxy, or model provider | Dependency/license manifest and a run without billable services |
 | Python + Go | Go manages fetching and scheduling; Python manages extraction, features, ML, and the operator API | Measured profiles, bounded resources, cross-language contract tests |
 | Revenue-oriented production work | Small market pilot, specific offers, real sales outcomes, recovery and observability | Collected contribution and operator time, not a large scraped row count |
 
-The roughly 900M candidate identified during research is **IFM/K2-Type-0.9B**. The [model plan](models/system-one-model-plan.md) documents its exact revision, hardware limitations, and comparison protocol. GLiNER2.5-Decide remains a useful challenger. Published results use different evaluation suites; do not compare their percentages as if they were one leaderboard.
+The user has selected **IFM/K2-Type-0.9B** and **self-hosted SearXNG**. The [model plan](models/system-one-model-plan.md) documents the pinned model, hardware limitations, and comparison protocol; comparison models do not replace the selected runtime automatically. The [search and deep-crawl plan](data-acquisition/search-and-deep-crawl-plan.md) defines search integration and the current resource profiles. Published model results use different suites; do not compare them as one leaderboard.
 
 ## Documentation map
 
@@ -36,6 +37,7 @@ The roughly 900M candidate identified during research is **IFM/K2-Type-0.9B**. T
 | [architecture](architecture/system-architecture.md) | Component boundaries, Go/Python responsibilities, contracts, and failure handling |
 | [data-acquisition](data-acquisition/discovery-and-evidence-plan.md) | Discovery, source permissions, identity matching, crawling, and evidence quality |
 | [autonomous source discovery](data-acquisition/autonomous-source-discovery.md) | Catalog search, automatic market selection, source admission, mapping, adaptive frontier, and continuation |
+| [search and deep crawling](data-acquisition/search-and-deep-crawl-plan.md) | Self-hosted SearXNG, query families, K2 handoffs, progressive depth, adaptive concurrency, and canonical resource profiles |
 | [database](database/postgres-schema-plan.md) | Relational schema, invariants, indexing, transactions, and rank storage |
 | [ranking](ranking/ranking-algorithm.md) | Need prediction, cash priority, uncertainty, unique ranks, and cold start |
 | [models](models/system-one-model-plan.md) | Model selection, local inference, specialization, and Laya comparison |
@@ -49,6 +51,8 @@ The roughly 900M candidate identified during research is **IFM/K2-Type-0.9B**. T
 | [decisions](decisions/architecture-decisions.md) | Accepted architectural decisions, assumptions, risks, and open choices |
 
 The ranking implementation also has a dedicated [feature and label contract](ranking/feature-and-label-contract.md), defining inputs, missing data, provenance, and sales outcome labels.
+
+For a three-person build, use the [team ownership and parallel delivery plan](implementation/three-person-delivery-plan.md). It assigns acquisition, intelligence, and product/platform owners, shared contract stewards, and the first integration sequence.
 
 ## Intended first release
 

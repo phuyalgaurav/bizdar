@@ -1,8 +1,8 @@
 # System 1 model selection and serving plan
 
-## Primary candidate
+## Selected runtime model
 
-**Evaluate IFM/K2-Type-0.9B first.** It is the strongest match found for the user's roughly 900M reference; that identification is inferred from the description. Keep model choice behind an adapter and let Bizdar evaluation determine promotion.
+**Use IFM/K2-Type-0.9B for runtime model decisions.** The user explicitly selected it on 16 October 2026. Keep its typed decision path behind a versioned adapter, with hardware correctness and domain evaluation as release gates. Selection is confirmed; accuracy and superiority over Laya remain empirical questions.
 
 The publisher describes a non-generative typed decision model, with 1.08B stored parameters including an unused language-model head. It declares Apache-2.0, reports 176/231 correct on public JevBench, and gives H200 timings of 27 ms p50 / 60 ms p95. Training code/data are not released. The published checkpoint is English-tagged. These are publisher claims, not locally reproduced measurements. [K2-Type card](https://huggingface.co/IFM/K2-Type-0.9B)
 
@@ -28,10 +28,10 @@ The checked decision configuration sets an 8,192-token budget and supports typed
 
 | Candidate | Planned role | Selection boundary |
 |---|---|---|
-| K2-Type-0.9B | Primary English typed gap/intent/severity evaluator | Promote after hardware feasibility, evidence accuracy, calibration, and Laya comparison |
-| GLiNER2.5-Decide | CPU-oriented English decision challenger | Its publisher reports 60.2% versus Laya Router 46.6% on its English fast-decisions suite; not a Bizdar result |
-| GLiNER2.5-multi-Decide | Multilingual challenger | Per-language validation required; no automatic assumption that its English result generalizes |
-| GLiNER2.5 multi extraction checkpoint | Optional evidence-span/entity extraction | Use when deterministic extraction is inadequate; benchmark before adding another resident model |
+| K2-Type-0.9B | Selected runtime for supported typed gap/intent/severity and dataset decisions | Hardware feasibility, evidence accuracy, calibration, and Laya comparison remain release gates |
+| GLiNER2.5-Decide | Offline English comparison baseline | Publisher results are not Bizdar results; not an automatic runtime fallback |
+| GLiNER2.5-multi-Decide | Offline multilingual comparison | Does not enable unsupported runtime languages automatically |
+| GLiNER2.5 multi extraction checkpoint | Optional offline extraction experiment | Runtime evidence extraction starts with deterministic parsers and K2 decisions; adding another runtime model requires a separate decision |
 | Laya English + multilingual/router | Mandatory fair baseline | Match language, token budgets, question wording, calibration, and training opportunities |
 | mmBERT with a task head | Later compact specialist or distillation student | Base encoder is not an off-the-shelf lead scorer; requires labeled domain training |
 | CatBoost + logistic baseline | Structured need/outcome fusion | Fast discriminative models consuming evidence decisions and tabular data |
@@ -47,6 +47,8 @@ LiquidAI d1-omni-600M is a recent alternative, but its LFM-specific license is n
 
 It reads a compact evidence packet and returns bounded classifications/distributions. It does not browse, execute actions, reason over hidden finances, or invent a unique 0–100 company score. Arithmetic, event age, currencies, rank ordering, and hard policy decisions stay in deterministic code.
 
+SearXNG supplies search candidates; the Go crawler captures supporting pages; K2 evaluates extracted evidence. Search query generation uses versioned templates and observed vocabulary, with K2 choosing relevance/refinement options. One resident K2 service handles both source/schema questions and business/service questions with separate task schemas and fair queues.
+
 Use a decision schema such as: relevant business identity consistent/contradicted/unknown; website problem observed/not observed/unknown; service-fit classes; intent classes; and service-severity levels. Every schema includes an explicit unknown/insufficient-evidence option. A score question alone cannot represent missingness adequately; gate it with the evidence-sufficiency result.
 
 Extract evidence before classifying. Each packet carries observation IDs, source/date, short original-language spans, technical facts, negative evidence, and missing-field flags. Keep critical opposing evidence when reducing context. A prediction cites a packet's observations; a separate validator checks whether the claimed support exists.
@@ -57,7 +59,7 @@ Proposed initial context: 512–2,048 tokens per packet, with a few short questi
 
 Use the same resident decision model on short metadata/schema/sample packets to classify row granularity, relevance to the service mission, geography/time scope, and candidate canonical field mappings. Allowed outputs include `unknown` and `insufficient_sample`. Preserve headers, representative values, units, and evidence references; do not feed only a dataset title. A field called `business_count` must not map to a company identifier.
 
-K2-Type remains a candidate for these tasks, not a verified schema-matching model. Compare deterministic aliases/types plus lexical retrieval, K2, and the feasible Laya/GLiNER alternatives on held-out publishers and schema families. Auto-admission requires validated field semantics and policy rules, not high model confidence alone. Unsupported languages take a supported challenger route or remain unresolved while other datasets continue.
+K2-Type is selected for these tasks but is not yet verified as a schema-matching model. Compare deterministic aliases/types plus lexical retrieval, K2, and offline Laya/GLiNER baselines on held-out publishers and schema families. Auto-admission requires validated field semantics and policy rules, not high model confidence alone. Unsupported languages remain unresolved for model interpretation while structured factual ingestion and other sources continue.
 
 The model chooses among supplied interpretations and query refinements; it cannot authorize licenses, invent URLs, run generated parser code, or modify resource budgets. Adaptive frontier scheduling is ordinary stateful code over measured source yield. A generative agent loop is not required for autonomous discovery. See the [research adaptations](../research/autonomous-discovery-research.md).
 
@@ -74,7 +76,7 @@ Optional local Qwen3.5-9B can propose annotations or explain difficult cases dur
 
 ## Hardware branches
 
-Hardware is undecided. Evaluate the supported inference path on an existing CUDA machine if one is available at no new cost. Otherwise begin with a verified local GLiNER baseline and assess a K2 CPU/MPS adapter without promising CUDA-equivalent speed. If K2 cannot run within existing resources, record that constraint rather than purchasing compute or claiming success.
+Hardware is undecided. Evaluate the supported K2 path on an existing compatible CUDA machine if one is available at no new cost. Otherwise implement and verify K2 CPU/MPS compatibility before promising runtime operation. If no existing host can run K2 within the resource budget, report model deployment as unresolved; do not silently substitute GLiNER, buy compute, or claim success. Deterministic acquisition can continue while model-dependent work stays pending.
 
 The currently inspected workspace host has an Apple M4 Pro and 24 GB memory. This is an observed development option, not a deployment selection or proof that K2's stock runtime works there. Estimate weight memory separately from activations, attention masks, browser processes, database caches, and the operating system. Start with one model resident and bounded batch sizes.
 
@@ -84,4 +86,4 @@ Quantization is optional. Compare distributions, predicted labels, calibration, 
 
 Require paired out-of-time, business-grouped results, macro-F1/ordinal error for evidence decisions, Brier/log loss and calibration for probabilities, and NDCG/precision at the operator's shortlist size. Test option order, paraphrases, negative statements, missing evidence, and unsupported languages. Report p50/p95 latency, peak memory, warm-up, batch size, input length, and question count on the same hardware.
 
-The promotion target is a predeclared practically meaningful quality gain, a positive paired confidence interval where sample size allows it, and acceptable throughput/calibration. If comparison is inconclusive, say so and retain the simpler feasible candidate. See the [evaluation protocol](../evaluation/model-and-sales-evaluation.md). No candidate has been run on Bizdar data yet.
+The superiority target is a predeclared practically meaningful quality gain, a positive paired confidence interval where sample size allows it, and acceptable throughput/calibration. If comparison is inconclusive, keep the result labeled inconclusive and improve the selected K2 pipeline without claiming superiority. A failing release gate blocks the affected capability; it does not authorize automatic replacement by another model. See the [evaluation protocol](../evaluation/model-and-sales-evaluation.md). No model has been run on Bizdar data yet.

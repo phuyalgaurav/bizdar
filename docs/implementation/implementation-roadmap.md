@@ -4,6 +4,8 @@
 
 Implement the complete automatic source-discovery → acquisition → evidence → ranking workflow, then improve prediction as labels mature. A file importer plus workbench does not meet the product requirement. The current task creates documentation only. Do not treat a plan, mock, synthetic benchmark, or empty database as a production delivery.
 
+For three developers, follow the [ownership and parallel delivery plan](three-person-delivery-plan.md). Person A owns acquisition, Person B intelligence, and Person C product/platform and integration. Shared contracts and schema are agreed before parallel feature work; independent fixtures allow early work without waiting for the whole pipeline.
+
 Indicative implementation effort is 6–10 focused developer weeks for an autonomous acquisition pilot if dependencies/hardware cooperate. This is an unmeasured planning estimate, revised to include catalog discovery and automatic mappings. Novel portal support, model portability, access constraints, and evaluation can extend it. Commercial validation takes additional calendar time, including the defined 90-day payment windows. Stage gates take precedence over dates.
 
 ## M0 — Decisions and feasibility, approximately 2–4 working days
@@ -12,13 +14,13 @@ Owner roles: operator + engineer, potentially the same person.
 
 Deliverables: selected existing hardware; default international service mission; two offer definitions; multiple independent catalog roots with tested response shapes; reusable source-policy rules; pinned model/runtime manifests; automatic market-selection defaults; discovery benchmark and 200-business audit sampling plans. The product must not require the user to locate datasets, pick cities, or label every imported row.
 
-First technical spike: load K2's decision path on available compatible hardware, or document CPU/MPS work required. Compare feasible local GLiNER and Laya baselines without buying compute. Measure memory and request behavior, not just model-load success. Verify K2 adapter precision and confidence semantics.
+First technical spikes: load the selected K2 decision path on existing compatible hardware, or document and test CPU/MPS adaptation; deploy private SearXNG, enable JSON, and validate engine availability/fan-out accounting. Keep GLiNER/Laya comparisons offline. Measure actual K2 outputs, memory, and latency, plus search errors and upstream resource use.
 
-Exit: no unresolved billable dependency, a feasible local inference path, reachable public catalog mechanisms, and a defined service mission. A successful metadata probe does not establish a usable dataset. If K2 cannot run at $0 on existing resources, retain it as pending and explicitly label the feasible alternate model.
+Exit: no unresolved billable dependency, a verified local K2 decision path, a private working SearXNG JSON endpoint with bounded engine behavior, reachable catalogs, and a defined mission. Metadata probes do not establish usable datasets. If K2 cannot run on existing resources, mark the runtime gate unresolved and continue feasible deterministic work; do not silently select another model.
 
 ## M1 — Autonomous source acquisition and evidence, approximately 2–3 weeks
 
-Implement mission/run/catalog/dataset/distribution/mapping/frontier storage, the Go bounded fetcher, STAC and CKAN adapters, DCAT/structured-link discovery, automatic query planning, policy gates, sampled granularity checks, declarative mapping validation, and resumable ingestion. Add reversible identity resolution and business enrichment. Begin with round-robin scheduling; test adaptive scheduling against it after usable yield can be measured. Target 1,000–5,000 automatically discovered locations across selected cells, subject to measured coverage and resource limits.
+Implement mission/run/catalog/dataset/distribution/mapping/frontier and search/crawl-session storage, Go fetching, SearXNG query/cache/health integration, STAC/CKAN/DCAT discovery, automatic query planning, policy gates, sampled granularity checks, mapping validation, and resumable ingestion. Add reversible identity resolution, progressive site depth, selective rendering, and shared egress accounting. Begin with round-robin source scheduling and conservative concurrency; evaluate adaptive/deep behavior against that baseline. Target 1,000–5,000 automatically discovered locations subject to measured coverage and canonical profile limits.
 
 Exit: an empty business database acquires usable entities without a user file, dataset URL, dataset ID, or mapping intervention. Find previously unspecified datasets from two publishers and traverse to a new catalog through recorded links. Aggregate-only tables, ambiguous rights, dead roots, and schema drift are isolated while other sources continue. Ingestion replay is idempotent; domains have identity evidence; jobs recover; blocked access stays unknown; backup/restore succeeds. Publish autonomous completion, yield/resource metrics, and independent quality audits with intervals and unresolved counts.
 
@@ -54,7 +56,7 @@ The planner widens research coverage automatically within configured service, la
 
 | ID | Work item | Depends on | Done when |
 |---|---|---|---|
-| B01 | Runtime/model feasibility and license manifest | M0 hardware | Exact revisions load and relevant outputs are verified locally |
+| B01 | Selected K2 runtime correctness and license manifest | M0 hardware | Pinned decision path outputs, memory/device compatibility, and precision semantics are verified locally |
 | B02 | PostgreSQL migrations/roles/backups | M0 | Restore drill and schema integrity checks pass |
 | B03 | Autonomous catalog discovery, admission, mappings, and ingestion | B01/B02/B05 | STAC/CKAN/DCAT paths find new datasets/catalogs; no per-dataset input; invalid candidates isolated; replay stable |
 | B04 | Identity and official-domain resolution | B03 | Representative labeled precision audit passes |
@@ -67,7 +69,9 @@ The planner widens research coverage automatically within configured service, la
 | B11 | Labeling and model evaluation harness | B06/B07 | Locked datasets, fair baselines, intervals, and report artifacts |
 | B12 | Learned cash priority and capacity selection | B10/B11 + matured outcomes | Prospective commercial validation supports adoption |
 | B13 | Coverage planner and adaptive source scheduling | B03/B04 | Novel entity feedback, delayed rewards, exploration, and refresh measured against round-robin |
-| B14 | Discovery replay and live-bootstrap benchmark | B03/B04/B08 | Held-out sources, automatic mappings, source outages, bounded cost, and no-dataset-input acceptance pass |
+| B14 | Discovery replay and live-bootstrap benchmark | B03/B04/B08/B15 | Held-out sources, search/catalog outages, automatic mappings, bounded cost, and no-dataset-input acceptance pass |
+| B15 | Self-hosted SearXNG and search integration | B02/B05 | Private JSON endpoint, useful search results, caches, partial engine failures, fan-out accounting, and catalog continuation verified |
+| B16 | Progressive deep crawling and adaptive resources | B04/B05/B15 | 8/20/50-page stages improve useful evidence at matched budgets; host limits, traps, rendering, and resource backoff verified |
 
 ## Verification strategy
 

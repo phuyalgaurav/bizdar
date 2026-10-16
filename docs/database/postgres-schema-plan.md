@@ -24,6 +24,9 @@ Relational columns hold keys, lifecycle states, and query-critical fields. JSONB
 | `source_releases` | `source_id`, dataset, release ID or synthetic snapshot hash, distribution/asset manifest, schema/mapping versions, ingestion run, retrieval time |
 | `discovery_frontier` | mission/catalog, normalized URL or query fingerprint, parent event, arm key, priority, state, next eligible time, depth |
 | `discovery_events` | run, ordered event ID, probe/arm, query/cursor/response hash, policy/selection decision, cost, pending/observed/censored reward, credited entity IDs, correction link |
+| `search_queries` | discovery run/mission, query template/version, normalized query, locale, engine config hash, page, request/response artifact, errors, freshness/expiry, reserved/actual upstream cost |
+| `search_results` | search query, result order, URL, title/snippet artifact reference, engine attribution where available, candidate identity/source link, verification state |
+| `crawl_sessions` | verified domain, profile/config version, 8/20/50-page stage, branch/account scope, frontier checkpoint, counts/bytes, marginal evidence gain, stop reason |
 | `source_records` | release, external ID, raw hash, original fields, canonical mapping/review state |
 | `entity_links` | left/right entity or source mapping, relation type, evidence, decision, reviewer, superseded link |
 | `web_properties` | business/location, canonical URL, registrable domain, relation and verification state |
@@ -59,6 +62,8 @@ Phase the tables by [delivery milestone](../implementation/implementation-roadma
 - Immutable release manifests reference every used distribution and mapping. Active mapping uniqueness includes source schema fingerprint, target schema version, and mapping revision. An asset URL changing content without a provider version creates a new synthetic release hash.
 - A source-policy decision has evidence, validity, rule version, and automatic/manual origin. Model confidence cannot grant permissions. Admission and contact eligibility remain independent.
 - Discovery event sequence and reward corrections are append-only. First-discovery entity credit is unique per mission/reward definition; merges issue corrections instead of double-counting yield. Missing feedback is not a zero reward.
+- Search cache identity includes normalized query, locale, engine configuration, and pagination; an engine failure is not a valid empty-result cache entry. Search snippets are candidates, not supported business observations. Retain engine attribution when supplied and mark it unknown otherwise.
+- Crawl escalation and limits are scoped to verified domain/session across branches; creating a new branch candidate cannot reset the domain's allowance. Search-engine requests and browser assets participate in request/byte reservations; local search API calls do not stand in for upstream counts.
 - `source_records` is unique on `(source_release_id, external_id)`. Cross-release matching preserves source history rather than discarding it.
 - No unique domain constraint on `businesses`; legitimate branches and shared corporate sites exist.
 - Contact deduplication is scoped to business/type/normalized value. Normalize domains case-insensitively; do not assume every email local part is case-insensitive or apply provider-specific dot stripping globally.

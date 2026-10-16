@@ -10,6 +10,7 @@ Bizdar finds its own datasets and selects city/sector slices automatically using
 
 | Source | Intended use | Access and quality boundary |
 |---|---|---|
+| Self-hosted SearXNG | Search for datasets/catalogs, official websites, businesses, and explicit public buying/timing evidence | Search results are candidates; capture underlying sources, corroborate identity, and count upstream engine traffic |
 | Overture Places | Primary international business/location seeds, candidate sites and contact fields | Read regional/column-filtered extracts; retain release, source IDs, and per-source licenses |
 | Business-owned public websites | Identity, current services, public business contact routes, and website findings | Respect source policy and robots; facts must point to captured evidence |
 | Open government business/license data | Automatically discovered supplemental business inventories and corroboration | Catalog metadata plus row samples establish granularity; registration does not prove active trade |
@@ -22,7 +23,7 @@ Overture provides free regional access and recommends bounded downloads. Its cur
 
 Retain the applicable notices from [Overture attribution and licensing](https://docs.overturemaps.org/attribution/). Keep original source lineage even when several records are merged. Common Crawl's underlying content can retain third-party rights. [Common Crawl terms](https://commoncrawl.org/terms-of-use)
 
-No required Google Maps scraping, commercial search API, purchased lead list, residential proxy, social-login session, or trial-credit dependency. Free search interfaces may support manual investigation, but the unattended pipeline must work without them. Public Nominatim is not a bulk business-discovery backend. [Nominatim usage policy](https://operations.osmfoundation.org/policies/nominatim/)
+Self-hosted SearXNG is the selected unattended web-search service, alongside direct catalog access. No required Google Maps scraping, paid search API, purchased lead list, residential proxy, social-login session, or trial-credit dependency. Search engine outages fall back to permitted catalog/cached acquisition, not a demand for user-provided datasets. Public Nominatim is not a bulk business-discovery backend. [Nominatim usage policy](https://operations.osmfoundation.org/policies/nominatim/)
 
 ## Ingestion
 
@@ -49,13 +50,13 @@ Use `verified_active`, `verified_broken`, `social_only_observed`, `not_found_aft
 
 Website creation need is unknown when discovery is unresolved. An existing active website may still have repair, conversion, content, or marketing opportunities.
 
-## Bounded crawl policy
+## Deep crawl policy
 
-Proposed pilot defaults: 8 concurrent HTTP tasks globally, 1 request per host at a time, at least 2 seconds between host requests, 15-second response deadline, 3 redirect hops, 2 MiB decoded HTML limit, 5 useful pages per domain, and a 5,000-page daily cap. Respect stricter source limits. Apply the same host ledger to robots, browser requests, and ordinary fetches.
+The selected target is the `deep` profile in the [search and deep-crawl plan](search-and-deep-crawl-plan.md): start at eight global outbound requests in flight and adapt toward 32 after profiling; inspect 8 → 20 → 50 useful HTML pages per verified business domain when new relevant evidence continues to appear. Domain-wide allowances cover all branches together. Unfamiliar hosts retain one active request and at least two seconds between starts; documented source-specific limits override defaults.
 
-These page limits describe business evidence collection. Catalog pagination has a separate 500-response daily allowance inside the shared 10,000-request and 2 GiB transfer ceilings in the autonomous discovery plan. Dataset streams use their own bounded file/parser deadlines; a 15-second HTML response deadline is not an unlimited dataset transfer exemption.
+Deep-profile ceilings are 50,000 total outbound requests, 8 GiB transfer, 20,000 business HTML responses, 1,000 catalog responses, and 500 SearXNG query-page calls per day. Every sublimit sits inside the global request/byte cap; search fan-out and browser assets count too. Bootstrap limits remain available for constrained machines. These are unmeasured planning ceilings, not performance claims. HTML retains a 15-second response deadline, three redirects, and a 2 MiB decoded-body cap; datasets/documents have explicit format-specific bounds.
 
-Prioritize homepage, contact, relevant service, about, and booking/quote landing pages. Do not submit forms, book appointments, create accounts, download media libraries, or perform intrusive security tests. A browser may inspect a button's target without completing its transaction.
+Prioritize homepage, contact, relevant services, locations, service areas, prices, dated announcements, case studies, and booking/quote landing pages. Use sitemap/navigation traversal, selective public document parsing, duplicate/trap detection, and rendered inspection to improve useful coverage. Do not submit forms, book appointments, create accounts, download media libraries, or perform intrusive security tests. A browser may inspect a button's target without completing its transaction.
 
 Retry transient network/5xx failures at most twice with jitter and bounded backoff. Honor Retry-After, pause a host after repeated 429/403 results, and do not evade blocks. Cache robots decisions with a bounded expiry; on ambiguous robots retrieval failure, defer access rather than assuming permission. [Robots Exclusion Protocol](https://www.rfc-editor.org/rfc/rfc9309)
 

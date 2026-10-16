@@ -34,8 +34,11 @@ The scheduler runs a bounded cycle, checkpoints, and resumes at its next schedul
 
 ## How sources are found without paid search
 
+Self-hosted **SearXNG** is the selected web-search service; **K2-Type** is the selected typed model. Search complements structured catalogs and can introduce new catalog roots, datasets, businesses, and official-site candidates. The [search and deep-crawl plan](search-and-deep-crawl-plan.md) defines search deployment, query families, and current acquisition profiles. Catalog acquisition continues during search outages.
+
 | Mechanism | Automatic behavior | Boundary |
 |---|---|---|
+| Self-hosted SearXNG | Search versioned query families, inspect ranked URL candidates, expand publishers/catalogs, and resolve business sites | Underlying engine availability and terms still apply; snippets require source verification and upstream requests consume budget |
 | Overture STAC | Follow catalog links, resolve latest release, select Places assets intersecting target bounds, freeze release and asset manifest for the run | A latest pointer is resolved once per run; it must not change midway through ingestion |
 | CKAN Action API | Issue bounded `package_search` queries, inspect `package_show` metadata/resources, paginate with stored cursors, and follow publisher/catalog links | Check JSON `success`, public access, provider terms, and duplicates; API availability differs by portal |
 | DCAT / DCAT-US | Parse advertised catalog feeds and distributions, spatial/temporal metadata, publisher and license references; discover linked catalogs | An `accessURL` can be a landing page, not a downloadable table |
@@ -55,7 +58,7 @@ Begin with an equal-budget reconnaissance across supported country/sector cells.
 
 Initially compare **observed usable business yield**, evidence completeness, freshness, duplication, and processing cost. These are acquisition measures, not estimates of local wealth or likelihood of buying. Once appropriately matured sales outcomes exist, use the ranking plan's contribution estimates and uncertainty to inform allocation. Attribute outcomes to account, offer, and acquisition lineage; do not assume the last source touched caused a sale.
 
-Keep discovery eligibility separate from contact eligibility. A market can be researched while contact policy is unresolved. Unsupported languages can contribute factual structured records but cannot receive unsupported English-model interpretations. Automatically choose another supported cell rather than forcing every country into one model.
+Keep discovery eligibility separate from contact eligibility. A market can be researched while contact policy is unresolved. Unsupported languages can contribute factual structured records but cannot receive unsupported K2 interpretations. Automatically choose another supported cell rather than forcing every country into the selected model's English scope. Do not silently substitute another runtime model.
 
 ## Query planning and preview refinement
 
@@ -102,17 +105,17 @@ Deduplicate before crediting yield, assign an entity's first-discovery credit on
 
 ## Resource and continuation policy
 
-Proposed default daily limits, shared with the operations plan:
+The canonical `bootstrap` and selected `deep` profiles are in the [search and deep-crawl plan](search-and-deep-crawl-plan.md). The following discovery-specific limits remain inside that profile's global request/byte cap:
 
 | Resource | Limit and behavior |
 |---|---|
-| All outbound requests | 10,000 total, including retries, robots, API pages, browser subresources, and range requests; stricter provider limits prevail |
-| Catalog discovery | At most 500 metadata/API/HTML responses within the global limit; no more than 25 per new host per cycle |
-| Business HTML | At most 5,000 pages/day and five useful pages/domain per enrichment pass; the five-page rule does not apply to catalog pagination |
-| Global transfer | 2 GiB/day across all acquisition, including samples and dataset assets; stop reads at the cap |
+| All outbound requests and transfer | Bootstrap: 10,000 requests/2 GiB per day; deep: 50,000 requests/8 GiB. Count search-engine fan-out, retries, robots, APIs, browser assets, and range reads |
+| Catalog discovery | Bootstrap 500/deep 1,000 metadata/API/HTML responses per day; no more than 25 per new host per cycle unless a validated provider profile permits more |
+| Business HTML | Bootstrap 5,000/deep 20,000 responses per day; progressive domain depth follows the canonical profile, not an unconditional five-page cap |
+| Web search | Bootstrap 100/deep 500 SearXNG query-page calls per day, subject to upstream accounting and source limits |
 | Candidate preview | At most 200 rows, 8 MiB transferred per candidate per cycle, and two refinement attempts |
 | Active acquisition | At most four simultaneous market cells and two pending probes per arm |
-| Frontier | 20,000 pending normalized URLs per mission; expire/deprioritize redundant entries before admitting more |
+| Frontier | Bootstrap 20,000/deep 100,000 pending normalized URLs per mission; expire/deprioritize redundant entries before admitting more |
 | Bootstrap refresh | Daily health/latest checks within budget; rescan unchanged metadata weekly with conditional requests when possible |
 
 These limits are feasibility defaults, not throughput claims. Some useful datasets will exceed the preview limit or lack efficient slicing; defer them and continue other candidates. Reserve 10% of request budget for new-source exploration, 20% for stale-evidence refresh, and 70% for productive discovery/enrichment; unused portions may be borrowed and every borrow is recorded. Provider rate limits and disk/memory controls always override allocations. Label this a starting policy and tune it on measured yield.

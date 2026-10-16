@@ -6,6 +6,8 @@ Help a small digital services operator spend limited sales time on businesses wi
 
 The user has selected international businesses and automatic dataset discovery. Hardware remains open. Bizdar starts with a service mission and automatically probes supported international market cells, selecting a bounded set for deeper enrichment from measured usable coverage, evidence quality, and acquisition cost. English is the initial evaluated language, not a permanent geographic boundary. The launch experiment compares two automatically selected metros and two suitable sectors; neither the US nor a particular city is presumed most profitable. Missing optional market preferences must not block discovery.
 
+The selected stack is K2-Type for model decisions and private self-hosted SearXNG for web search. Discovery combines search with catalogs; progressive deep crawling follows useful public routes and stops or defers when evidence gain, source limits, or local resources require it. These choices are specified in the [search and deep-crawl plan](../data-acquisition/search-and-deep-crawl-plan.md).
+
 ## Buyer hypotheses to test
 
 | Segment | Observable problem hypothesis | First offer | Why it may be commercially useful | Disqualifying evidence |
