@@ -1,0 +1,177 @@
+{
+  "$defs": {
+    "JsonValue": {}
+  },
+  "$id": "https://bizdar.invalid/contracts/acquisition/source-candidate.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "policy_status": {
+            "const": "allowed"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "license_evidence_ref": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "policy_rule": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "policy_rule",
+          "license_evidence_ref"
+        ]
+      }
+    }
+  ],
+  "properties": {
+    "candidate_id": {
+      "format": "uuid",
+      "title": "Candidate Id",
+      "type": "string"
+    },
+    "catalog_url": {
+      "format": "uri",
+      "maxLength": 2083,
+      "minLength": 1,
+      "title": "Catalog Url",
+      "type": "string"
+    },
+    "countries": {
+      "items": {
+        "pattern": "^[A-Z]{2}$",
+        "type": "string"
+      },
+      "title": "Countries",
+      "type": "array"
+    },
+    "discovered_at": {
+      "format": "date-time",
+      "title": "Discovered At",
+      "type": "string"
+    },
+    "distribution_url": {
+      "anyOf": [
+        {
+          "format": "uri",
+          "maxLength": 2083,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Distribution Url"
+    },
+    "extensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/JsonValue"
+      },
+      "title": "Extensions",
+      "type": "object"
+    },
+    "granularity": {
+      "enum": [
+        "business_entities",
+        "aggregate_statistics",
+        "other_entities",
+        "unknown"
+      ],
+      "title": "Granularity",
+      "type": "string"
+    },
+    "landing_url": {
+      "format": "uri",
+      "maxLength": 2083,
+      "minLength": 1,
+      "title": "Landing Url",
+      "type": "string"
+    },
+    "license_evidence_ref": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "License Evidence Ref"
+    },
+    "metadata_hash": {
+      "pattern": "^[a-f0-9]{64}$",
+      "title": "Metadata Hash",
+      "type": "string"
+    },
+    "mission_id": {
+      "format": "uuid",
+      "title": "Mission Id",
+      "type": "string"
+    },
+    "policy_rule": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Policy Rule"
+    },
+    "policy_status": {
+      "enum": [
+        "unknown",
+        "allowed",
+        "denied"
+      ],
+      "title": "Policy Status",
+      "type": "string"
+    },
+    "publisher": {
+      "maxLength": 300,
+      "minLength": 1,
+      "title": "Publisher",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "title": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema_version",
+    "candidate_id",
+    "mission_id",
+    "publisher",
+    "title",
+    "catalog_url",
+    "landing_url",
+    "countries",
+    "granularity",
+    "discovered_at",
+    "metadata_hash",
+    "policy_status"
+  ],
+  "title": "SourceCandidate",
+  "type": "object"
+}

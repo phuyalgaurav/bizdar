@@ -1,0 +1,113 @@
+{
+  "$defs": {
+    "FieldDecision": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence_refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Refs",
+          "type": "array"
+        },
+        "selected_field": {
+          "enum": [
+            "name",
+            "external_id",
+            "country",
+            "region",
+            "city",
+            "address",
+            "postal_code",
+            "latitude",
+            "longitude",
+            "website",
+            "business_phone",
+            "category",
+            "event_date",
+            "unknown"
+          ],
+          "title": "Selected Field",
+          "type": "string"
+        },
+        "source_column": {
+          "title": "Source Column",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_column",
+        "selected_field",
+        "evidence_refs"
+      ],
+      "title": "FieldDecision",
+      "type": "object"
+    },
+    "JsonValue": {}
+  },
+  "$id": "https://bizdar.invalid/contracts/intelligence/schema-decision-result.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "extensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/JsonValue"
+      },
+      "title": "Extensions",
+      "type": "object"
+    },
+    "fields": {
+      "items": {
+        "$ref": "#/$defs/FieldDecision"
+      },
+      "title": "Fields",
+      "type": "array"
+    },
+    "model_id": {
+      "const": "IFM/K2-Type-0.9B",
+      "title": "Model Id",
+      "type": "string"
+    },
+    "model_revision": {
+      "pattern": "^[a-f0-9]{40}$",
+      "title": "Model Revision",
+      "type": "string"
+    },
+    "outcome": {
+      "enum": [
+        "supported",
+        "insufficient_evidence",
+        "unsupported_language",
+        "error"
+      ],
+      "title": "Outcome",
+      "type": "string"
+    },
+    "request_id": {
+      "format": "uuid",
+      "title": "Request Id",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "source_schema_hash": {
+      "pattern": "^[a-f0-9]{64}$",
+      "title": "Source Schema Hash",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema_version",
+    "request_id",
+    "source_schema_hash",
+    "model_id",
+    "model_revision",
+    "outcome",
+    "fields"
+  ],
+  "title": "SchemaDecisionResult",
+  "type": "object"
+}

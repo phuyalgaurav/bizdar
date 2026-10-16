@@ -1,0 +1,20 @@
+{
+  "schema_version": "1.0",
+  "extensions": {
+    "synthetic_fixture": true
+  },
+  "request_id": "00000000-0000-4000-8000-000000000008",
+  "source_schema_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "model_id": "another-model",
+  "model_revision": "0648c43e30d20d85b621e3604c397f8af4d5b1de",
+  "outcome": "supported",
+  "fields": [
+    {
+      "source_column": "trading_name",
+      "selected_field": "name",
+      "evidence_refs": [
+        "column:trading_name"
+      ]
+    }
+  ]
+}

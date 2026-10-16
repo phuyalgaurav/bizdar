@@ -2,7 +2,7 @@
 
 ## Sequencing
 
-Implement the complete automatic source-discovery → acquisition → evidence → ranking workflow, then improve prediction as labels mature. A file importer plus workbench does not meet the product requirement. The current task creates documentation only. Do not treat a plan, mock, synthetic benchmark, or empty database as a production delivery.
+Implement the complete automatic source-discovery → acquisition → evidence → ranking workflow, then improve prediction as labels mature. A file importer plus workbench does not meet the product requirement. The [shared foundation](shared-foundation-status.md) implements the first interface/database/worker slice; domain implementation and full release gates remain open. Do not treat a plan, mock, synthetic benchmark, or empty database as a production delivery.
 
 For three developers, follow the [ownership and parallel delivery plan](three-person-delivery-plan.md). Person A owns acquisition, Person B intelligence, and Person C product/platform and integration. Shared contracts and schema are agreed before parallel feature work; independent fixtures allow early work without waiting for the whole pipeline.
 
@@ -94,4 +94,4 @@ Measure live identity and evidence correctness independently of unit tests. Meas
 - Commercial reports separate forecasts, quoted revenue, collected cash, and contribution.
 - Remaining limitations appear in the operator UI and release notes where relevant.
 
-No milestone is marked complete by this documentation. The plan is ready to guide implementation; the system is not yet built.
+The shared foundation makes partial progress on B02 and the common interfaces used by B03/B05/B07/B09/B15. No full product milestone is complete: live discovery, K2 execution, search deployment, workbench, and commercial validation remain required.

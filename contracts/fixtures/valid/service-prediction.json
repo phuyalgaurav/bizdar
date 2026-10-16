@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "extensions": {
+    "synthetic_fixture": true
+  },
+  "prediction_id": "00000000-0000-4000-8000-000000000009",
+  "business_id": "00000000-0000-4000-8000-000000000006",
+  "opportunity_id": "00000000-0000-4000-8000-000000000010",
+  "service": "website_repair",
+  "feature_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "model_id": "IFM/K2-Type-0.9B",
+  "model_revision": "0648c43e30d20d85b621e3604c397f8af4d5b1de",
+  "created_at": "2026-10-16T00:00:00Z",
+  "maturity": "provisional",
+  "severity": 2,
+  "evidence_refs": [
+    "00000000-0000-4000-8000-000000000007"
+  ],
+  "missing_fields": [
+    "purchase_intent"
+  ],
+  "p_paid_90": null
+}

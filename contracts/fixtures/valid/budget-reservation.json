@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0",
+  "extensions": {
+    "synthetic_fixture": true
+  },
+  "reservation_id": "00000000-0000-4000-8000-000000000002",
+  "budget_id": "00000000-0000-4000-8000-000000000003",
+  "request_allowance": 3,
+  "byte_allowance": 8192,
+  "accounting": "conservative"
+}

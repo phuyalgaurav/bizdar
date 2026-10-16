@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "extensions": {
+    "synthetic_fixture": true
+  },
+  "run_id": "00000000-0000-4000-8000-000000000011",
+  "campaign_id": "00000000-0000-4000-8000-000000000012",
+  "cutoff_at": "2026-10-16T00:00:00Z",
+  "input_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "model_revision": "0648c43e30d20d85b621e3604c397f8af4d5b1de",
+  "mode": "need",
+  "maturity": "provisional",
+  "entries": [
+    {
+      "business_id": "00000000-0000-4000-8000-000000000006",
+      "opportunity_id": "00000000-0000-4000-8000-000000000010",
+      "prediction_id": "00000000-0000-4000-8000-000000000009",
+      "rank_position": 0,
+      "sort_reasons": [
+        "synthetic fixture severity"
+      ]
+    }
+  ]
+}

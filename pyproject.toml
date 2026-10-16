@@ -1,0 +1,36 @@
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "bizdar"
+version = "0.1.0"
+description = "Shared foundations for autonomous business discovery and evidence-based ranking"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+  "pydantic>=2.12,<3",
+  "psycopg[binary]>=3.2,<4",
+  "jsonschema[format]>=4.25,<5",
+  "PyYAML>=6.0.2,<7",
+]
+
+[project.scripts]
+bizdar = "bizdar.platform.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8.4,<10", "ruff>=0.12,<1"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["python/bizdar"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["integration: requires a disposable PostgreSQL database"]
+addopts = "-ra"
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

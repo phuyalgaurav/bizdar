@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "extensions": {
+    "synthetic_fixture": true
+  },
+  "candidate_id": "00000000-0000-4000-8000-000000000004",
+  "mission_id": "00000000-0000-4000-8000-000000000005",
+  "publisher": "Synthetic fixture publisher",
+  "title": "Example establishments",
+  "catalog_url": "https://catalog.example.org/",
+  "landing_url": "https://catalog.example.org/fixture",
+  "countries": [
+    "US"
+  ],
+  "granularity": "business_entities",
+  "discovered_at": "2026-10-16T00:00:00Z",
+  "metadata_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "policy_status": "allowed"
+}

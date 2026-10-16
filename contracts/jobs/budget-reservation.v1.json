@@ -1,0 +1,73 @@
+{
+  "$defs": {
+    "JsonValue": {}
+  },
+  "$id": "https://bizdar.invalid/contracts/jobs/budget-reservation.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "accounting": {
+      "enum": [
+        "exact",
+        "conservative"
+      ],
+      "title": "Accounting",
+      "type": "string"
+    },
+    "budget_id": {
+      "format": "uuid",
+      "title": "Budget Id",
+      "type": "string"
+    },
+    "byte_allowance": {
+      "minimum": 0,
+      "title": "Byte Allowance",
+      "type": "integer"
+    },
+    "extensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/JsonValue"
+      },
+      "title": "Extensions",
+      "type": "object"
+    },
+    "job_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Job Id"
+    },
+    "request_allowance": {
+      "minimum": 0,
+      "title": "Request Allowance",
+      "type": "integer"
+    },
+    "reservation_id": {
+      "format": "uuid",
+      "title": "Reservation Id",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema_version",
+    "reservation_id",
+    "budget_id",
+    "request_allowance",
+    "byte_allowance",
+    "accounting"
+  ],
+  "title": "BudgetReservation",
+  "type": "object"
+}

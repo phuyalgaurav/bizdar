@@ -1,0 +1,127 @@
+[
+  {
+    "contract": "jobs/job-envelope",
+    "file": "valid/job-envelope.json",
+    "valid": true
+  },
+  {
+    "contract": "jobs/budget-reservation",
+    "file": "valid/budget-reservation.json",
+    "valid": true
+  },
+  {
+    "contract": "acquisition/source-candidate",
+    "file": "valid/source-candidate.json",
+    "valid": true
+  },
+  {
+    "contract": "acquisition/business-evidence",
+    "file": "valid/business-evidence.json",
+    "valid": true
+  },
+  {
+    "contract": "intelligence/schema-decision-request",
+    "file": "valid/schema-decision-request.json",
+    "valid": true
+  },
+  {
+    "contract": "intelligence/schema-decision-result",
+    "file": "valid/schema-decision-result.json",
+    "valid": true
+  },
+  {
+    "contract": "intelligence/service-prediction",
+    "file": "valid/service-prediction.json",
+    "valid": true
+  },
+  {
+    "contract": "intelligence/rank-snapshot",
+    "file": "valid/rank-snapshot.json",
+    "valid": true
+  },
+  {
+    "contract": "api/sales-event",
+    "file": "valid/sales-event.json",
+    "valid": true
+  },
+  {
+    "contract": "api/suppression-command",
+    "file": "valid/suppression-command.json",
+    "valid": true
+  },
+  {
+    "contract": "jobs/claimed-job",
+    "file": "valid/claimed-job.json",
+    "valid": true
+  },
+  {
+    "contract": "jobs/job-envelope",
+    "file": "invalid/unknown-job-field.json",
+    "valid": false
+  },
+  {
+    "contract": "jobs/job-envelope",
+    "file": "invalid/unknown-contract-version.json",
+    "valid": false
+  },
+  {
+    "contract": "jobs/job-envelope",
+    "file": "invalid/naive-timestamp.json",
+    "valid": false
+  },
+  {
+    "contract": "jobs/claimed-job",
+    "file": "invalid/missing-lease.json",
+    "valid": false
+  },
+  {
+    "contract": "jobs/budget-reservation",
+    "file": "invalid/negative-budget.json",
+    "valid": false
+  },
+  {
+    "contract": "acquisition/source-candidate",
+    "file": "invalid/license-not-evidenced.json",
+    "valid": false
+  },
+  {
+    "contract": "acquisition/business-evidence",
+    "file": "invalid/unverified-official-site.json",
+    "valid": false
+  },
+  {
+    "contract": "intelligence/schema-decision-result",
+    "file": "invalid/substituted-model.json",
+    "valid": false
+  },
+  {
+    "contract": "intelligence/service-prediction",
+    "file": "invalid/invented-buying-probability.json",
+    "valid": false
+  },
+  {
+    "contract": "intelligence/service-prediction",
+    "file": "invalid/unsupported-severity.json",
+    "valid": false
+  },
+  {
+    "contract": "intelligence/service-prediction",
+    "file": "invalid/numeric-string.json",
+    "valid": false
+  },
+  {
+    "contract": "intelligence/rank-snapshot",
+    "file": "invalid/zero-rank.json",
+    "valid": false
+  },
+  {
+    "contract": "api/sales-event",
+    "file": "invalid/payment-without-currency.json",
+    "valid": false
+  },
+  {
+    "contract": "api/suppression-command",
+    "file": "invalid/malformed-contact-fingerprint.json",
+    "valid": false
+  }
+]

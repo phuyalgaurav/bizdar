@@ -89,7 +89,7 @@ Blocked sources create `source_unavailable`, `rate_limited`, or `policy_blocked`
 
 ## Future repository layout
 
-Planned paths: `cmd/bizdar-crawl/`, `internal/{fetch,catalogs,frontier,jobs}/`, `python/bizdar/{discovery,mapping,ingest,evidence,features,models,ranking,api}/`, `contracts/`, `migrations/`, `tests/`, `config/catalog-bootstrap/`, and ignored `data/`. These are implementation suggestions; this documentation task creates none of that code.
+The initial implementation contains `python/bizdar/contracts/`, `python/bizdar/platform/`, generated `contracts/`, `migrations/`, shared runtime/search configuration, `cmd/bizdar-contracts/`, and tests. Domain paths still to build include `cmd/bizdar-crawl/`, `internal/{fetch,catalogs,frontier,jobs}/`, `python/bizdar/{discovery,mapping,ingest,evidence,features,models,ranking,api}/`, and `config/catalog-bootstrap/`. Runtime data stays in ignored `data/`. See the [shared foundation handoff](../implementation/shared-foundation-status.md) for implemented behavior and limits.
 
 ## Acceptance
 

@@ -66,6 +66,6 @@ An autonomous agent per business adds unpredictable runtime without evidence of 
 
 These alternatives can be reconsidered only when a measured bottleneck or validated opportunity justifies them. Do not add infrastructure merely because it is new.
 
-## Completion boundary for this task
+## Planning and implementation status
 
-Deliver a coherent, source-grounded documentation set with descriptive file names, linked decisions, data/schema/ranking/model plans, operating controls, and revenue-focused acceptance gates. No implementation, source import, model benchmark, outreach, commit, or deployment is implied by completion of the documentation task.
+The initial source-grounded documentation set is published. Implementation has now started with shared contracts, migrations, worker/resource primitives, suppression checks, and configuration; the [foundation handoff](../implementation/shared-foundation-status.md) records tested behavior. Documentation and primitive tests do not establish live acquisition, K2 accuracy, search deployment, outreach, or commercial results.
