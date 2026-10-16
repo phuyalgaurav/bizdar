@@ -1,0 +1,11 @@
+# Bizdar
+
+Bizdar is a planned autonomous lead discovery tool for finding international businesses that could buy website, conversion, local search, and digital marketing services. It finds data sources and datasets, validates and ingests business records, collects evidence, and produces ranked opportunities without requiring the user to supply datasets.
+
+The commercial goal is **collected contribution profit per sales hour**, supported by traceable evidence. Finding a weak website is useful; knowing whether an appropriate, profitable offer is likely to sell is the harder problem this project must measure.
+
+Start with the [overall plan](docs/README.md) and [autonomous discovery specification](docs/data-acquisition/autonomous-source-discovery.md). The [discovery research review](docs/research/autonomous-discovery-research.md) explains the recent papers and technology choices. Other central decisions are the [ranking specification](docs/ranking/ranking-algorithm.md), [System 1 model plan](docs/models/system-one-model-plan.md), and [PostgreSQL design](docs/database/postgres-schema-plan.md).
+
+The baseline uses Go, Python, self-hosted PostgreSQL, local open models, and permitted free data sources. Software, API, and hosted-service spending is designed to remain $0. Existing hardware, power, internet, storage, and operator labor are prerequisites, not free resources created by this plan.
+
+International scope is confirmed. Deployment hardware is undecided. The first implementation must discover and compare market cells automatically, then run bounded enrichment in the most useful supported cells. Human dataset hunting, uploads, and column mapping are not required product steps. This repository currently contains plans, not an implemented discovery engine.
