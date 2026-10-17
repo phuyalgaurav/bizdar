@@ -1,0 +1,124 @@
+{
+  "$defs": {
+    "JsonValue": {}
+  },
+  "$id": "https://bizdar.invalid/contracts/api/suppression-command.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "scope": {
+            "enum": [
+              "business",
+              "account",
+              "campaign"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "target_key": {
+            "format": "uuid",
+            "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "scope": {
+            "enum": [
+              "contact"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "target_key": {
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "scope": {
+            "enum": [
+              "domain"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "target_key": {
+            "pattern": "^[a-z0-9]+([.-][a-z0-9]+)*\\.[a-z]{2,63}$"
+          }
+        }
+      }
+    }
+  ],
+  "properties": {
+    "effective_at": {
+      "format": "date-time",
+      "title": "Effective At",
+      "type": "string"
+    },
+    "extensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/JsonValue"
+      },
+      "title": "Extensions",
+      "type": "object"
+    },
+    "reason": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Reason",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "scope": {
+      "enum": [
+        "business",
+        "account",
+        "campaign",
+        "domain",
+        "contact"
+      ],
+      "title": "Scope",
+      "type": "string"
+    },
+    "suppression_id": {
+      "format": "uuid",
+      "title": "Suppression Id",
+      "type": "string"
+    },
+    "target_key": {
+      "maxLength": 253,
+      "minLength": 1,
+      "title": "Target Key",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema_version",
+    "suppression_id",
+    "scope",
+    "target_key",
+    "reason",
+    "effective_at"
+  ],
+  "title": "SuppressionCommand",
+  "type": "object"
+}

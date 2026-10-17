@@ -67,7 +67,7 @@ Sizing illustration: 10,000 businesses × 20 saved pages × 150 KB compressed/pa
 8. Establish backups and restore proof before widening automatic acquisition.
 9. Supervise processes with the host's native service manager. Use explicit shutdown/drain behavior and resumable jobs.
 
-No installation, model download, database provisioning, or deployment was performed during this planning task.
+The initial implementation installed project-local developer dependencies and ran a disposable PostgreSQL 18.3 test instance. No persistent database/search deployment or K2 model download/execution has been performed. Runtime configuration checks do not prove service availability; see the [foundation status](../implementation/shared-foundation-status.md).
 
 ## Security boundaries
 

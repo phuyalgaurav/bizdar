@@ -1,6 +1,6 @@
 # Bizdar implementation plan
 
-**Planning baseline:** 16 October 2026. **Owner:** project operator. **Implementation status:** not started. **Market:** international. **Hardware:** undecided.
+**Planning baseline:** 16 October 2026. **Owner:** project operator. **Implementation status:** shared foundation implemented; domain workers pending. **Market:** international. **Hardware:** undecided.
 
 ## Product decision
 
@@ -53,6 +53,8 @@ The user has selected **IFM/K2-Type-0.9B** and **self-hosted SearXNG**. The [mod
 The ranking implementation also has a dedicated [feature and label contract](ranking/feature-and-label-contract.md), defining inputs, missing data, provenance, and sales outcome labels.
 
 For a three-person build, use the [team ownership and parallel delivery plan](implementation/three-person-delivery-plan.md). It assigns acquisition, intelligence, and product/platform owners, shared contract stewards, and the first integration sequence.
+
+The [shared foundation status](implementation/shared-foundation-status.md) records executable contracts, migrations, worker primitives, local verification, and the remaining domain work. Planning targets in the following sections are not completed product capabilities.
 
 ## Intended first release
 

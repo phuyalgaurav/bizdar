@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0",
+  "extensions": {
+    "synthetic_fixture": true
+  },
+  "suppression_id": "00000000-0000-4000-8000-000000000014",
+  "scope": "business",
+  "target_key": "00000000-0000-4000-8000-000000000006",
+  "reason": "Synthetic opt-out fixture",
+  "effective_at": "2026-10-16T00:00:00Z"
+}

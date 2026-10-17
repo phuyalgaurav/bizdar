@@ -1,6 +1,6 @@
 # Three-person ownership and parallel delivery
 
-**Proposed team plan: 16 October 2026.** Assign the three roles to names at kickoff. The paths below describe future implementation ownership; the repository currently contains planning documents. This plan follows the [architecture](../architecture/system-architecture.md) and [milestones](implementation-roadmap.md).
+**Team plan: 16 October 2026.** Assign the roles to names at kickoff. The [initial shared foundation](shared-foundation-status.md) now supplies contracts, migrations, queue/budget primitives, and configuration; domain workers are pending. This plan follows the [architecture](../architecture/system-architecture.md) and [milestones](implementation-roadmap.md).
 
 ## Assign the work by pipeline responsibility
 
@@ -41,6 +41,8 @@ Documentation follows domain ownership: A maintains acquisition docs; B maintain
 
 Contract schemas belong under `contracts/common/`, `contracts/jobs/`, `contracts/acquisition/`, `contracts/intelligence/`, and `contracts/api/`, with the stewards above. Share definitions by reference; do not independently redefine business IDs or job states in each language.
 
+The initial editable definitions are `python/bizdar/contracts/{common,jobs,acquisition,intelligence,api}.py`, with generated JSON artifacts and common registry/export tooling. A/B steward their matching domain modules; C coordinates common/export/API changes. Review source, generated artifacts, and fixtures as one interface change.
+
 Owning migrations does not mean C writes every SQL query. A/B own their domain persistence/query code against the agreed schema. Corrections from the workbench call domain operations rather than silently bypassing identity, feature invalidation, or ranking rules.
 
 ## Agree on six contracts before parallel implementation
@@ -58,7 +60,7 @@ Spend the first joint session fixing these inputs, outputs, and example records.
 
 Agree on UTC storage, ID creation, branch/account identity, retry versus permanent error, missing versus false values, and artifact ownership. Keep the full definitions in contracts, following the existing schema/ranking plans; this table is a handoff checklist, not a competing schema.
 
-For v1, additions should be optional and preserve existing meaning. Required-field removals, type changes, renamed states, or changed score semantics require a new version and consumer changes before activation. Never change a field because “my part works” while another person's consumer still expects the old meaning.
+Strict v1 readers reject unknown fields. Even optional additions require consumer compatibility checks and a coordinated artifact/version update; namespaced optional metadata can use the existing `extensions` object. Required-field removals, type changes, renamed states, or changed score semantics require a new version and consumer changes before activation. Never change a field because “my part works” while another person's consumer still expects the old meaning.
 
 ## Resolve responsibilities that would otherwise overlap
 

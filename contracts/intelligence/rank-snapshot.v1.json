@@ -1,0 +1,125 @@
+{
+  "$defs": {
+    "JsonValue": {},
+    "RankEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "business_id": {
+          "format": "uuid",
+          "title": "Business Id",
+          "type": "string"
+        },
+        "opportunity_id": {
+          "format": "uuid",
+          "title": "Opportunity Id",
+          "type": "string"
+        },
+        "prediction_id": {
+          "format": "uuid",
+          "title": "Prediction Id",
+          "type": "string"
+        },
+        "rank_position": {
+          "minimum": 1,
+          "title": "Rank Position",
+          "type": "integer"
+        },
+        "sort_reasons": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Sort Reasons",
+          "type": "array"
+        }
+      },
+      "required": [
+        "business_id",
+        "opportunity_id",
+        "prediction_id",
+        "rank_position",
+        "sort_reasons"
+      ],
+      "title": "RankEntry",
+      "type": "object"
+    }
+  },
+  "$id": "https://bizdar.invalid/contracts/intelligence/rank-snapshot.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "campaign_id": {
+      "format": "uuid",
+      "title": "Campaign Id",
+      "type": "string"
+    },
+    "cutoff_at": {
+      "format": "date-time",
+      "title": "Cutoff At",
+      "type": "string"
+    },
+    "entries": {
+      "items": {
+        "$ref": "#/$defs/RankEntry"
+      },
+      "title": "Entries",
+      "type": "array"
+    },
+    "extensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/JsonValue"
+      },
+      "title": "Extensions",
+      "type": "object"
+    },
+    "input_hash": {
+      "pattern": "^[a-f0-9]{64}$",
+      "title": "Input Hash",
+      "type": "string"
+    },
+    "maturity": {
+      "enum": [
+        "provisional",
+        "validated"
+      ],
+      "title": "Maturity",
+      "type": "string"
+    },
+    "mode": {
+      "enum": [
+        "need",
+        "sales"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "model_revision": {
+      "pattern": "^[a-f0-9]{40}$",
+      "title": "Model Revision",
+      "type": "string"
+    },
+    "run_id": {
+      "format": "uuid",
+      "title": "Run Id",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema_version",
+    "run_id",
+    "campaign_id",
+    "cutoff_at",
+    "input_hash",
+    "model_revision",
+    "mode",
+    "maturity",
+    "entries"
+  ],
+  "title": "RankSnapshot",
+  "type": "object"
+}

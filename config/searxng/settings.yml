@@ -1,0 +1,25 @@
+# Configuration baseline only. No metasearch service is launched by repository checks.
+# Inject SEARXNG_SECRET at runtime; the launcher must reject a missing/placeholder secret.
+use_default_settings:
+  engines:
+    keep_only:
+      - brave
+      - duckduckgo
+general:
+  debug: false
+  instance_name: Bizdar private search
+search:
+  formats:
+    - json
+    - html
+server:
+  bind_address: "127.0.0.1"
+  port: 8888
+  public_instance: false
+  limiter: false  # Private service; Bizdar's outbound admission must enforce its own budget.
+  image_proxy: false
+outgoing:
+  request_timeout: 5.0
+  max_request_timeout: 10.0
+  pool_connections: 3
+  retries: 0

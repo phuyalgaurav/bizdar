@@ -1,0 +1,37 @@
+schema_version = "1.0"
+profile = "deep"
+data_directory = "data"
+
+[model]
+id = "IFM/K2-Type-0.9B"
+revision = "0648c43e30d20d85b621e3604c397f8af4d5b1de"
+base_url = "http://127.0.0.1:8081"
+
+[search]
+base_url = "http://127.0.0.1:8888"
+format = "json"
+max_engines_per_query = 3
+max_concurrent_queries = 2
+accounting = "conservative"
+
+[profiles.bootstrap]
+initial_concurrency = 8
+max_concurrency = 8
+requests_per_day = 10000
+bytes_per_day = 2147483648
+html_per_day = 5000
+catalog_per_day = 500
+search_calls_per_day = 100
+browser_concurrency = 1
+domain_stages = [8]
+
+[profiles.deep]
+initial_concurrency = 8
+max_concurrency = 32
+requests_per_day = 50000
+bytes_per_day = 8589934592
+html_per_day = 20000
+catalog_per_day = 1000
+search_calls_per_day = 500
+browser_concurrency = 2
+domain_stages = [8, 20, 50]

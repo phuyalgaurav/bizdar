@@ -1,0 +1,22 @@
+{
+  "schema_version": "1.0",
+  "extensions": {
+    "synthetic_fixture": true
+  },
+  "request_id": "00000000-0000-4000-8000-000000000008",
+  "source_schema_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "language": "en",
+  "columns": [
+    {
+      "source_column": "trading_name",
+      "declared_type": "string",
+      "sample_values": [
+        "Synthetic company"
+      ],
+      "candidate_fields": [
+        "name",
+        "unknown"
+      ]
+    }
+  ]
+}
