@@ -7,12 +7,12 @@ import psycopg
 
 from bizdar.contracts.api import SuppressionCommand
 from bizdar.contracts.registry import validate_message
+from bizdar.platform.database import require_idle
 
 
 def suppress(conn: psycopg.Connection, command: SuppressionCommand) -> UUID:
-    if not conn.autocommit:
-        raise ValueError("suppression requires an autocommit connection")
-    validate_message("api/suppression-command", command.model_dump(mode="json"))
+    require_idle(conn)
+    command = validate_message("api/suppression-command", command.model_dump(mode="json"))
     with conn.transaction():
         now = conn.execute("SELECT clock_timestamp() AS now").fetchone()["now"]
         if command.effective_at > now:
@@ -49,6 +49,7 @@ def eligible_business_ids(
     Domain/contact arguments describe one action context. Group export rows by their
     actual context; never omit a known contact/domain to bypass its suppression.
     """
+    require_idle(conn)
     return [
         row["id"]
         for row in conn.execute(

@@ -89,7 +89,7 @@ Blocked sources create `source_unavailable`, `rate_limited`, or `policy_blocked`
 
 ## Future repository layout
 
-The initial implementation contains `python/bizdar/contracts/`, `python/bizdar/platform/`, generated `contracts/`, `migrations/`, shared runtime/search configuration, `cmd/bizdar-contracts/`, and tests. Domain paths still to build include `cmd/bizdar-crawl/`, `internal/{fetch,catalogs,frontier,jobs}/`, `python/bizdar/{discovery,mapping,ingest,evidence,features,models,ranking,api}/`, and `config/catalog-bootstrap/`. Runtime data stays in ignored `data/`. See the [shared foundation handoff](../implementation/shared-foundation-status.md) for implemented behavior and limits.
+The shared implementation contains `python/bizdar/contracts/`, `python/bizdar/platform/`, `internal/platform/`, generated/embedded `contracts/`, `migrations/`, shared runtime/search configuration, `cmd/bizdar-contracts/`, and tests. Go/Python queue, ledger, artifact storage, and fingerprint operations are shared runtime modules. Domain paths still to build include `cmd/bizdar-crawl/`, `internal/{fetch,catalogs,frontier}/`, `python/bizdar/{discovery,mapping,ingest,evidence,features,models,ranking,api}/`, and `config/catalog-bootstrap/`. Runtime data stays in ignored `data/`. See the [shared foundation handoff](../implementation/shared-foundation-status.md) and [runtime interfaces](../implementation/shared-runtime-contracts.md) for implemented behavior and limits.
 
 ## Acceptance
 

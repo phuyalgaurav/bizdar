@@ -56,6 +56,8 @@ For a three-person build, use the [team ownership and parallel delivery plan](im
 
 The [shared foundation status](implementation/shared-foundation-status.md) records executable contracts, migrations, worker primitives, local verification, and the remaining domain work. Planning targets in the following sections are not completed product capabilities.
 
+The [shared runtime interfaces](implementation/shared-runtime-contracts.md) define the implemented Python/Go queue and budget clients, renewable leases, job fingerprint framing, artifact storage, and their ownership. Reuse these before adding domain workers.
+
 ## Intended first release
 
 Starting from an empty business database, Bizdar automatically discovers current datasets and newly linked catalogs, checks access and usefulness, maps their fields, ingests business records, resolves identities, collects website/intent evidence, and publishes service-specific ranked shortlists. It selects and refreshes market cells within the mission's resource and delivery constraints. The user receives researched leads, can inspect or correct evidence, and records actual sales outcomes. Dataset uploads and per-source human onboarding are not prerequisites. A failed source is isolated while discovery continues elsewhere.
