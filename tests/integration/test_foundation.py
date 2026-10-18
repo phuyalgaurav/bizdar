@@ -22,7 +22,7 @@ def test_failed_migration_rolls_back_schema_and_history(database, tmp_path):
     with database.connect() as conn:
         for path in (ROOT / "migrations").glob("*.sql"):
             (tmp_path / path.name).write_bytes(path.read_bytes())
-        (tmp_path / "0004_failure.sql").write_text(
+        (tmp_path / "9999_failure.sql").write_text(
             "CREATE TABLE must_rollback(id integer); SELECT missing_bizdar_function();"
         )
         with pytest.raises(psycopg.errors.UndefinedFunction):

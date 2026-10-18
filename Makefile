@@ -1,4 +1,4 @@
-.PHONY: sync check contracts test test-integration doctor
+.PHONY: sync check contracts test test-race test-integration doctor
 export GO111MODULE=on
 
 sync:
@@ -17,9 +17,13 @@ check:
 	uv run ruff check python tests
 	uv run ruff format --check python tests
 	uv run bizdar contracts --check
+	test -z "$$(gofmt -l cmd contracts internal tests/helpers tools/postgres-test)"
 	go vet ./...
 	go test ./...
 	uv run pytest -m "not integration" -q
+
+test-race:
+	go test -race ./...
 
 test-integration:
 	cd tools/postgres-test && go run .

@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 import psycopg
+from psycopg.pq import TransactionStatus
 from psycopg.rows import dict_row
 
 
@@ -13,9 +14,13 @@ def connect(dsn: str) -> psycopg.Connection:
     return psycopg.connect(dsn, autocommit=True, row_factory=dict_row, connect_timeout=5)
 
 
+def require_idle(conn: psycopg.Connection) -> None:
+    if conn.closed or not conn.autocommit or conn.info.transaction_status != TransactionStatus.IDLE:
+        raise ValueError("operation requires an open, idle autocommit connection")
+
+
 def migrate(conn: psycopg.Connection, directory: Path) -> list[str]:
-    if not conn.autocommit:
-        raise ValueError("migrations require an autocommit connection")
+    require_idle(conn)
     files = sorted(directory.glob("*.sql"))
     if not files or any(not re.fullmatch(r"\d{4}_[a-z_]+\.sql", p.name) for p in files):
         raise ValueError("missing migrations or invalid migration filename")

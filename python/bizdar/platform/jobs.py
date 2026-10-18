@@ -2,12 +2,15 @@
 
 from collections.abc import Sequence
 from datetime import datetime
+from typing import NoReturn
 from uuid import UUID
 
 import psycopg
 from psycopg.types.json import Jsonb
 
 from bizdar.contracts.jobs import ClaimedJob, JobEnvelope
+from bizdar.contracts.registry import validate_message
+from bizdar.platform.database import require_idle
 
 
 class StaleLeaseError(RuntimeError):
@@ -18,27 +21,25 @@ class InputConflictError(ValueError):
     """The same idempotency key was reused for different work."""
 
 
+def _translate(error: psycopg.DatabaseError) -> NoReturn:
+    if error.sqlstate == "BZ001":
+        raise InputConflictError("fingerprint reused with different job inputs") from error
+    if error.sqlstate == "BZ002":
+        raise StaleLeaseError("job lease is no longer current") from error
+    raise error
+
+
 class JobQueue:
     def __init__(self, connection: psycopg.Connection):
-        if not connection.autocommit:
-            raise ValueError("queue operations require an autocommit connection")
+        require_idle(connection)
         self.conn = connection
 
     def _enqueue(self, job: JobEnvelope, max_attempts: int) -> UUID:
+        job = validate_message("jobs/job-envelope", job.model_dump(mode="json"))
         if job.attempt_count != 0:
             raise ValueError("attempt_count is assigned by the queue, not producers")
         row = self.conn.execute(
-            """
-            INSERT INTO jobs (id, schema_version, job_type, input_fingerprint, payload_ref,
-                available_at, entity_id, mission_id, max_attempts)
-            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
-            ON CONFLICT (job_type, input_fingerprint) DO UPDATE SET id = jobs.id
-            WHERE jobs.payload_ref = EXCLUDED.payload_ref
-              AND jobs.entity_id IS NOT DISTINCT FROM EXCLUDED.entity_id
-              AND jobs.mission_id IS NOT DISTINCT FROM EXCLUDED.mission_id
-              AND jobs.max_attempts = EXCLUDED.max_attempts
-            RETURNING id
-        """,
+            "SELECT bizdar_enqueue_job(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) AS id",
             (
                 job.job_id,
                 job.schema_version,
@@ -49,19 +50,23 @@ class JobQueue:
                 job.entity_id,
                 job.mission_id,
                 max_attempts,
+                Jsonb(job.extensions),
             ),
         ).fetchone()
-        if row is None:
-            raise InputConflictError("fingerprint reused with different job inputs")
         return row["id"]
 
     def enqueue(self, job: JobEnvelope, *, max_attempts: int = 3) -> UUID:
-        with self.conn.transaction():
-            return self._enqueue(job, max_attempts)
+        require_idle(self.conn)
+        try:
+            with self.conn.transaction():
+                return self._enqueue(job, max_attempts)
+        except psycopg.DatabaseError as error:
+            _translate(error)
 
     def claim(
         self, worker_id: str, *, lease_seconds: int = 60, job_types: list[str] | None = None
     ) -> ClaimedJob | None:
+        require_idle(self.conn)
         with self.conn.transaction():
             row = self.conn.execute(
                 "SELECT * FROM bizdar_claim_job(%s,%s,%s)",
@@ -82,7 +87,19 @@ class JobQueue:
             lease_token=row["lease_token"],
             deadline=row["lease_until"],
             worker_id=row["worker_id"],
+            extensions=row["extensions"],
         )
+
+    def heartbeat(self, job_id: UUID, lease_token: UUID, *, lease_seconds: int = 60) -> datetime:
+        require_idle(self.conn)
+        try:
+            with self.conn.transaction():
+                return self.conn.execute(
+                    "SELECT bizdar_heartbeat_job(%s,%s,%s) AS deadline",
+                    (job_id, lease_token, lease_seconds),
+                ).fetchone()["deadline"]
+        except psycopg.DatabaseError as error:
+            _translate(error)
 
     def finish(
         self,
@@ -92,21 +109,18 @@ class JobQueue:
         result_ref: str,
         followups: Sequence[JobEnvelope] = (),
     ) -> None:
-        with self.conn.transaction():
-            row = self.conn.execute(
-                """
-                UPDATE jobs SET status = 'succeeded', result_ref = %s,
-                    completed_at = clock_timestamp(), lease_token = NULL,
-                    lease_until = NULL, worker_id = NULL
-                WHERE id = %s AND status = 'running' AND lease_token = %s
-                    AND lease_until > clock_timestamp() RETURNING id
-            """,
-                (result_ref, job_id, lease_token),
-            ).fetchone()
-            if row is None:
-                raise StaleLeaseError("job lease is no longer current")
-            for job in followups:
-                self._enqueue(job, 3)
+        require_idle(self.conn)
+        try:
+            with self.conn.transaction():
+                self.conn.execute(
+                    "SELECT bizdar_finish_job(%s,%s,%s)", (job_id, lease_token, result_ref)
+                )
+                for job in sorted(
+                    followups, key=lambda item: (item.job_type, item.input_fingerprint)
+                ):
+                    self._enqueue(job, 3)
+        except psycopg.DatabaseError as error:
+            _translate(error)
 
     def fail(
         self,
@@ -117,27 +131,19 @@ class JobQueue:
         retryable: bool,
         available_at: datetime,
     ) -> None:
-        with self.conn.transaction():
-            row = self.conn.execute(
-                """
-                UPDATE jobs SET status = CASE
-                    WHEN %s AND attempt_count < max_attempts THEN 'pending' ELSE 'dead' END,
-                    available_at = %s, last_error = %s, lease_token = NULL,
-                    lease_until = NULL, worker_id = NULL
-                WHERE id = %s AND status = 'running' AND lease_token = %s
-                    AND lease_until > clock_timestamp() RETURNING id
-            """,
-                (
-                    retryable,
-                    available_at,
-                    Jsonb({"kind": kind, "retryable": retryable}),
-                    job_id,
-                    lease_token,
-                ),
-            ).fetchone()
-            if row is None:
-                raise StaleLeaseError("job lease is no longer current")
+        require_idle(self.conn)
+        if available_at.tzinfo is None or available_at.utcoffset() is None:
+            raise ValueError("failure schedule must include a timezone")
+        try:
+            with self.conn.transaction():
+                self.conn.execute(
+                    "SELECT bizdar_fail_job(%s,%s,%s,%s,%s)",
+                    (job_id, lease_token, kind, retryable, available_at),
+                )
+        except psycopg.DatabaseError as error:
+            _translate(error)
 
     def reap_expired(self) -> int:
+        require_idle(self.conn)
         with self.conn.transaction():
             return self.conn.execute("SELECT bizdar_reap_jobs() AS count").fetchone()["count"]

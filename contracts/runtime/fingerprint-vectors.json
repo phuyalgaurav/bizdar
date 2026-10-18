@@ -1,0 +1,38 @@
+[
+  {
+    "job_type": "catalog_search",
+    "payload_ref": "urn:sha256:55dab845abb049a5e3e0f20c8b011acbf1065c36c3b8dadf56b230ddeba7a0dd",
+    "snapshot_sha256": "55dab845abb049a5e3e0f20c8b011acbf1065c36c3b8dadf56b230ddeba7a0dd",
+    "recipe_sha256": "5de610e51f88317092842e153e0429514e4c12f4ed7cb9c99fb5d5af6fdd5898",
+    "entity_id": null,
+    "mission_id": null,
+    "expected": "5710bff0149501525e2b19ecaa420525b98b3ee1b02a5ae88c739634ef688cb6"
+  },
+  {
+    "job_type": "evidence_capture",
+    "payload_ref": "urn:sha256:72e3230c3f9743168b0a4171de0fe52f44e031f413fe0826f08df8643b56fa14",
+    "snapshot_sha256": "72e3230c3f9743168b0a4171de0fe52f44e031f413fe0826f08df8643b56fa14",
+    "recipe_sha256": "e5e68852b3d7a7f77bbd09d1ff82f79fdf094d4b404de9aa76bbc5e01c16c369",
+    "entity_id": "ABCDEF00-0000-4000-8000-000000000001",
+    "mission_id": null,
+    "expected": "f03abde2ded775a47bcdc999d613ed922525023a8924afa32d6a83520729d6bd"
+  },
+  {
+    "job_type": "score",
+    "payload_ref": "record:abcdef00-0000-4000-8000-000000000003",
+    "snapshot_sha256": "7dd91ab21b30df12a943c507d6e7d808f6ea2608faa3239aa7fed621ecae241a",
+    "recipe_sha256": "5f0db0286f7f8de39e8f295ba2a3cb8776c77589e7dd318c0633188fe841ade4",
+    "entity_id": "ABCDEF00-0000-4000-8000-000000000001",
+    "mission_id": "abcdef00-0000-4000-8000-000000000002",
+    "expected": "ff630609159eef0f6f037af316e4e19b53a715a2ec53e6485b41b9eabd24b438"
+  },
+  {
+    "job_type": "rank_refresh",
+    "payload_ref": "urn:sha256:b509a7e43e21805dff6f20a24ff45cfbcaa0f947833ab27963258aed9583471f",
+    "snapshot_sha256": "b509a7e43e21805dff6f20a24ff45cfbcaa0f947833ab27963258aed9583471f",
+    "recipe_sha256": "4abf74c04f0176945d20b9fb0893a5fd7fbe440f8e10709cb6d1b3d6e9e785b7",
+    "entity_id": "ABCDEF00-0000-4000-8000-000000000001",
+    "mission_id": "abcdef00-0000-4000-8000-000000000002",
+    "expected": "aaaaff29c680e2ca4ad46340faf010ca637604f2a00067c8aeef3aff243fd2cd"
+  }
+]

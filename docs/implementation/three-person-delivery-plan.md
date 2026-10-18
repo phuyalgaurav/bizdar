@@ -1,6 +1,6 @@
 # Three-person ownership and parallel delivery
 
-**Team plan: 16 October 2026.** Assign the roles to names at kickoff. The [initial shared foundation](shared-foundation-status.md) now supplies contracts, migrations, queue/budget primitives, and configuration; domain workers are pending. This plan follows the [architecture](../architecture/system-architecture.md) and [milestones](implementation-roadmap.md).
+**Team plan updated: 17 October 2026.** Assign the roles to names at kickoff. The [shared foundation](shared-foundation-status.md) now supplies contracts, migrations, Python/Go queue and budget clients, snapshot/recipe fingerprints, artifact storage, and configuration; domain workers are pending. Read the [runtime contract guide](shared-runtime-contracts.md) before implementing a worker. This plan follows the [architecture](../architecture/system-architecture.md) and [milestones](implementation-roadmap.md).
 
 ## Assign the work by pipeline responsibility
 
@@ -16,9 +16,9 @@ Every task has one implementation owner. Another person can review, supply fixtu
 
 | Owner | Planned paths |
 |---|---|
-| A | `cmd/bizdar-crawl/`; `internal/fetch/`, `internal/catalogs/`, `internal/frontier/`, `internal/jobs/`; `python/bizdar/discovery/`, `mapping/`, `ingest/`, `identity/`; `config/catalog-bootstrap/`, `config/discovery/`; acquisition-specific tests and fixtures |
+| A | `cmd/bizdar-crawl/`; `internal/fetch/`, `internal/catalogs/`, `internal/frontier/`; `python/bizdar/discovery/`, `mapping/`, `ingest/`, `identity/`; `config/catalog-bootstrap/`, `config/discovery/`; acquisition-specific tests and fixtures |
 | B | `python/bizdar/evidence/`, `models/`, `features/`, `ranking/`, `evaluation/`; `config/models/`, `config/ranking/`; intelligence-specific tests, labeling tools, and benchmark definitions |
-| C | `python/bizdar/api/`, `platform/`; workbench templates/assets; `migrations/`; runtime/development scripts and configuration; platform/integration tests; root Python packaging and lockfile; root README/docs index |
+| C | `python/bizdar/api/`, `platform/`; `internal/platform/`; common contract/export/embedding tools; workbench templates/assets; `migrations/`; runtime/development scripts and configuration; platform/integration tests; root Python packaging and lockfile; root README/docs index |
 
 Create small modules under these paths. Do not put all Python models in one shared `models.py`, all business logic in `main.py`, or all settings in one file everyone edits. A owns Go module/checksum files. B specifies model dependency requirements; C integrates them into the common Python dependency lock. Avoid three separate Python environments with incompatible dependency definitions.
 
@@ -30,6 +30,7 @@ Documentation follows domain ownership: A maintains acquisition docs; B maintain
 |---|---|---|
 | PostgreSQL schema and migration sequence | C | A/B propose fields and query needs; C authors migrations before dependent writes merge |
 | Common IDs, job envelope, errors, timestamps, and version rules | C | All three agree to v1; affected producers and consumers review changes |
+| Python/Go queue and ledger clients, fingerprints, and artifact byte layout | C | A/B consume `platform` implementations; no separate `internal/jobs` queue, local fingerprint variant, or custom artifact path |
 | Acquisition payload schemas and fixtures | A | B/C review the fields they consume |
 | Model/evidence/ranking schemas and fixtures | B | A reviews schema-decision inputs; C reviews stored/displayed outputs |
 | API schemas and outcome/suppression operations | C | B reviews outcome-label semantics; A/B consume suppression/correction operations |
@@ -69,7 +70,7 @@ Strict v1 readers reject unknown fields. Even optional additions require consume
 - **B interprets evidence.** A captures artifacts and provenance; B extracts service findings, negative evidence, features, and predictions. Browser inspection belongs to B, with all outbound requests subject to A's shared acquisition controls.
 - **B owns every ranking formula and rank snapshot definition.** C renders stored results and filters a fixed run; the UI must not secretly calculate another priority score.
 - **C owns the suppression operation.** A/B must check its current result at their relevant gates. C rechecks it on export/action, including old rank lists. A new source import cannot clear an opt-out.
-- **C coordinates shared infrastructure.** A implements Go queue access against the common lease contract; C supplies common Python queue/database utilities. Neither version invents its own lease or budget rules.
+- **C coordinates shared infrastructure.** Shared Go and Python queue/ledger/store clients already exist. A/B implement handlers and scheduling around them. C coordinates changes to both clients and the SQL lifecycle; neither domain creates its own lease, budget, fingerprint, or storage rules.
 
 ## Parallel work and integration order
 

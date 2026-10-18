@@ -13,13 +13,13 @@ The Python definitions under `python/bizdar/contracts/` are the editable source.
 
 ## Ownership
 
-Common scalars, queue envelopes, registry/export tooling, and API operations are coordinated by C. A stewards acquisition shapes; B stewards intelligence shapes. Their corresponding Python modules and exported schema directories are the same change boundary. The root Go validator is shared tooling; `internal/fetch`, `internal/jobs`, crawler/domain modules, model serving, and the workbench remain separate follow-up tasks.
+Common scalars, queue envelopes, registry/export/embedding tooling, and API operations are coordinated by C. A stewards acquisition shapes; B stewards intelligence shapes. Their corresponding Python modules and exported schema directories are the same change boundary. C also stewards `internal/platform` and the common Python runtime; acquisition modules, model serving, and the workbench remain domain follow-up tasks.
 
 ## Database interfaces available now
 
-Python exposes `connect`, `migrate`, `JobQueue`, `BudgetLedger`, `suppress`, and `eligible_business_ids` in `bizdar.platform`. Go workers can call `bizdar_claim_job`, `bizdar_reap_jobs`, `bizdar_reserve_budget`, `bizdar_settle_budget`, and `bizdar_is_suppressed` against the same PostgreSQL schema. Go's application queue client is not implemented by the contract checker.
+Python exposes `connect`, `migrate`, `JobQueue`, `BudgetLedger`, `ArtifactStore`, `job_fingerprint`, `suppress`, and `eligible_business_ids` under `bizdar.platform` modules. Go has `Queue`, `BudgetLedger`, `ArtifactStore`, and `JobFingerprint` in `internal/platform`. Both queue clients call the same enqueue/claim/heartbeat/finish/fail/reap SQL functions; both ledger clients call the same reservation/settlement functions. See the [runtime contract guide](../docs/implementation/shared-runtime-contracts.md) for signatures, errors, byte layout, and migration rollout.
 
-Queue calls use short committed transactions. A claim returns a fresh lease token; completion requires the current unexpired token. Completion and follow-up enqueue happen in the same transaction. `input_fingerprint` must include the actual input/config/mission context; replay retains the original job ID and schedule. Different inputs with the same fingerprint fail instead of silently overwriting work.
+Queue calls use short committed transactions and reject callers already in a transaction. A claim returns a fresh lease token; heartbeat, failure, and completion require the current unexpired token. Completion and follow-up enqueue happen in the same transaction. Queue and reservation extensions persist. `input_fingerprint` must include the actual input/config/mission context; the shared helper provides a versioned snapshot/recipe framing algorithm. Replay retains the original job ID and schedule. Different inputs with the same fingerprint fail instead of silently overwriting work.
 
 Reservations charge their maximum request/byte allowance before I/O. Settlement refunds only verified unused allowance, once; worker expiry never auto-refunds possibly spent resources. This ledger is implemented and tested. Transport hooks, per-host scheduling, engine instrumentation, and actual streaming cutoffs still belong to acquisition work; the ledger alone does not enforce them.
 

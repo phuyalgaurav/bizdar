@@ -15,8 +15,9 @@ The [shared foundation handoff](docs/implementation/shared-foundation-status.md)
 ```sh
 uv sync --locked
 make check
+make test-race
 make test-integration
 make doctor
 ```
 
-These commands verify contracts and worker/database primitives. They do not launch a crawler, K2, or SearXNG. The integration target uses a disposable real PostgreSQL instance and downloads its pinned test binaries on first use.
+These commands verify contracts, worker/database primitives, Python/Go interoperability, and artifact storage. They do not launch a crawler, K2, or SearXNG. The integration target uses a disposable real PostgreSQL instance and downloads its pinned test binaries on first use. Worker implementers should follow the [shared runtime contract guide](docs/implementation/shared-runtime-contracts.md).
