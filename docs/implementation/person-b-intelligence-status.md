@@ -120,6 +120,8 @@ Fresh captures and supported observations can yield a provisional hypothesis; th
 
 ## Remaining Person B acceptance work
 
+The [20 October bug audit](person-b-bug-audit.md) fixes complete-evidence replay, malformed saved metadata, storage retries and inline HTML context. Latest checks pass **219 Python nonintegration tests, seven actual K2 tests and 46 PostgreSQL tests**, including the explicitly enabled actual-model worker flow. Its [source-bound verification record](../evaluation/reports/person-b-bugfix-verification-2026-10-20.json) supersedes earlier test counts without replacing historical evidence records. Existing v2/v3 hashes remain reproducible; refreshed text records use `normalized-text-v2`.
+
 | Gate | Current evidence | Still required |
 |---|---|---|
 | B1 runtime | Pinned actual MPS execution, one-case CPU parity, typed heads/isolation/repetition, loopback HTTP, bounded alternating inference queues and concurrent actual-model ASGI test | Chosen deployment host, representative external workload/resource tests and broader hardware/precision parity |
