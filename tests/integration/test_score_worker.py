@@ -265,3 +265,99 @@ def test_worker_renews_short_lease_while_model_executes(database, tmp_path):
             conn.execute("SELECT status FROM jobs WHERE id=%s", (job.job_id,)).fetchone()["status"]
             == "succeeded"
         )
+
+
+@pytest.mark.model
+def test_queued_html_capture_to_real_k2_assessment_and_provisional_rank(database, tmp_path):
+    import json
+    import os
+    import subprocess
+    from pathlib import Path
+
+    from bizdar.models.decisions import MODEL_REVISION
+    from bizdar.models.k2 import K2Runtime
+    from bizdar.ranking.provisional import RankCandidate, rank_provisional
+
+    directory = os.environ.get("BIZDAR_MODEL_DIR")
+    if not directory:
+        pytest.skip("set BIZDAR_MODEL_DIR explicitly for actual-model PostgreSQL acceptance")
+    root = Path(__file__).resolve().parents[2]
+    runtime = K2Runtime(
+        root / directory,
+        root / "config/models/k2-runtime-manifest.json",
+        device=os.environ.get("BIZDAR_MODEL_DEVICE", "auto"),
+    )
+    statement = (
+        "Observed website check: Every page returns HTTP 503 Service Unavailable. "
+        "The complete business website is inaccessible. The verified owner confirms customers "
+        "cannot use it and urgently requests repair."
+    )
+    body = (("<p>" + statement + "</p>") * 100).encode()
+    job, payload = enqueue_score(database, tmp_path, body=body, mime="text/html")
+    assert run_once(database.dsn, tmp_path, runtime)
+    with database.connect() as conn:
+        row = conn.execute(
+            "SELECT status,result_ref FROM jobs WHERE id=%s", (job.job_id,)
+        ).fetchone()
+    assert row["status"] == "succeeded"
+    with ArtifactStore(tmp_path) as store:
+        result = ServiceAssessment.model_validate_json(
+            store.read(row["result_ref"].removeprefix("urn:sha256:"), max_bytes=256 * 1024)
+        )
+    validate_assessment(result)
+    assert result.outcome == "supported" and result.prediction.severity >= 2
+    assert result.prediction.model_revision == MODEL_REVISION
+    assert result.prediction.business_id == payload.business.business_id
+    assert result.prediction.p_paid_90 is None
+    assert result.packet.coverage_complete and len(result.packet.observations) == 1
+    assert len(result.html_structure) == 1
+    ranked = rank_provisional(
+        [RankCandidate(assessment=result, research_allowed=True)],
+        run_id=uuid4(),
+        campaign_id=uuid4(),
+        cutoff_at=payload.cutoff_at,
+    )
+    assert (
+        len(ranked.entries) == 1 and ranked.entries[0].business_id == payload.business.business_id
+    )
+    output = os.environ.get("BIZDAR_ACCEPTANCE_DIRECTORY")
+    if output:
+        target = Path(output)
+        target.mkdir(parents=True, exist_ok=True)
+        record = {
+            "report_version": "score-worker-real-k2-v1",
+            "recorded_at": datetime.now(UTC).isoformat(),
+            "source_commit": subprocess.check_output(
+                ["git", "rev-parse", "HEAD"], cwd=root, text=True
+            ).strip(),
+            "source_dirty": bool(
+                subprocess.check_output(
+                    ["git", "status", "--porcelain"], cwd=root, text=True
+                ).strip()
+            ),
+            "scope": "synthetic score job -> pinned K2 -> immutable result -> provisional rank",
+            "database": "disposable PostgreSQL 18.3",
+            "device": runtime.device,
+            "dtype": runtime.dtype,
+            "fixture": {
+                "paragraph": statement,
+                "repeat_count": 100,
+                "html_pattern": "<p>{paragraph}</p>",
+                "encoding": "utf-8",
+            },
+            "raw_capture_sha256": hashlib.sha256(body).hexdigest(),
+            "immutable_result_ref": row["result_ref"],
+            "assessment": result.model_dump(mode="json"),
+            "rank_snapshot": ranked.model_dump(mode="json"),
+            "limitations": {
+                "synthetic_only": True,
+                "domain_accuracy_validated": False,
+                "autonomous_discovery_verified": False,
+                "rank_domain_persistence_verified": False,
+                "laya_superiority_validated": False,
+                "commercial_lift_validated": False,
+            },
+        }
+        (target / "score-worker-real-k2.json").write_text(
+            json.dumps(record, indent=2, allow_nan=False) + "\n"
+        )
