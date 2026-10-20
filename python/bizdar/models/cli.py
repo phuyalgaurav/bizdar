@@ -89,10 +89,16 @@ def main():
         ).model_dump(mode="json")
     elif args.command == "evaluate":
         from bizdar.evaluation.metrics import ranking_metrics, validate_splits
+        from bizdar.evaluation.temporal import validate_temporal_splits
 
         data = _json(args.input)
         result = {
             "split_validation": validate_splits(data["examples"]),
+            "temporal_validation": (
+                validate_temporal_splits(data["examples"], data["temporal_policy"])
+                if "temporal_policy" in data
+                else {"temporal_validated": False, "reason": "no_temporal_policy_supplied"}
+            ),
             "ranking_metrics": ranking_metrics(
                 data["grades"], data["actionable"], k=data.get("k", 20)
             ),
