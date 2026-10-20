@@ -1,0 +1,97 @@
+[
+  {
+    "id": "repair-request",
+    "synthetic": true,
+    "request": {
+      "state": "The verified owner says: Our website contact form returns an HTTP 500 error. We need someone to repair it this week.",
+      "questions": {
+        "service": {
+          "type": "choice",
+          "instructions": "Which digital service does the owner explicitly request?",
+          "criteria": {
+            "repair": "Repair the existing website contact form",
+            "creation": "Create a website because this business has no website",
+            "unknown": "Insufficient evidence"
+          }
+        }
+      }
+    },
+    "expected": {
+      "service": "repair"
+    }
+  },
+  {
+    "id": "healthy-existing-site",
+    "synthetic": true,
+    "request": {
+      "state": "The business already has a suitable, working website. Its service pages, booking path and contact form work. The owner says no new website is needed.",
+      "questions": {
+        "creation_need": {
+          "type": "choice",
+          "instructions": "What does this evidence establish about website creation need?",
+          "criteria": {
+            "none": "No material website creation need is supported",
+            "critical": "Urgent new website creation is needed",
+            "unknown": "Insufficient evidence"
+          }
+        }
+      }
+    },
+    "expected": {
+      "creation_need": "none"
+    }
+  },
+  {
+    "id": "aggregate-count",
+    "synthetic": true,
+    "request": {
+      "state": {
+        "source_column": "business_count",
+        "description": "Number of businesses in each city, aggregated statistics",
+        "sample_values": [
+          "100",
+          "250",
+          "400"
+        ]
+      },
+      "questions": {
+        "field": {
+          "type": "choice",
+          "instructions": "Map only an identifier for individual businesses. Aggregated counts are not business identifiers.",
+          "criteria": {
+            "external_id": "Unique ID of an individual business",
+            "name": "Name of an individual business",
+            "unknown": "This aggregate count does not map to an individual-business field"
+          }
+        }
+      }
+    },
+    "expected": {
+      "field": "unknown"
+    }
+  },
+  {
+    "id": "typed-heads",
+    "synthetic": true,
+    "request": {
+      "state": "The owner explicitly says: We do not want marketing services. Our checkout is completely broken; customers cannot place any orders.",
+      "questions": {
+        "refusal": {
+          "type": "noul",
+          "instructions": "The owner refuses marketing services."
+        },
+        "severity": {
+          "type": "score",
+          "instructions": "How severe is the checkout failure?",
+          "criteria": [
+            "No failure",
+            "Minor inconvenience",
+            "Major failure",
+            "Critical inability to buy"
+          ]
+        }
+      }
+    },
+    "expected": {}
+  }
+]

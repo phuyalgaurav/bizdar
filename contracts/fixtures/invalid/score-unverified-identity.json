@@ -1,0 +1,34 @@
+{
+  "schema_version": "1.0",
+  "business": {
+    "schema_version": "1.0",
+    "extensions": {
+      "synthetic_fixture": true
+    },
+    "business_id": "00000000-0000-4000-8000-000000000006",
+    "canonical_name": "Synthetic example business",
+    "country": "US",
+    "identity_state": "verified",
+    "identity_evidence_refs": [],
+    "artifacts": [
+      {
+        "artifact_id": "00000000-0000-4000-8000-000000000007",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "path": "sha256/aa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "source_url": "https://business.example.org/",
+        "captured_at": "2026-10-16T00:00:00Z",
+        "mime_type": "text/html",
+        "byte_count": 120
+      }
+    ],
+    "missing_fields": [
+      "official_url"
+    ],
+    "official_url": "https://example.org"
+  },
+  "source_id": "10000000-0000-4000-8000-000000000001",
+  "opportunity_id": "10000000-0000-4000-8000-000000000002",
+  "service": "website_repair",
+  "language": "en",
+  "cutoff_at": "2026-10-20T00:00:00Z"
+}

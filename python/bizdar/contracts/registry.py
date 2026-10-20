@@ -13,6 +13,7 @@ from bizdar.contracts.intelligence import (
     RankSnapshot,
     SchemaDecisionRequest,
     SchemaDecisionResult,
+    ScoreJobInput,
     ServicePrediction,
 )
 from bizdar.contracts.jobs import BudgetReservation, ClaimedJob, JobEnvelope
@@ -29,6 +30,7 @@ CONTRACTS: dict[str, type[Message]] = {
     "intelligence/rank-snapshot": RankSnapshot,
     "api/sales-event": SalesEvent,
     "api/suppression-command": SuppressionCommand,
+    "intelligence/score-job-input": ScoreJobInput,
 }
 
 
@@ -37,6 +39,10 @@ def schema_for(name: str) -> dict[str, Any]:
     schema["$schema"] = "https://json-schema.org/draft/2020-12/schema"
     schema["$id"] = f"https://bizdar.invalid/contracts/{name}.v1.json"
     rules: list[dict[str, Any]] = []
+    if name == "intelligence/score-job-input":
+        nested = schema["$defs"]["BusinessEvidence"]
+        nested["allOf"] = schema_for("acquisition/business-evidence")["allOf"]
+        nested["properties"]["artifacts"]["maxItems"] = 8
     if name == "acquisition/source-candidate":
         rules.append(
             {

@@ -123,5 +123,15 @@
     "contract": "api/suppression-command",
     "file": "invalid/malformed-contact-fingerprint.json",
     "valid": false
+  },
+  {
+    "contract": "intelligence/score-job-input",
+    "file": "valid/score-job-input.json",
+    "valid": true
+  },
+  {
+    "contract": "intelligence/score-job-input",
+    "file": "invalid/score-unverified-identity.json",
+    "valid": false
   }
 ]

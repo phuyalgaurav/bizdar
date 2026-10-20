@@ -1,6 +1,6 @@
 # Bizdar
 
-Bizdar is being built as an autonomous lead discovery tool for finding international businesses that could buy website, conversion, local search, and digital marketing services. The intended workflow finds datasets, validates and ingests business records, collects evidence, and produces ranked opportunities without user-supplied datasets. The current implementation is the shared foundation; discovery, K2 inference, and the workbench remain under development.
+Bizdar is being built as an autonomous lead discovery tool for finding international businesses that could buy website, conversion, local search, and digital marketing services. The intended workflow finds datasets, validates and ingests business records, collects evidence, and produces ranked opportunities without user-supplied datasets. The current implementation includes the shared foundation and a first K2 evidence/scoring worker with provisional ranking. Automatic discovery, the workbench, and independently validated lead quality remain under development.
 
 The commercial goal is **collected contribution profit per sales hour**, supported by traceable evidence. Finding a weak website is useful; knowing whether an appropriate, profitable offer is likely to sell is the harder problem this project must measure.
 
@@ -21,3 +21,13 @@ make doctor
 ```
 
 These commands verify contracts, worker/database primitives, Python/Go interoperability, and artifact storage. They do not launch a crawler, K2, or SearXNG. The integration target uses a disposable real PostgreSQL instance and downloads its pinned test binaries on first use. Worker implementers should follow the [shared runtime contract guide](docs/implementation/shared-runtime-contracts.md).
+
+The [Person B implementation guide](docs/implementation/person-b-intelligence-status.md) documents the actual pinned K2 runtime, automatic score-job handoff, evidence parsers, provisional rankings, local verification, and remaining quality gates. Its heavyweight dependencies are optional:
+
+```sh
+uv sync --locked --extra intelligence
+uv run --extra intelligence bizdar-intelligence model-install
+uv run --extra intelligence bizdar-intelligence serve --device mps
+```
+
+Use `--device cpu` for the same checkpoint on CPU. Model installation is explicit; the checkpoint is kept in ignored `models/`. The real model tests use synthetic correctness cases, not proof of better-than-Laya accuracy or profitable leads.

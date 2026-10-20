@@ -1,0 +1,56 @@
+{
+  "schema_version": "1.0",
+  "model_id": "IFM/K2-Type-0.9B",
+  "revision": "0648c43e30d20d85b621e3604c397f8af4d5b1de",
+  "license": "Apache-2.0 (publisher model-card declaration)",
+  "files": {
+    "README.md": {
+      "sha256": "c19f65d894968032a89c399c9baa39d2076151de9aa6cb1de33b2afb44cfafc9",
+      "bytes": 4934
+    },
+    "config.json": {
+      "sha256": "12da4ff7894d025702825b9fee8b2b2a534ec415abc387ca16987dba985870c4",
+      "bytes": 1816
+    },
+    "configuration_k2_horizon.py": {
+      "sha256": "5c2f993c1053d9462ebea6dea416c897fddfbb4a5edd904e486936b20d4badc5",
+      "bytes": 3529
+    },
+    "decision_config.json": {
+      "sha256": "f0fbee2079eec1c131906083f74a79de196e7f9bee6cdf38ffb363d786f247c9",
+      "bytes": 492
+    },
+    "jev/encode.py": {
+      "sha256": "281a930993745f5bbcd1e9a62e5d24bd46c5fa041be8b00e536b5b9f93df35ed",
+      "bytes": 6778
+    },
+    "jev/model.py": {
+      "sha256": "969d30b80527bd5b953cf311aa9cb3c63a6faf563423786b3f8fe6e81a47a72a",
+      "bytes": 3448
+    },
+    "model.safetensors": {
+      "sha256": "786cd5be07bb5267e6bbac3599db6779b4be9ffe46b35656e2578af8747f28b0",
+      "bytes": 2156601000
+    },
+    "modeling_k2_horizon.py": {
+      "sha256": "fb09e010956bd51cfa7d4055b4381cff34c9e06164066b49e3546f38b2e6242f",
+      "bytes": 49535
+    },
+    "pointer_head.safetensors": {
+      "sha256": "9158178c1d1b156062105ed02369f616f106f592ed6a32ed000cd46af614aaf1",
+      "bytes": 3160520
+    },
+    "special_tokens_map.json": {
+      "sha256": "9eed1a02fb143b0adef73772d48ab811d3ad11117b7272480b38d6fd10f1fff4",
+      "bytes": 116
+    },
+    "tokenizer.json": {
+      "sha256": "7a42bd219df0b747f000ca3e39f8eca9b93e965707e8be0b6603cac56aaad738",
+      "bytes": 4948077
+    },
+    "tokenizer_config.json": {
+      "sha256": "0465b8c8c981ba6a2562ab096393551d2cc7cf57228e97ed181142a55b048b4b",
+      "bytes": 49028
+    }
+  }
+}

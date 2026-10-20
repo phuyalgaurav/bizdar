@@ -5,6 +5,7 @@ from uuid import UUID
 
 from pydantic import Field
 
+from bizdar.contracts.acquisition import BusinessEvidence
 from bizdar.contracts.common import Message, Record, Revision, Sha256, Timestamp
 
 TargetField = Literal[
@@ -23,6 +24,19 @@ TargetField = Literal[
     "event_date",
     "unknown",
 ]
+
+ServiceKind = Literal["website_creation", "website_repair", "local_search", "digital_marketing"]
+
+
+class ScoreJobInput(Message):
+    """A's immutable score payload; current source admission is rechecked by the worker."""
+
+    business: BusinessEvidence
+    source_id: UUID
+    opportunity_id: UUID
+    service: ServiceKind
+    language: Annotated[str, Field(min_length=2, max_length=20)]
+    cutoff_at: Timestamp
 
 
 class ColumnCandidate(Record):
