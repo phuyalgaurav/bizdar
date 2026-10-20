@@ -1,0 +1,62 @@
+{
+  "checks": [
+    {
+      "command": "make check",
+      "generated_schema_changes": 0,
+      "go_vet_and_tests": "passed",
+      "python_tests_passed": 128,
+      "shared_contract_fixtures": 27,
+      "status": "passed"
+    },
+    {
+      "command": "make test-integration",
+      "database": "disposable PostgreSQL 18.3",
+      "model_backend": "scripted boundary double",
+      "status": "passed",
+      "tests_passed": 40
+    },
+    {
+      "command": "make test-model",
+      "evidence": "actual local pinned weights, synthetic typed/schema/service examples",
+      "model_id": "IFM/K2-Type-0.9B",
+      "model_revision": "0648c43e30d20d85b621e3604c397f8af4d5b1de",
+      "status": "passed",
+      "tests_passed": 5
+    },
+    {
+      "command": "uv build",
+      "status": "passed"
+    },
+    {
+      "command": "uv lock --check",
+      "status": "passed"
+    }
+  ],
+  "limitations": {
+    "automatic_discovery_end_to_end_verified": false,
+    "commercial_lift_validated": false,
+    "independent_business_quality_validated": false,
+    "laya_superiority_validated": false,
+    "runtime_smoke_report": "The earlier K2 runtime report is a dated separate smoke sample; no new production throughput claim is made.",
+    "temporal_metadata_is_not_proof_of_immutable_corpus_locking": true
+  },
+  "recorded_at": "2026-10-20T09:59:30.417658+00:00",
+  "report_version": "person-b-followup-verification-v1",
+  "scope": [
+    "deterministic evidence packets",
+    "semantic schema result validation",
+    "temporal evaluation audit"
+  ],
+  "source_sha256": {
+    "python/bizdar/evaluation/temporal.py": "d614801752ef3cc77d61b9aca7f320ed639765f17a3f72311cc515294b3314f2",
+    "python/bizdar/evidence/packets.py": "bbdac55fc84f5f26be0e6fa49d544b74c403ee252f175084d63bfd307239de77",
+    "python/bizdar/models/cli.py": "5a833c22f69deae282d0d86d8bac82fd5b4a6777de20eecde3dbc610651830ed",
+    "python/bizdar/models/client.py": "7c5cf08104e1e416c7dddd93bc98beb5c457c49c0622a4c5e80f28b05e682a9e",
+    "python/bizdar/models/schema.py": "3c6a8287b8e76972d7b9e1a3db71e7e422fd2810731192d9ccf767c3269b2166",
+    "tests/intelligence/test_packet_replay.py": "faf9a3413164471cd0b0ae42d15e2359b341d0910bd16e3c7e1ff96719abcf44",
+    "tests/intelligence/test_schema_validation.py": "6b061045bb7136ec97f5a2e0903af9d371b88c489c04c71e6fe9a10c5368839a",
+    "tests/intelligence/test_temporal_evaluation.py": "f8339b40753394dab45acf1172f75f33f2796f12a9e696dc1c2f6f9d8b84a7b3"
+  },
+  "unchanged_shared_interfaces": "No wire schema or applied migration files changed in this follow-up.",
+  "verified_source_commit": "97ccae723726ddcf0b8c302e006b1e32d80a86aa"
+}

@@ -3,8 +3,10 @@
 import json
 from urllib.parse import urlsplit
 
+from bizdar.contracts.intelligence import SchemaDecisionRequest, SchemaDecisionResult
 from bizdar.models.decisions import DecisionRequest, DecisionResponse, validate_response
 from bizdar.models.k2 import ContextLimitError, ModelBusyError
+from bizdar.models.schema import validate_schema_result
 
 
 class LocalDecisionClient:
@@ -27,26 +29,35 @@ class LocalDecisionClient:
         self.base_url, self.timeout = base_url.rstrip("/"), timeout
 
     def decide(self, request: DecisionRequest) -> DecisionResponse:
+        result = DecisionResponse.model_validate(
+            self._post("/v1/systemone", request.model_dump(mode="json"))
+        )
+        return validate_response(request, result)
+
+    def decide_schema(self, request: SchemaDecisionRequest) -> SchemaDecisionResult:
+        result = SchemaDecisionResult.model_validate(
+            self._post("/v1/schema-decisions", request.model_dump(mode="json"))
+        )
+        return validate_schema_result(request, result)
+
+    def _post(self, path: str, payload: dict) -> dict:
         import httpx
 
         try:
             with httpx.Client(
                 timeout=self.timeout, trust_env=False, follow_redirects=False
             ) as client:
-                with client.stream(
-                    "POST", self.base_url + "/v1/systemone", json=request.model_dump(mode="json")
-                ) as response:
+                with client.stream("POST", self.base_url + path, json=payload) as response:
                     if response.status_code == 413:
                         raise ContextLimitError("local K2 rejected the token budget")
                     if response.status_code == 429:
-                        raise ModelBusyError("local K2 already has an active inference")
+                        raise ModelBusyError("local K2 queue full or response deadline exceeded")
                     response.raise_for_status()
                     body = bytearray()
                     for block in response.iter_bytes():
                         if len(body) + len(block) > 256 * 1024:
                             raise ValueError("model response exceeds byte limit")
                         body.extend(block)
-            result = DecisionResponse.model_validate(json.loads(body))
-            return validate_response(request, result)
+            return json.loads(body)
         except httpx.HTTPError as error:
             raise RuntimeError("local K2 service unavailable or rejected the request") from error

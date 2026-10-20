@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 
 import pytest
-from bizdar.models.decisions import DecisionRequest
+from bizdar.models.decisions import MODEL_REVISION, DecisionRequest
 from bizdar.models.k2 import ContextLimitError, K2Runtime
 
 pytestmark = pytest.mark.model
@@ -138,3 +138,79 @@ def test_real_ambiguous_severity_abstains_without_inventing_a_rank(runtime, evid
         cutoff_at=packet.cutoff_at,
     )
     assert result.entries == []
+
+
+def test_real_k2_shared_http_scheduler_handles_schema_and_service_requests(runtime):
+    from concurrent.futures import ThreadPoolExecutor
+    from uuid import uuid4
+
+    from bizdar.models.server import create_app
+    from fastapi.testclient import TestClient
+
+    cases = json.loads((ROOT / "tests/fixtures/intelligence/typed-decision-smoke.json").read_text())
+    schema = {
+        "schema_version": "1.0",
+        "request_id": str(uuid4()),
+        "source_schema_hash": "a" * 64,
+        "language": "en",
+        "columns": [
+            {
+                "source_column": "homepage",
+                "declared_type": "string",
+                "description": "Official business website URL",
+                "sample_values": ["https://example.org"],
+                "candidate_fields": ["website", "unknown"],
+            }
+        ],
+    }
+    app = create_app(runtime)
+    with TestClient(app, base_url="http://127.0.0.1:8081") as client, ThreadPoolExecutor() as pool:
+        service = pool.submit(client.post, "/v1/systemone", json=cases[0]["request"])
+        mapping = pool.submit(client.post, "/v1/schema-decisions", json=schema)
+        service, mapping = service.result(timeout=15), mapping.result(timeout=15)
+        assert service.status_code == mapping.status_code == 200
+        assert (
+            service.json()["model_revision"] == mapping.json()["model_revision"] == MODEL_REVISION
+        )
+        assert mapping.json()["fields"][0]["selected_field"] == "website"
+        assert client.get("/health").json()["inference_queue"]["completed"] == 2
+    assert not app.state.scheduler.snapshot()["worker_alive"]
+
+
+def test_real_k2_can_assess_long_repetitive_html_after_exact_deduplication(
+    runtime, evidence_factory
+):
+    from datetime import UTC, datetime
+    from uuid import uuid4
+
+    from bizdar.evidence.extract import extract_capture
+    from bizdar.evidence.packets import build_packet
+    from bizdar.features.assess import assess_service
+
+    statement = (
+        "Observed website check: Every page returns HTTP 503 Service Unavailable. "
+        "The complete business website is inaccessible. The verified owner confirms customers "
+        "cannot use it and urgently requests repair."
+    )
+    business, supplied, body = evidence_factory(
+        text=("<p>" + statement + "</p>") * 100, mime="text/html"
+    )
+    interpreted = extract_capture(business.business_id, supplied.artifact, body)
+    packet = build_packet(
+        business,
+        [interpreted.document],
+        language="en",
+        cutoff_at=datetime(2026, 10, 20, tzinfo=UTC),
+    )
+    assert len(interpreted.document.text) > 2400
+    assert packet.coverage_complete and len(packet.observations) == 1
+    assessed = assess_service(
+        packet,
+        service="website_repair",
+        opportunity_id=uuid4(),
+        backend=runtime,
+        html_structure=[interpreted.html_structure],
+    )
+    assert assessed.raw_decision is not None
+    assert assessed.outcome == "supported" and assessed.prediction.severity >= 2
+    assert assessed.prediction.p_paid_90 is None

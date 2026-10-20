@@ -89,15 +89,27 @@ def main():
         ).model_dump(mode="json")
     elif args.command == "evaluate":
         from bizdar.evaluation.metrics import ranking_metrics, validate_splits
+        from bizdar.evaluation.temporal import validate_temporal_splits
 
         data = _json(args.input)
         result = {
             "split_validation": validate_splits(data["examples"]),
+            "temporal_validation": (
+                validate_temporal_splits(data["examples"], data["temporal_policy"])
+                if "temporal_policy" in data
+                else {"temporal_validated": False, "reason": "no_temporal_policy_supplied"}
+            ),
             "ranking_metrics": ranking_metrics(
                 data["grades"], data["actionable"], k=data.get("k", 20)
             ),
             "quality_promotion": "requires independent locked evaluation and declared gates",
         }
+        if "ranking_comparison" in data:
+            from bizdar.evaluation.comparison import paired_ranking_report
+
+            result["paired_ranking"] = paired_ranking_report(
+                data["ranking_comparison"], examples=data["examples"]
+            )
     else:
         from bizdar.models.install import install_model, verify_model
 
@@ -128,7 +140,7 @@ def main():
                     host=args.host,
                     port=args.port,
                     workers=1,
-                    limit_concurrency=4,
+                    limit_concurrency=16,
                     timeout_keep_alive=5,
                     access_log=False,
                 )
@@ -139,15 +151,15 @@ def main():
                 ).model_dump(mode="json")
             elif args.command == "analyze":
                 from bizdar.contracts.registry import validate_message
-                from bizdar.evidence.extract import extract_document
+                from bizdar.evidence.extract import extract_capture
                 from bizdar.evidence.packets import build_packet
                 from bizdar.features.assess import assess_service
                 from bizdar.platform.artifacts import ArtifactStore
 
                 business = validate_message("acquisition/business-evidence", _json(args.business))
                 with ArtifactStore(args.artifact_directory) as store:
-                    documents = [
-                        extract_document(
+                    interpreted = [
+                        extract_capture(
                             business.business_id,
                             artifact,
                             store.read(artifact.sha256, max_bytes=8 * 1024 * 1024),
@@ -156,7 +168,7 @@ def main():
                     ]
                 packet = build_packet(
                     business,
-                    documents,
+                    [item.document for item in interpreted],
                     language=args.language,
                     cutoff_at=datetime.fromisoformat(args.cutoff),
                 )
@@ -165,6 +177,11 @@ def main():
                     service=args.service,
                     opportunity_id=args.opportunity_id,
                     backend=runtime,
+                    html_structure=[
+                        item.html_structure
+                        for item in interpreted
+                        if item.html_structure is not None
+                    ],
                 ).model_dump(mode="json")
             else:
                 from bizdar.models.benchmark import benchmark

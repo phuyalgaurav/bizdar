@@ -1,0 +1,246 @@
+{
+  "report_version": "score-worker-real-k2-v1",
+  "recorded_at": "2026-10-20T13:57:21.119505+00:00",
+  "source_commit": "6cee4479a06e5b09de90269a2ee7a4c4f21d4598",
+  "source_dirty": false,
+  "scope": "synthetic score job -> pinned K2 -> immutable result -> provisional rank",
+  "database": "disposable PostgreSQL 18.3",
+  "device": "mps",
+  "dtype": "float32",
+  "fixture": {
+    "paragraph": "Observed website check: Every page returns HTTP 503 Service Unavailable. The complete business website is inaccessible. The verified owner confirms customers cannot use it and urgently requests repair.",
+    "repeat_count": 100,
+    "html_pattern": "<p>{paragraph}</p>",
+    "encoding": "utf-8"
+  },
+  "raw_capture_sha256": "20df0b4c8880d64f0fa8e25013b4935ea6bbacc1654f802aa32e91b60a8943e7",
+  "immutable_result_ref": "urn:sha256:487a8391464215ba41fba9988bcebfc913e0787e87a175f22c876c96f7ae8ea4",
+  "assessment": {
+    "packet": {
+      "business_id": "93b51abd-f022-48e4-88e9-e4e68b8bb3d8",
+      "canonical_name": "Synthetic Business",
+      "language": "en",
+      "identity_state": "verified",
+      "cutoff_at": "2026-10-20T13:57:20.590303Z",
+      "observations": [
+        {
+          "observation_id": "4a7a33b5-c243-5f92-b81a-112be0dcc540",
+          "business_id": "93b51abd-f022-48e4-88e9-e4e68b8bb3d8",
+          "artifact_id": "541ac1f5-02cd-4972-ae26-deaf986f7e2c",
+          "artifact_sha256": "20df0b4c8880d64f0fa8e25013b4935ea6bbacc1654f802aa32e91b60a8943e7",
+          "text_sha256": "7a42e4cffcc6c6f7c5486cf9f7a720632d158768bcbe41ebaf9c9564402f8b65",
+          "quote": "Observed website check: Every page returns HTTP 503 Service Unavailable. The complete business website is inaccessible. The verified owner confirms customers cannot use it and urgently requests repair.",
+          "start": 0,
+          "end": 201,
+          "captured_at": "2026-10-20T13:56:20.590303Z",
+          "source_url": "https://example.org/",
+          "first_party": true
+        }
+      ],
+      "missing_fields": [],
+      "coverage_complete": true,
+      "policy_version": "evidence-packet-v3",
+      "max_age_days": 30,
+      "official_url": "https://example.org/",
+      "captures": [
+        {
+          "artifact_id": "541ac1f5-02cd-4972-ae26-deaf986f7e2c",
+          "sha256": "20df0b4c8880d64f0fa8e25013b4935ea6bbacc1654f802aa32e91b60a8943e7",
+          "path": "sha256/20/20df0b4c8880d64f0fa8e25013b4935ea6bbacc1654f802aa32e91b60a8943e7",
+          "source_url": "https://example.org/",
+          "captured_at": "2026-10-20T13:56:20.590303Z",
+          "mime_type": "text/html",
+          "byte_count": 20800
+        }
+      ],
+      "text_extractors": {
+        "541ac1f5-02cd-4972-ae26-deaf986f7e2c": "normalized-text-v2"
+      }
+    },
+    "prediction": {
+      "schema_version": "1.0",
+      "extensions": {
+        "bizdar.intelligence": {
+          "policy_version": "service-assessment-v1",
+          "intent": "unknown",
+          "outcome": "supported"
+        }
+      },
+      "prediction_id": "5983fc7c-a5b8-4583-b518-6ccd32b724f3",
+      "business_id": "93b51abd-f022-48e4-88e9-e4e68b8bb3d8",
+      "opportunity_id": "e36d9a4e-7a69-4fd8-92a3-6383e20c6ee3",
+      "service": "website_repair",
+      "feature_hash": "f3c3a57730213bbb8bb1302ab7fe35cfa8c5aa23106135b75e5a0586afea8740",
+      "model_id": "IFM/K2-Type-0.9B",
+      "model_revision": "0648c43e30d20d85b621e3604c397f8af4d5b1de",
+      "created_at": "2026-10-20T13:57:21.075733Z",
+      "maturity": "provisional",
+      "severity": 4,
+      "evidence_refs": [
+        "4a7a33b5-c243-5f92-b81a-112be0dcc540"
+      ],
+      "missing_fields": [],
+      "p_paid_90": null,
+      "calibration_revision": null
+    },
+    "outcome": "supported",
+    "intent": "unknown",
+    "reasons": [
+      "model_inferred_provisional",
+      "literal_evidence_reference"
+    ],
+    "policy": {
+      "min_probability": 0.7,
+      "min_margin": 0.15
+    },
+    "raw_decision": {
+      "model_id": "IFM/K2-Type-0.9B",
+      "model_revision": "0648c43e30d20d85b621e3604c397f8af4d5b1de",
+      "answers": {
+        "support": {
+          "probabilities": {
+            "supported": 0.7973847389221191,
+            "contradicted": 0.07946567237377167,
+            "unknown": 0.12314952909946442
+          },
+          "temperature_scaled_logits": [
+            0.5115594863891602,
+            -1.7944526672363281,
+            -1.3563785552978516
+          ],
+          "selected": "supported",
+          "chance_adjusted_confidence": 0.6960771083831787,
+          "expected_level": null
+        },
+        "severity": {
+          "probabilities": {
+            "0": 0.002207572339102626,
+            "1": 0.001819291734136641,
+            "2": 0.016030851751565933,
+            "3": 0.04380342736840248,
+            "4": 0.9314786791801453,
+            "unknown": 0.004660207778215408
+          },
+          "temperature_scaled_logits": [
+            -2.4257965087890625,
+            -2.6192431449890137,
+            -0.44317513704299927,
+            0.5620219111442566,
+            3.6190831661224365,
+            -1.678629994392395
+          ],
+          "selected": "4",
+          "chance_adjusted_confidence": 0.9177744150161743,
+          "expected_level": null
+        },
+        "intent": {
+          "probabilities": {
+            "explicit_request": 0.3919135332107544,
+            "planned": 0.11616677045822144,
+            "evaluating": 0.009634392336010933,
+            "none": 0.15500733256340027,
+            "negative": 0.0988098680973053,
+            "unknown": 0.22846819460391998
+          },
+          "temperature_scaled_logits": [
+            -0.6772419810295105,
+            -1.893256425857544,
+            -4.382944107055664,
+            -1.6048108339309692,
+            -2.0550858974456787,
+            -1.216886281967163
+          ],
+          "selected": "explicit_request",
+          "chance_adjusted_confidence": 0.2702962398529053,
+          "expected_level": null
+        },
+        "evidence": {
+          "probabilities": {
+            "obs_0": 0.935241162776947,
+            "unknown": 0.06475880742073059
+          },
+          "temperature_scaled_logits": [
+            2.171627998352051,
+            -0.4985067844390869
+          ],
+          "selected": "obs_0",
+          "chance_adjusted_confidence": 0.870482325553894,
+          "expected_level": null
+        }
+      },
+      "input_tokens": 494,
+      "latency_ms": 397.90416695177555,
+      "device": "mps",
+      "dtype": "float32"
+    },
+    "html_structure": [
+      {
+        "policy_version": "html-structure-v1",
+        "artifact": {
+          "artifact_id": "541ac1f5-02cd-4972-ae26-deaf986f7e2c",
+          "sha256": "20df0b4c8880d64f0fa8e25013b4935ea6bbacc1654f802aa32e91b60a8943e7",
+          "path": "sha256/20/20df0b4c8880d64f0fa8e25013b4935ea6bbacc1654f802aa32e91b60a8943e7",
+          "source_url": "https://example.org/",
+          "captured_at": "2026-10-20T13:56:20.590303Z",
+          "mime_type": "text/html",
+          "byte_count": 20800
+        },
+        "parser_runtime": "beautifulsoup4:4.15.0;html.parser;python:3.13.6",
+        "first_title_text": null,
+        "title_truncated": false,
+        "first_html_lang": null,
+        "language_truncated": false,
+        "source_title_elements": 0,
+        "source_h1_elements": 0,
+        "source_forms": 0,
+        "source_images": 0,
+        "images_without_alt_attribute": 0,
+        "images_with_empty_alt": 0,
+        "source_anchors": 0,
+        "source_password_inputs": 0,
+        "source_scripts": 0,
+        "scripts_with_src_attribute": 0,
+        "source_viewport_meta": 0
+      }
+    ]
+  },
+  "rank_snapshot": {
+    "schema_version": "1.0",
+    "extensions": {
+      "bizdar.intelligence": {
+        "policy_version": "provisional-rank-v1",
+        "effectively_tied_businesses": [],
+        "excluded": [],
+        "eligibility_recheck_required": true
+      }
+    },
+    "run_id": "7c65d47c-d41c-45ff-8ff7-d92220b6f6b6",
+    "campaign_id": "176ac4cc-9ae8-49e7-bd7b-5718f708a2bb",
+    "cutoff_at": "2026-10-20T13:57:20.590303Z",
+    "input_hash": "65db8b8ac5075146b90d855567142f36aa56d19ededf5d1192a642888834156e",
+    "model_revision": "0648c43e30d20d85b621e3604c397f8af4d5b1de",
+    "mode": "need",
+    "maturity": "provisional",
+    "entries": [
+      {
+        "business_id": "93b51abd-f022-48e4-88e9-e4e68b8bb3d8",
+        "opportunity_id": "e36d9a4e-7a69-4fd8-92a3-6383e20c6ee3",
+        "prediction_id": "5983fc7c-a5b8-4583-b518-6ccd32b724f3",
+        "rank_position": 1,
+        "sort_reasons": [
+          "provisional_severity=4",
+          "evidence_freshness_then_remaining_research",
+          "stable_identifier_breaks_equal_evidence_ties"
+        ]
+      }
+    ]
+  },
+  "limitations": {
+    "synthetic_only": true,
+    "domain_accuracy_validated": false,
+    "autonomous_discovery_verified": false,
+    "rank_domain_persistence_verified": false,
+    "laya_superiority_validated": false,
+    "commercial_lift_validated": false
+  }
+}

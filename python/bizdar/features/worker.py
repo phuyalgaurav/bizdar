@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 from jsonschema.exceptions import ValidationError as SchemaValidationError
 
 from bizdar.contracts.registry import validate_message
-from bizdar.evidence.extract import extract_document
+from bizdar.evidence.extract import extract_capture
 from bizdar.evidence.packets import build_packet
 from bizdar.features.assess import assess_service
 from bizdar.platform.artifacts import ArtifactStore
@@ -102,8 +102,8 @@ def run_once(
             if not eligible_business_ids(conn, [claimed.entity_id], domain=domain):
                 raise ScoreRejected("score_suppressed")
             with _LeaseRenewal(dsn, claimed, lease_seconds) as renewal:
-                documents = [
-                    extract_document(
+                interpreted = [
+                    extract_capture(
                         payload.business.business_id,
                         artifact,
                         store.read(artifact.sha256, max_bytes=8 * 1024 * 1024),
@@ -112,7 +112,7 @@ def run_once(
                 ]
                 packet = build_packet(
                     payload.business,
-                    documents,
+                    [item.document for item in interpreted],
                     language=payload.language,
                     cutoff_at=payload.cutoff_at,
                 )
@@ -121,6 +121,11 @@ def run_once(
                     service=payload.service,
                     opportunity_id=payload.opportunity_id,
                     backend=backend,
+                    html_structure=[
+                        item.html_structure
+                        for item in interpreted
+                        if item.html_structure is not None
+                    ],
                 )
                 if renewal.lost.is_set():
                     raise StaleLeaseError("score worker lost its renewal connection/token")
@@ -146,7 +151,18 @@ def run_once(
                 queue.finish(claimed.job_id, claimed.lease_token, result_ref=result.ref)
         except StaleLeaseError:
             raise
-        except (ValueError, OSError, RuntimeError, SchemaValidationError) as error:
+        except OSError:
+            # Storage availability is not evidence corruption. The queue still applies
+            # its maximum-attempt limit and authoritative lease fence to this retry.
+            queue.fail(
+                claimed.job_id,
+                claimed.lease_token,
+                kind="score_storage_unavailable",
+                retryable=True,
+                available_at=datetime.now(UTC)
+                + timedelta(seconds=min(3600, 30 * 2**claimed.attempt_count)),
+            )
+        except (ValueError, RuntimeError, SchemaValidationError) as error:
             queue.fail(
                 claimed.job_id,
                 claimed.lease_token,

@@ -52,6 +52,8 @@ Expert labels establish **need and actionability**, not purchase willingness. Re
 
 ## Leakage and censoring controls
 
+The [executable temporal split audit](temporal-split-audit.md) checks declared collection windows, feature/label availability and the pipeline freeze in addition to account/domain/evidence isolation. It reports missing temporal policy explicitly. Actual corpus locking and snapshot retention remain required.
+
 - Freeze features as they existed before the decision. Later replies, paid invoices, and updated websites cannot leak into pre-contact predictions.
 - Keep accounts/domains/evidence clusters together across splits and cross-validation folds.
 - Train upstream decisions out of fold before producing features for a downstream learned fusion model.

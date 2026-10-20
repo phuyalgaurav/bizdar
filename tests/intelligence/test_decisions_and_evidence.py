@@ -97,7 +97,7 @@ def test_missing_or_unsupported_evidence_does_not_invoke_model(reason, evidence_
     if reason == "identity":
         kwargs["identity"] = "unresolved"
     if reason == "context":
-        kwargs["text"] = "some important evidence " * 200
+        kwargs["text"] = "\n".join(f"Distinct source fact {i}: " + "x" * 300 for i in range(10))
     business, doc, _ = evidence_factory(**kwargs)
     if reason == "truncated":
         doc = doc.model_copy(update={"truncated": True})
@@ -141,6 +141,14 @@ def test_assessment_provisional_and_tampering_rejected(assessment_factory):
     )
     with pytest.raises(ValueError, match="disagrees"):
         validate_assessment(changed)
+
+
+@pytest.mark.parametrize("metadata", [None, [], "invalid", 42, True])
+def test_malformed_saved_metadata_is_a_validation_error(assessment_factory, metadata):
+    result = assessment_factory()
+    result.prediction.extensions["bizdar.intelligence"] = metadata
+    with pytest.raises(ValueError, match="metadata"):
+        validate_assessment(result)
 
 
 def test_model_failure_is_unknown_not_a_default_score(evidence_factory):

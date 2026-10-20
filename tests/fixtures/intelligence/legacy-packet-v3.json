@@ -1,0 +1,90 @@
+{
+  "raw_html": "<p>We do <strong>not</strong> want repair.</p>",
+  "document": {
+    "business_id": "00000000-0000-0000-0000-000000000015",
+    "artifact": {
+      "artifact_id": "00000000-0000-0000-0000-000000000014",
+      "sha256": "aa70aad5d8967a71e95f612df3cf7d357bed97bdafe3b0faa2e52d8cf6e7408c",
+      "path": "sha256/aa/aa70aad5d8967a71e95f612df3cf7d357bed97bdafe3b0faa2e52d8cf6e7408c",
+      "source_url": "https://example.org/",
+      "captured_at": "2026-10-19T00:00:00Z",
+      "mime_type": "text/html",
+      "byte_count": 46
+    },
+    "text": "We do\nnot\nwant repair.",
+    "text_sha256": "bfe40233b0d87af83ffd0e29a3683f4f6e3cad964c2acc58c3a606c50abfc36b",
+    "extractor_version": "normalized-text-v1",
+    "truncated": false
+  },
+  "packet": {
+    "business_id": "00000000-0000-0000-0000-000000000015",
+    "canonical_name": "Synthetic legacy business",
+    "language": "en",
+    "identity_state": "verified",
+    "cutoff_at": "2026-10-20T00:00:00Z",
+    "observations": [
+      {
+        "observation_id": "1b8ebdb7-f9ea-5936-820d-b07f8583cea9",
+        "business_id": "00000000-0000-0000-0000-000000000015",
+        "artifact_id": "00000000-0000-0000-0000-000000000014",
+        "artifact_sha256": "aa70aad5d8967a71e95f612df3cf7d357bed97bdafe3b0faa2e52d8cf6e7408c",
+        "text_sha256": "bfe40233b0d87af83ffd0e29a3683f4f6e3cad964c2acc58c3a606c50abfc36b",
+        "quote": "We do",
+        "start": 0,
+        "end": 5,
+        "captured_at": "2026-10-19T00:00:00Z",
+        "source_url": "https://example.org/",
+        "first_party": true
+      },
+      {
+        "observation_id": "cdc3cb42-de89-533d-8538-60dd63f46503",
+        "business_id": "00000000-0000-0000-0000-000000000015",
+        "artifact_id": "00000000-0000-0000-0000-000000000014",
+        "artifact_sha256": "aa70aad5d8967a71e95f612df3cf7d357bed97bdafe3b0faa2e52d8cf6e7408c",
+        "text_sha256": "bfe40233b0d87af83ffd0e29a3683f4f6e3cad964c2acc58c3a606c50abfc36b",
+        "quote": "not",
+        "start": 6,
+        "end": 9,
+        "captured_at": "2026-10-19T00:00:00Z",
+        "source_url": "https://example.org/",
+        "first_party": true
+      },
+      {
+        "observation_id": "f37b9716-9777-5f6f-b3d8-3b39d1849fca",
+        "business_id": "00000000-0000-0000-0000-000000000015",
+        "artifact_id": "00000000-0000-0000-0000-000000000014",
+        "artifact_sha256": "aa70aad5d8967a71e95f612df3cf7d357bed97bdafe3b0faa2e52d8cf6e7408c",
+        "text_sha256": "bfe40233b0d87af83ffd0e29a3683f4f6e3cad964c2acc58c3a606c50abfc36b",
+        "quote": "want repair.",
+        "start": 10,
+        "end": 22,
+        "captured_at": "2026-10-19T00:00:00Z",
+        "source_url": "https://example.org/",
+        "first_party": true
+      }
+    ],
+    "missing_fields": [],
+    "coverage_complete": true,
+    "policy_version": "evidence-packet-v3",
+    "max_age_days": 30,
+    "official_url": "https://example.org/",
+    "captures": [
+      {
+        "artifact_id": "00000000-0000-0000-0000-000000000014",
+        "sha256": "aa70aad5d8967a71e95f612df3cf7d357bed97bdafe3b0faa2e52d8cf6e7408c",
+        "path": "sha256/aa/aa70aad5d8967a71e95f612df3cf7d357bed97bdafe3b0faa2e52d8cf6e7408c",
+        "source_url": "https://example.org/",
+        "captured_at": "2026-10-19T00:00:00Z",
+        "mime_type": "text/html",
+        "byte_count": 46
+      }
+    ]
+  },
+  "packet_fingerprint": "e4996ef0cc600e2e15a9e63de66e23551289409424e4f9a4ba8d14374f3d1c7d",
+  "service": "website_repair",
+  "assessment_policy": {
+    "min_probability": 0.7,
+    "min_margin": 0.15
+  },
+  "feature_hash": "4fd2a7e390c05dd1123aa56754f2f4808a79fcb262c8e35bfd06a6e07ad09823"
+}

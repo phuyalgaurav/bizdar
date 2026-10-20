@@ -1,0 +1,110 @@
+{
+  "actual_model_record_sha256": "db8fb095315a0e3215579192d53860ad4977baa4f6e4ab3eb2a5f44b8df8723f",
+  "bugs_reproduced_before_fix": [
+    {
+      "area": "packet replay",
+      "failing_cases": 4,
+      "failure": "Accepted omitted counterevidence, missing cross-capture attribution, truncated completeness and stale uncited captures"
+    },
+    {
+      "area": "saved assessment",
+      "failing_cases": 5,
+      "failure": "Non-object intelligence metadata caused AttributeError instead of validation rejection"
+    },
+    {
+      "area": "score worker",
+      "failing_cases": 2,
+      "failure": "Read/write OSError permanently killed valid score jobs"
+    },
+    {
+      "area": "HTML extraction",
+      "failing_cases": 4,
+      "failure": "Inline markup and comments split negation and whole statements into disconnected deduplicated observations"
+    }
+  ],
+  "checks": [
+    {
+      "command": "make check",
+      "generated_schema_changes": 0,
+      "go_vet_and_tests": "passed",
+      "python_tests_passed": 219,
+      "shared_contract_fixtures": 27,
+      "status": "passed"
+    },
+    {
+      "command": "make check-intelligence",
+      "status": "passed",
+      "subset_of_nonintegration": true,
+      "tests_passed": 169
+    },
+    {
+      "command": "make test-model",
+      "model_revision": "0648c43e30d20d85b621e3604c397f8af4d5b1de",
+      "scope": "actual pinned K2; synthetic cases",
+      "status": "passed",
+      "tests_passed": 7
+    },
+    {
+      "actual_model_cases": 1,
+      "command": "BIZDAR_MODEL_DIR=models/k2-type-0.9b BIZDAR_ACCEPTANCE_DIRECTORY=data/acceptance/bug-audit make test-integration",
+      "database": "disposable PostgreSQL 18.3",
+      "record": "score-worker-bugfix-k2-2026-10-20.json",
+      "status": "passed",
+      "tests_passed": 46
+    },
+    {
+      "command": "saved capture/result SHA, extractor-specific literal/HTML replay, assessment and rank reference validation",
+      "status": "passed"
+    },
+    {
+      "command": "uv build",
+      "status": "passed"
+    },
+    {
+      "command": "uv lock --check",
+      "status": "passed"
+    },
+    {
+      "command": "repository-relative Markdown link targets and verification source hashes",
+      "local_markdown_links": 114,
+      "source_files": 9,
+      "status": "passed"
+    }
+  ],
+  "compatibility": {
+    "applied_migration_changes": 0,
+    "dependency_changes": 0,
+    "go_worker_changes": 0,
+    "legacy_v2_and_v3_packet_feature_hash_fixtures_pass": true,
+    "shared_wire_schema_changes": 0
+  },
+  "limitations": {
+    "autonomous_discovery_verified": false,
+    "commercial_lift_validated": false,
+    "domain_accuracy_validated": false,
+    "full_production_acceptance_complete": false,
+    "laya_superiority_validated": false,
+    "rank_domain_persistence_verified": false,
+    "static_html_is_rendered_visibility": false,
+    "synthetic_only": true
+  },
+  "recorded_at": "2026-10-20T13:58:45.866261+00:00",
+  "regressions_added": {
+    "postgresql": 4,
+    "python_nonintegration": 17
+  },
+  "report_version": "person-b-bugfix-verification-v1",
+  "source_sha256": {
+    "python/bizdar/evidence/extract.py": "e2c68ab9250a662b90c7a63372533aa257dda9f04817b401b71a765ad39fb6d7",
+    "python/bizdar/evidence/packets.py": "f00cb3b1ef018fae6962dfba2f9f1e3e5844ef6c0b018822b68a97c91575c435",
+    "python/bizdar/features/assess.py": "a53474bbcd27be02ad244fb7036e2add83f9546eb0e91abaff1bd9a7ca286101",
+    "python/bizdar/features/worker.py": "dc0b939c8e911bacaab4b70552dd464bf927e5a997843bb6825ebf201e571efd",
+    "tests/fixtures/intelligence/legacy-packet-v3.json": "018a96b71087564618950fd137876ac90db2a0fa0da72a76bf27a616ee06be4d",
+    "tests/integration/test_score_worker.py": "bfc6a485db98b255118cf3e186259fe1658db2702a1f09edad21943bc6f4b753",
+    "tests/intelligence/test_decisions_and_evidence.py": "e9c70935c1326a7299480e84ff14fe2a77e20807648215984fec0048aad21d6c",
+    "tests/intelligence/test_html_text_context.py": "9194cf993df76b3734f632452f036f439e36049ec8faaba81655b5c145c00109",
+    "tests/intelligence/test_packet_replay.py": "4b8310d0e934a74a1287ce96a578e5b4c8aa55c186445a36c6f26be0cc243a8e"
+  },
+  "verified_source_clean": true,
+  "verified_source_commit": "6cee4479a06e5b09de90269a2ee7a4c4f21d4598"
+}
