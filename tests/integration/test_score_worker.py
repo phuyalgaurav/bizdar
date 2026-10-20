@@ -10,7 +10,9 @@ from bizdar.contracts.acquisition import BusinessEvidence, EvidenceArtifact
 from bizdar.contracts.api import SuppressionCommand
 from bizdar.contracts.intelligence import ScoreJobInput
 from bizdar.contracts.jobs import JobEnvelope
-from bizdar.features.assess import ServiceAssessment
+from bizdar.evidence.extract import extract_capture, validate_html_structure
+from bizdar.evidence.packets import validate_packet_spans
+from bizdar.features.assess import ServiceAssessment, validate_assessment
 from bizdar.features.worker import run_once
 from bizdar.models.decisions import DecisionAnswer, DecisionResponse
 from bizdar.platform.artifacts import ArtifactStore
@@ -52,10 +54,11 @@ class BoundaryBackend:
         )
 
 
-def enqueue_score(database, tmp_path):
+def enqueue_score(database, tmp_path, *, body=None, mime="text/plain"):
     now = datetime.now(UTC)
     business_id, source_id, release_id, opportunity_id = uuid4(), uuid4(), uuid4(), uuid4()
-    body = b"Synthetic owner states the website contact form is broken and requests a repair."
+    if body is None:
+        body = b"Synthetic owner states the website contact form is broken and requests a repair."
     with ArtifactStore(tmp_path) as store:
         content = store.put(io.BytesIO(body), max_bytes=len(body))
         capture = EvidenceArtifact(
@@ -64,7 +67,7 @@ def enqueue_score(database, tmp_path):
             path=content.path,
             source_url="https://example.org",
             captured_at=now - timedelta(minutes=1),
-            mime_type="text/plain",
+            mime_type=mime,
             byte_count=len(body),
         )
         business = BusinessEvidence(
@@ -142,6 +145,48 @@ def test_automatic_score_handoff_finishes_with_verified_assessment_artifact(data
     assert result.prediction.business_id == payload.business.business_id
     assert result.prediction.p_paid_90 is None and result.prediction.severity == 3
     assert not run_once(database.dsn, tmp_path, backend)
+
+
+def test_worker_automatically_preserves_html_facts_and_deduplicates_repeated_text(
+    database, tmp_path
+):
+    statement = "Synthetic owner states the website is inaccessible and requests repair."
+    body = ("<p>" + statement + "</p>") * 100
+    body += (
+        '<form action="http://127.0.0.1:1/private">'
+        '<input type="password" value="DO_NOT_COPY"></form>'
+    )
+    body += '<script src="http://127.0.0.1:1/private"></script>'
+    job, _ = enqueue_score(database, tmp_path, body=body.encode(), mime="text/html")
+    backend = BoundaryBackend()
+    assert run_once(database.dsn, tmp_path, backend)
+    assert backend.calls == 1
+    with database.connect() as conn:
+        row = conn.execute(
+            "SELECT status,result_ref FROM jobs WHERE id=%s", (job.job_id,)
+        ).fetchone()
+    assert row["status"] == "succeeded"
+    with ArtifactStore(tmp_path) as store:
+        result = ServiceAssessment.model_validate_json(
+            store.read(row["result_ref"].removeprefix("urn:sha256:"), max_bytes=256 * 1024)
+        )
+        capture = result.packet.captures[0]
+        raw = store.read(capture.sha256, max_bytes=2 * 1024 * 1024)
+    assert len(result.packet.observations) == 1 and result.packet.coverage_complete
+    assert result.packet.observations[0].quote == statement
+    assert len(result.html_structure) == 1
+    assert (
+        result.html_structure[0].source_forms
+        == result.html_structure[0].source_password_inputs
+        == 1
+    )
+    assert result.html_structure[0].scripts_with_src_attribute == 1
+    assert "DO_NOT_COPY" not in result.model_dump_json()
+    assert result.prediction.p_paid_90 is None
+    reproduced = extract_capture(result.packet.business_id, capture, raw)
+    validate_packet_spans(result.packet, [reproduced.document])
+    validate_html_structure(result.html_structure[0], raw)
+    validate_assessment(result)
 
 
 @pytest.mark.parametrize("gate", ["denied", "expired", "suppressed", "domain_suppressed"])

@@ -11,6 +11,8 @@ import unicodedata
 from uuid import UUID
 
 from bizdar.contracts.acquisition import EvidenceArtifact
+from bizdar.contracts.common import Record
+from bizdar.evidence.html_structure import HTML_MIMES, HtmlStructure, _measure_soup
 from bizdar.evidence.packets import TextDocument
 
 
@@ -50,21 +52,28 @@ def _pdf(body: bytes) -> dict:
         return json.loads(output)
 
 
-def extract_document(business_id: UUID, artifact: EvidenceArtifact, body: bytes) -> TextDocument:
+class CaptureAnalysis(Record):
+    document: TextDocument
+    html_structure: HtmlStructure | None = None
+
+
+def extract_capture(business_id: UUID, artifact: EvidenceArtifact, body: bytes) -> CaptureAnalysis:
+    artifact = EvidenceArtifact.model_validate(artifact.model_dump(mode="json"))
     if len(body) != artifact.byte_count or hashlib.sha256(body).hexdigest() != artifact.sha256:
         raise ValueError("capture body checksum/size mismatch")
     mime = artifact.mime_type.split(";", 1)[0].strip().lower()
     limit = 8 * 1024 * 1024 if mime == "application/pdf" else 2 * 1024 * 1024
     if len(body) > limit:
         raise ValueError("capture exceeds parser byte limit")
-    truncated = False
+    truncated, structure = False, None
     if mime == "application/pdf":
         parsed = _pdf(body)
         text, truncated = parsed["text"], parsed["truncated"]
-    elif mime in {"text/html", "application/xhtml+xml"}:
+    elif mime in HTML_MIMES:
         from bs4 import BeautifulSoup
 
         soup = BeautifulSoup(body, "html.parser")
+        structure = _measure_soup(artifact, soup)
         for node in soup(["script", "style", "noscript", "svg", "template"]):
             node.decompose()
         text = soup.get_text("\n", strip=True)
@@ -77,10 +86,24 @@ def extract_document(business_id: UUID, artifact: EvidenceArtifact, body: bytes)
     text = re.sub(r"\n{3,}", "\n\n", text).strip()
     if len(text) > 100000:
         text, truncated = text[:100000], True
-    return TextDocument(
+    document = TextDocument(
         business_id=business_id,
         artifact=artifact,
         text=text,
         text_sha256=hashlib.sha256(text.encode()).hexdigest(),
         truncated=truncated,
     )
+    return CaptureAnalysis(document=document, html_structure=structure)
+
+
+def extract_document(business_id: UUID, artifact: EvidenceArtifact, body: bytes) -> TextDocument:
+    """Compatibility text-only view of the same single-parse capture interpretation."""
+    return extract_capture(business_id, artifact, body).document
+
+
+def validate_html_structure(structure: HtmlStructure, body: bytes) -> None:
+    """Recompute in the recorded parser environment from size/SHA-checked source bytes."""
+    structure = HtmlStructure.model_validate(structure.model_dump(mode="json"))
+    reproduced = extract_capture(UUID(int=0), structure.artifact, body).html_structure
+    if structure != reproduced:
+        raise ValueError("HTML structure differs from replayed source/runtime")

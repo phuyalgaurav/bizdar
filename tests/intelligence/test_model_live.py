@@ -175,3 +175,42 @@ def test_real_k2_shared_http_scheduler_handles_schema_and_service_requests(runti
         assert mapping.json()["fields"][0]["selected_field"] == "website"
         assert client.get("/health").json()["inference_queue"]["completed"] == 2
     assert not app.state.scheduler.snapshot()["worker_alive"]
+
+
+def test_real_k2_can_assess_long_repetitive_html_after_exact_deduplication(
+    runtime, evidence_factory
+):
+    from datetime import UTC, datetime
+    from uuid import uuid4
+
+    from bizdar.evidence.extract import extract_capture
+    from bizdar.evidence.packets import build_packet
+    from bizdar.features.assess import assess_service
+
+    statement = (
+        "Observed website check: Every page returns HTTP 503 Service Unavailable. "
+        "The complete business website is inaccessible. The verified owner confirms customers "
+        "cannot use it and urgently requests repair."
+    )
+    business, supplied, body = evidence_factory(
+        text=("<p>" + statement + "</p>") * 100, mime="text/html"
+    )
+    interpreted = extract_capture(business.business_id, supplied.artifact, body)
+    packet = build_packet(
+        business,
+        [interpreted.document],
+        language="en",
+        cutoff_at=datetime(2026, 10, 20, tzinfo=UTC),
+    )
+    assert len(interpreted.document.text) > 2400
+    assert packet.coverage_complete and len(packet.observations) == 1
+    assessed = assess_service(
+        packet,
+        service="website_repair",
+        opportunity_id=uuid4(),
+        backend=runtime,
+        html_structure=[interpreted.html_structure],
+    )
+    assert assessed.raw_decision is not None
+    assert assessed.outcome == "supported" and assessed.prediction.severity >= 2
+    assert assessed.prediction.p_paid_90 is None

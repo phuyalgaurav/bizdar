@@ -9,7 +9,8 @@ from pydantic import Field
 from bizdar.contracts.common import Record
 from bizdar.contracts.intelligence import ServicePrediction
 from bizdar.contracts.registry import validate_message
-from bizdar.evidence.packets import EvidencePacket, content_hash
+from bizdar.evidence.html_structure import HTML_MIMES, HtmlStructure
+from bizdar.evidence.packets import PACKET_VERSION, EvidencePacket, content_hash
 from bizdar.models.decisions import (
     MODEL_ID,
     MODEL_REVISION,
@@ -39,6 +40,29 @@ class ServiceAssessment(Record):
     reasons: list[str]
     policy: AssessmentPolicy
     raw_decision: DecisionResponse | None
+    # Capture diagnostics are not model/ranking features; absent means unavailable.
+    html_structure: list[HtmlStructure] = Field(
+        default_factory=list, max_length=8, exclude_if=lambda value: not value
+    )
+
+
+def _validate_html_bundle(
+    packet: EvidencePacket, structures: list[HtmlStructure]
+) -> list[HtmlStructure]:
+    if packet.policy_version != PACKET_VERSION or len(structures) > 8:
+        raise ValueError("HTML diagnostics require a v3 bounded capture manifest")
+    checked = [HtmlStructure.model_validate(item.model_dump(mode="json")) for item in structures]
+    expected = {
+        item.artifact_id: item
+        for item in packet.captures
+        if item.mime_type.split(";", 1)[0].strip().lower() in HTML_MIMES
+    }
+    ids = [item.artifact.artifact_id for item in checked]
+    if len(ids) != len(set(ids)) or set(ids) != set(expected):
+        raise ValueError("HTML diagnostics do not cover exactly the HTML capture manifest")
+    if any(expected[item.artifact.artifact_id] != item.artifact for item in checked):
+        raise ValueError("HTML diagnostics differ from capture identity/provenance")
+    return sorted(checked, key=lambda item: str(item.artifact.artifact_id))
 
 
 def feature_hash(packet: EvidencePacket, service: str, policy: AssessmentPolicy) -> str:
@@ -64,10 +88,12 @@ def assess_service(
     opportunity_id: UUID,
     backend: DecisionBackend,
     policy: AssessmentPolicy | None = None,
+    html_structure: list[HtmlStructure] | None = None,
 ) -> ServiceAssessment:
     if service not in {"website_creation", "website_repair", "local_search", "digital_marketing"}:
         raise ValueError("unsupported service")
     packet = EvidencePacket.model_validate(packet.model_dump(mode="json"))
+    structures = _validate_html_bundle(packet, html_structure) if html_structure is not None else []
     policy = policy or AssessmentPolicy()
     reasons, response, severity, evidence, intent = [], None, None, [], "unknown"
     outcome = "unknown"
@@ -213,6 +239,7 @@ def assess_service(
         reasons=reasons,
         policy=policy,
         raw_decision=response,
+        html_structure=structures,
     )
     validate_assessment(assessment)
     return assessment
@@ -220,7 +247,10 @@ def assess_service(
 
 def validate_assessment(assessment: ServiceAssessment) -> None:
     """Recheck saved semantic decisions before a consumer can publish ranks."""
-    a, p = assessment, assessment.prediction
+    a = ServiceAssessment.model_validate(assessment.model_dump(mode="json"))
+    p = a.prediction
+    if a.html_structure:
+        _validate_html_bundle(a.packet, a.html_structure)
     if (
         p.maturity != "provisional"
         or p.p_paid_90 is not None

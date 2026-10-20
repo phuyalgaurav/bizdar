@@ -151,15 +151,15 @@ def main():
                 ).model_dump(mode="json")
             elif args.command == "analyze":
                 from bizdar.contracts.registry import validate_message
-                from bizdar.evidence.extract import extract_document
+                from bizdar.evidence.extract import extract_capture
                 from bizdar.evidence.packets import build_packet
                 from bizdar.features.assess import assess_service
                 from bizdar.platform.artifacts import ArtifactStore
 
                 business = validate_message("acquisition/business-evidence", _json(args.business))
                 with ArtifactStore(args.artifact_directory) as store:
-                    documents = [
-                        extract_document(
+                    interpreted = [
+                        extract_capture(
                             business.business_id,
                             artifact,
                             store.read(artifact.sha256, max_bytes=8 * 1024 * 1024),
@@ -168,7 +168,7 @@ def main():
                     ]
                 packet = build_packet(
                     business,
-                    documents,
+                    [item.document for item in interpreted],
                     language=args.language,
                     cutoff_at=datetime.fromisoformat(args.cutoff),
                 )
@@ -177,6 +177,11 @@ def main():
                     service=args.service,
                     opportunity_id=args.opportunity_id,
                     backend=runtime,
+                    html_structure=[
+                        item.html_structure
+                        for item in interpreted
+                        if item.html_structure is not None
+                    ],
                 ).model_dump(mode="json")
             else:
                 from bizdar.models.benchmark import benchmark
