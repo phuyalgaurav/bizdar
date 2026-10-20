@@ -7,12 +7,13 @@ from typing import Annotated, Literal
 from urllib.parse import urlsplit
 from uuid import NAMESPACE_URL, UUID, uuid5
 
-from pydantic import Field, model_validator
+from pydantic import Field, HttpUrl, model_validator
 
 from bizdar.contracts.acquisition import BusinessEvidence, EvidenceArtifact
 from bizdar.contracts.common import Record, Sha256, Timestamp
 
 EXTRACTOR_VERSION = "normalized-text-v1"
+PACKET_VERSION = "evidence-packet-v3"
 
 
 def content_hash(value: dict) -> str:
@@ -60,6 +61,16 @@ class Observation(Record):
         return self
 
 
+class RepeatedSpan(Record):
+    """Another capture containing the canonical observation's exact normalized quote."""
+
+    observation_id: UUID
+    artifact_id: UUID
+    text_sha256: Sha256
+    start: Annotated[int, Field(ge=0)]
+    end: Annotated[int, Field(gt=0)]
+
+
 class EvidencePacket(Record):
     business_id: UUID
     canonical_name: str
@@ -69,8 +80,16 @@ class EvidencePacket(Record):
     observations: Annotated[list[Observation], Field(max_length=8)]
     missing_fields: list[str]
     coverage_complete: bool
-    policy_version: str = "evidence-packet-v2"
+    policy_version: str = PACKET_VERSION
     max_age_days: Annotated[int, Field(ge=1, le=365)] = 30
+    # Omit absent additive fields to preserve the exact serialized v1/v2 hash inputs.
+    official_url: HttpUrl | None = Field(default=None, exclude_if=lambda value: value is None)
+    captures: list[EvidenceArtifact] = Field(
+        default_factory=list, max_length=8, exclude_if=lambda value: not value
+    )
+    repeated_spans: list[RepeatedSpan] = Field(
+        default_factory=list, max_length=56, exclude_if=lambda value: not value
+    )
 
     @model_validator(mode="after")
     def verify_observations(self):
@@ -82,6 +101,53 @@ class EvidencePacket(Record):
             for o in self.observations
         ):
             raise ValueError("observation identity/cutoff mismatch")
+        if self.policy_version in {"evidence-packet-v1", "evidence-packet-v2"}:
+            if self.official_url or self.captures or self.repeated_spans:
+                raise ValueError("legacy packet cannot contain v3 provenance fields")
+            return self
+        if self.policy_version != PACKET_VERSION:
+            raise ValueError("unsupported evidence packet policy")
+        captures = {item.artifact_id: item for item in self.captures}
+        if not captures or len(captures) != len(self.captures):
+            raise ValueError("packet requires a unique capture manifest")
+        if any(item.captured_at > self.cutoff_at for item in self.captures):
+            raise ValueError("capture manifest contains future evidence")
+        if (self.identity_state == "verified") != (self.official_url is not None):
+            raise ValueError("packet official URL disagrees with identity state")
+        if len({item.quote for item in self.observations}) != len(self.observations):
+            raise ValueError("v3 packet contains repeated canonical quotes")
+        official = str(self.official_url) if self.official_url else None
+        text_hashes = {}
+        for observation in self.observations:
+            capture = captures.get(observation.artifact_id)
+            if (
+                capture is None
+                or observation.artifact_sha256 != capture.sha256
+                or observation.source_url != str(capture.source_url)
+                or observation.captured_at != capture.captured_at
+                or observation.first_party != _first_party(str(capture.source_url), official)
+            ):
+                raise ValueError("observation differs from capture manifest/ownership")
+            previous = text_hashes.setdefault(observation.artifact_id, observation.text_sha256)
+            if previous != observation.text_sha256:
+                raise ValueError("conflicting normalized-text hashes for capture")
+        observations = {item.observation_id: item for item in self.observations}
+        seen = set()
+        for repeat in self.repeated_spans:
+            canonical = observations.get(repeat.observation_id)
+            key = (repeat.observation_id, repeat.artifact_id)
+            if (
+                canonical is None
+                or repeat.artifact_id not in captures
+                or key in seen
+                or repeat.artifact_id == canonical.artifact_id
+                or repeat.end - repeat.start != len(canonical.quote)
+            ):
+                raise ValueError("invalid repeated-span provenance")
+            seen.add(key)
+            previous = text_hashes.setdefault(repeat.artifact_id, repeat.text_sha256)
+            if previous != repeat.text_sha256:
+                raise ValueError("conflicting normalized-text hashes for repeated capture")
         return self
 
     def fingerprint(self) -> str:
@@ -113,6 +179,8 @@ def build_packet(
     if not 1 <= max_age_days <= 365 or not 400 <= max_chars <= 3000:
         raise ValueError("invalid packet freshness/context bounds")
     known = {item.artifact_id: item for item in business.artifacts}
+    if len(business.artifacts) > 8:
+        raise ValueError("packet handoff supports at most eight captures")
     if len(known) != len(business.artifacts):
         raise ValueError("duplicate artifact IDs")
     validated, processed, extractions = [], set(), {}
@@ -146,7 +214,7 @@ def build_packet(
         )
     )
     observations, missing = [], set(business.missing_fields)
-    complete, used, seen = True, 0, set()
+    complete, used, seen, repeated, repeat_keys = True, 0, {}, [], set()
     for document in validated:
         artifact = document.artifact
         if artifact.captured_at < cutoff_at - timedelta(days=max_age_days):
@@ -167,10 +235,21 @@ def build_packet(
             for relative in range(0, len(stripped), 400):
                 quote = stripped[relative : relative + 400]
                 start_at = start + relative
-                signature = (artifact.sha256, document.text_sha256, start_at, quote)
-                if signature in seen:
+                canonical = seen.get(quote)
+                if canonical is not None:
+                    key = (canonical.observation_id, artifact.artifact_id)
+                    if artifact.artifact_id != canonical.artifact_id and key not in repeat_keys:
+                        repeat_keys.add(key)
+                        repeated.append(
+                            RepeatedSpan(
+                                observation_id=canonical.observation_id,
+                                artifact_id=artifact.artifact_id,
+                                text_sha256=document.text_sha256,
+                                start=start_at,
+                                end=start_at + len(quote),
+                            )
+                        )
                     continue
-                seen.add(signature)
                 if len(observations) >= 8 or used + len(quote) > max_chars:
                     missing.add("packet_context_limit")
                     complete = False
@@ -198,6 +277,7 @@ def build_packet(
                         ),
                     )
                 )
+                seen[quote] = observations[-1]
                 used += len(quote)
             offset += len(line)
     if not observations:
@@ -205,7 +285,7 @@ def build_packet(
     if set(known) != processed:
         missing.add("unprocessed_artifacts")
         complete = False
-    return EvidencePacket(
+    packet = EvidencePacket(
         business_id=business.business_id,
         canonical_name=business.canonical_name,
         language=language,
@@ -215,4 +295,48 @@ def build_packet(
         missing_fields=sorted(missing),
         coverage_complete=complete,
         max_age_days=max_age_days,
+        official_url=business.official_url,
+        captures=sorted(business.artifacts, key=lambda artifact: str(artifact.artifact_id)),
+        repeated_spans=sorted(
+            repeated, key=lambda span: (str(span.observation_id), str(span.artifact_id))
+        ),
     )
+    validate_packet_spans(packet, validated)
+    return packet
+
+
+def validate_packet_spans(packet: EvidencePacket, documents: list[TextDocument]) -> None:
+    """Replay cited normalized spans; callers must derive documents from verified raw bytes."""
+    packet = EvidencePacket.model_validate(packet.model_dump(mode="json"))
+    if packet.policy_version != PACKET_VERSION:
+        raise ValueError("span replay requires a v3 capture manifest")
+    captures = {item.artifact_id: item for item in packet.captures}
+    supplied = {}
+    for item in documents:
+        document = TextDocument.model_validate(item.model_dump(mode="json"))
+        if (
+            document.business_id != packet.business_id
+            or captures.get(document.artifact.artifact_id) != document.artifact
+            or document.artifact.artifact_id in supplied
+        ):
+            raise ValueError("replay document differs from packet capture manifest")
+        supplied[document.artifact.artifact_id] = document
+    if packet.coverage_complete and set(captures) != set(supplied):
+        raise ValueError("complete packet replay requires every capture document")
+    for observation in packet.observations:
+        spans = [
+            (observation.artifact_id, observation.text_sha256, observation.start, observation.end)
+        ]
+        spans += [
+            (span.artifact_id, span.text_sha256, span.start, span.end)
+            for span in packet.repeated_spans
+            if span.observation_id == observation.observation_id
+        ]
+        for artifact_id, text_hash, start, end in spans:
+            document = supplied.get(artifact_id)
+            if (
+                document is None
+                or document.text_sha256 != text_hash
+                or document.text[start:end] != observation.quote
+            ):
+                raise ValueError("cited span differs from normalized source text")

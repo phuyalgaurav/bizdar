@@ -1,0 +1,36 @@
+{
+  "synthetic": true,
+  "packet": {
+    "business_id": "00000000-0000-0000-0000-000000000001",
+    "canonical_name": "Synthetic legacy business",
+    "language": "en",
+    "identity_state": "verified",
+    "cutoff_at": "2026-10-20T00:00:00Z",
+    "observations": [
+      {
+        "observation_id": "09d401fc-26f3-585a-8995-bad444d2b8e1",
+        "business_id": "00000000-0000-0000-0000-000000000001",
+        "artifact_id": "00000000-0000-0000-0000-000000000002",
+        "artifact_sha256": "49f09b8ad22ef58a18ec1c174e1247d74ac5b0a3c45582946a6e4fecf49952d3",
+        "text_sha256": "49f09b8ad22ef58a18ec1c174e1247d74ac5b0a3c45582946a6e4fecf49952d3",
+        "quote": "Synthetic legacy business: the website is unavailable.",
+        "start": 0,
+        "end": 54,
+        "captured_at": "2026-10-19T00:00:00Z",
+        "source_url": "https://example.org/",
+        "first_party": true
+      }
+    ],
+    "missing_fields": [],
+    "coverage_complete": true,
+    "policy_version": "evidence-packet-v2",
+    "max_age_days": 30
+  },
+  "packet_fingerprint": "45aa4fb5be977a38a058b252a3e5d3213617988d4b8be46c9297896a3285a1c1",
+  "service": "website_repair",
+  "assessment_policy": {
+    "min_probability": 0.7,
+    "min_margin": 0.15
+  },
+  "feature_hash": "97ceae33eefb28af3018de9e16200f4e92dee3ec70d9fc9223a9681c7cde8e08"
+}

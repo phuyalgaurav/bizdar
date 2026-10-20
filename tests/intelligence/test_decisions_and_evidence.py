@@ -97,7 +97,7 @@ def test_missing_or_unsupported_evidence_does_not_invoke_model(reason, evidence_
     if reason == "identity":
         kwargs["identity"] = "unresolved"
     if reason == "context":
-        kwargs["text"] = "some important evidence " * 200
+        kwargs["text"] = "\n".join(f"Distinct source fact {i}: " + "x" * 300 for i in range(10))
     business, doc, _ = evidence_factory(**kwargs)
     if reason == "truncated":
         doc = doc.model_copy(update={"truncated": True})
