@@ -143,6 +143,14 @@ def test_assessment_provisional_and_tampering_rejected(assessment_factory):
         validate_assessment(changed)
 
 
+@pytest.mark.parametrize("metadata", [None, [], "invalid", 42, True])
+def test_malformed_saved_metadata_is_a_validation_error(assessment_factory, metadata):
+    result = assessment_factory()
+    result.prediction.extensions["bizdar.intelligence"] = metadata
+    with pytest.raises(ValueError, match="metadata"):
+        validate_assessment(result)
+
+
 def test_model_failure_is_unknown_not_a_default_score(evidence_factory):
     class Broken:
         def decide(self, request):

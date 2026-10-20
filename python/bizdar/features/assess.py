@@ -262,7 +262,8 @@ def validate_assessment(assessment: ServiceAssessment) -> None:
         raise ValueError("assessment prediction identity/features/maturity mismatch")
     metadata = p.extensions.get("bizdar.intelligence", {})
     if (
-        metadata.get("policy_version") != POLICY_VERSION
+        not isinstance(metadata, dict)
+        or metadata.get("policy_version") != POLICY_VERSION
         or metadata.get("intent") != a.intent
         or metadata.get("outcome") != a.outcome
     ):
