@@ -1,6 +1,6 @@
 # Person B: K2 evidence scoring and provisional ranking
 
-**20 October 2026.** This is the first executable Person B slice. The selected K2 checkpoint now runs locally, can serve typed decisions to Person A, and can consume automatically enqueued score jobs. It is not a completed discovery product, a validated purchase model, or proof of superiority over Laya.
+**20 October 2026.** This is an executable Person B integration slice with follow-up runtime and evaluation work. The selected K2 checkpoint now runs locally, can serve typed decisions to Person A, and can consume automatically enqueued score jobs. It is not a completed discovery product, a validated purchase model, or proof of superiority over Laya.
 
 ## Implemented interfaces
 
@@ -32,6 +32,8 @@ The publisher's custom code emits model-type/docstring diagnostics with the lock
 Initial slice verification: **84 Python nonintegration tests** (including 34 intelligence boundary tests and the expanded contract fixtures), **40 real PostgreSQL/interoperability tests**, **five actual K2 model tests**, Go vet/tests/race checks, Python/Go validation of 27 common fixtures, and unchanged-file checks for the original eleven schemas/four migrations. Database score-worker tests use an explicit scripted model double; actual K2 execution is verified separately. Neither test category is presented as an independent business-quality audit.
 
 The subsequent replay/schema/temporal changes add **44 regression cases**. Follow-up verification passed **128 Python nonintegration tests, 40 disposable PostgreSQL tests, five actual pinned K2 tests, Go vet/tests, 27 shared contract fixtures, package build and lockfile checks**. The [follow-up verification record](../evaluation/reports/person-b-replay-schema-temporal-verification-2026-10-20.json) identifies the tested source commit and component hashes. No shared wire schema or applied migration changed. Independent domain accuracy, Laya superiority, full autonomous discovery and commercial lift remain unverified.
+
+The scheduling/ranking follow-up adds **48 boundary/unit cases and one actual-model route case**. Current verification passes **176 Python nonintegration tests, 40 disposable PostgreSQL tests and six actual pinned K2 tests**, plus Go vet/tests, common fixtures and package/lock checks. An additional [real loopback HTTP smoke](../evaluation/reports/k2-mixed-http-smoke-2026-10-20.json) passed eight concurrent synthetic requests/twelve model calls and graceful shutdown. The [scheduling/ranking verification record](../evaluation/reports/person-b-scheduling-ranking-verification-2026-10-20.json) records tested revisions, hashes and limitations. No new software/API dependency, shared wire schema or applied migration was introduced.
 
 Primary references: [pinned publisher decision model](https://huggingface.co/IFM/K2-Type-0.9B/blob/0648c43e30d20d85b621e3604c397f8af4d5b1de/jev/model.py), [encoder/isolation mask](https://huggingface.co/IFM/K2-Type-0.9B/blob/0648c43e30d20d85b621e3604c397f8af4d5b1de/jev/encode.py), [stock serving path](https://huggingface.co/IFM/K2-Type-0.9B/blob/0648c43e30d20d85b621e3604c397f8af4d5b1de/jev/serve.py), and [model card/license declaration](https://huggingface.co/IFM/K2-Type-0.9B). Downloaded upstream source retains its original notices; the manifest records every runtime file's checksum.
 

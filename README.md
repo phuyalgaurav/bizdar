@@ -31,3 +31,5 @@ uv run --extra intelligence bizdar-intelligence serve --device mps
 ```
 
 Use `--device cpu` for the same checkpoint on CPU. Model installation is explicit; the checkpoint is kept in ignored `models/`. The real model tests use synthetic correctness cases, not proof of better-than-Laya accuracy or profitable leads.
+
+Schema mapping and scoring share a [bounded alternating inference scheduler](docs/models/inference-scheduling.md). The [paired ranking evaluator](docs/evaluation/paired-ranking-comparison.md) compares saved orders over the same judged businesses with test-corpus binding and grouped uncertainty. Both guides include executable interfaces and the remaining deployment/quality limits.

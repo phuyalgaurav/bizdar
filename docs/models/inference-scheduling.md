@@ -31,3 +31,12 @@ The service's `/health` includes queue policy/version, class depths, active clas
 Scheduler tests use a controlled blocking backend to verify exact alternating/FIFO order, class reservations, one active inference, cancellation/expiry, immutable request snapshots, failure recovery, and shutdown. HTTP tests verify that schema columns yield to service calls, overload returns retry metadata, and deadlines cancel pending work without freeing the running slot.
 
 An additional actual pinned K2 test runs concurrent schema/service requests through the HTTP app's ASGI TestClient and verifies completion, revision and shutdown. It uses synthetic inputs and the existing local hardware. This exercises real model execution from the scheduler thread; it is not a sustained external-network load test or a deployment throughput guarantee. Full hardware/resource acceptance and independent semantic quality audits remain open.
+
+The reusable loopback smoke starts the real CLI/Uvicorn server on a temporary port, runs eight concurrent calls through `LocalDecisionClient` (four typed, four two-column schema), checks twelve completed model calls and graceful application shutdown, and stops the server. It requires the already installed pinned checkpoint and never downloads a replacement. Run from the checkout:
+
+```sh
+uv run --extra intelligence python -m bizdar.models.http_smoke \
+  --device mps --output data/acceptance/k2-mixed-http-smoke.json
+```
+
+Use the same pinned model with `--device cpu` on a CPU host. The [20 October mixed HTTP record](../evaluation/reports/k2-mixed-http-smoke-2026-10-20.json) passed on MPS: eight completed requests, twelve model calls, observed waiting depths of four schema/three service calls, and no failed/rejected/expired model calls. The subprocess logged application shutdown completion and needed no forced kill; exit `-15` records the explicit SIGTERM used to stop it. The report saves source/fixture hashes, versions, raw synthetic responses, sampled RSS and HTTP timing separately from model latency. Eight callers form a small local smoke sample, not a sustained capacity result; sampled RSS is neither the exact peak nor a hard memory limit.

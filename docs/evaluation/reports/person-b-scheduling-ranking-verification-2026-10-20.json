@@ -1,0 +1,81 @@
+{
+  "checks": [
+    {
+      "command": "make check",
+      "generated_schema_changes": 0,
+      "go_vet_and_tests": "passed",
+      "python_tests_passed": 176,
+      "shared_contract_fixtures": 27,
+      "status": "passed"
+    },
+    {
+      "command": "make test-integration",
+      "database": "disposable PostgreSQL 18.3",
+      "model_backend": "scripted boundary double",
+      "source_commit": "4cc5693",
+      "status": "passed",
+      "subsequent_code_change": "only addition of standalone HTTP smoke runner",
+      "tests_passed": 40
+    },
+    {
+      "command": "make test-model",
+      "evidence": "actual local pinned weights; synthetic typed/schema/service and concurrent ASGI cases",
+      "model_revision": "0648c43e30d20d85b621e3604c397f8af4d5b1de",
+      "source_commit": "4cc5693",
+      "status": "passed",
+      "subsequent_code_change": "only addition of standalone HTTP smoke runner",
+      "tests_passed": 6
+    },
+    {
+      "application_shutdown_complete": true,
+      "command": "uv run --extra intelligence python -m bizdar.models.http_smoke --device mps --output data/acceptance/k2-mixed-http-smoke-2026-10-20.json",
+      "completed_model_calls": 12,
+      "concurrent_callers": 8,
+      "forced_kill": false,
+      "report": "k2-mixed-http-smoke-2026-10-20.json",
+      "requests": 8,
+      "status": "passed"
+    },
+    {
+      "command": "uv build",
+      "status": "passed"
+    },
+    {
+      "command": "uv lock --check",
+      "status": "passed"
+    }
+  ],
+  "limitations": {
+    "automatic_discovery_end_to_end_verified": false,
+    "bootstrap_intervals_are_not_finite_sample_coverage_guarantees": true,
+    "commercial_lift_validated": false,
+    "dataset_annotation_authenticity_proven_by_tags": false,
+    "independent_business_quality_validated": false,
+    "laya_superiority_validated": false,
+    "native_gpu_work_cannot_be_preempted_by_thread_deadlines": true,
+    "production_load_validated": false
+  },
+  "recorded_at": "2026-10-20T10:23:08.910155+00:00",
+  "report_version": "person-b-scheduling-ranking-verification-v1",
+  "scope": [
+    "bounded alternating inference scheduler",
+    "HTTP lifecycle and backpressure",
+    "paired ranking metrics and test corpus binding",
+    "actual mixed loopback HTTP smoke"
+  ],
+  "source_sha256": {
+    "python/bizdar/evaluation/comparison.py": "d69ec3392958e70c993df7cef54fd864fd1ac92b80e4d39f24352a5f98b4948b",
+    "python/bizdar/models/cli.py": "18b52cc4a233150186b1d977ddd1e67262d83d08f93c1ef1b076c164f5520249",
+    "python/bizdar/models/client.py": "93a14cef1f4054b682be59bbb5f799f8e3309a4462824d4a41b96116ef3629f8",
+    "python/bizdar/models/http_smoke.py": "467c1b638cf98d62f539c04ae3b5668b43d1c3d89a8f85d16b3542365994cf6a",
+    "python/bizdar/models/scheduler.py": "7163da2b84a1cac38907c9d330377254c9a5efa1320d1f78e7186b70909b4403",
+    "python/bizdar/models/schema.py": "3351f124aaca619bc9e971ae97e92adc0ff730fd987000df4e82376343a04a01",
+    "python/bizdar/models/server.py": "954d4bb2ac48343cb42d6813d14ed021de76c9c0251b4279cf9c088ed762246d",
+    "tests/intelligence/test_inference_scheduler.py": "23449cb7ea3ed88300dfd3830220555e66bf564a91e7645d40642be1c63d4afa",
+    "tests/intelligence/test_model_live.py": "6d672c89548d5242607e2a64a3ea4fa76a4d8091194767ec17852b3451cd8633",
+    "tests/intelligence/test_ranking_comparison.py": "c239f1ac61b8d2c89fc54db415e475577d1e60b25cf8f9818493629d484e197f",
+    "tests/intelligence/test_scheduled_server.py": "0ba27d06de7d509d6d445240d3f7f6f4f8396576c548cad0f1c97479c838bd35"
+  },
+  "unchanged_shared_interfaces": "No shared wire schema or applied migration changes in this follow-up.",
+  "verified_source_commit": "0fb6954ffef78fd3ed34c63da9e3ff92938cacf6"
+}
