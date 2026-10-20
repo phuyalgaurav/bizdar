@@ -112,6 +112,11 @@ class EvidencePacket(Record):
             raise ValueError("packet requires a unique capture manifest")
         if any(item.captured_at > self.cutoff_at for item in self.captures):
             raise ValueError("capture manifest contains future evidence")
+        if self.coverage_complete and any(
+            item.captured_at < self.cutoff_at - timedelta(days=self.max_age_days)
+            for item in self.captures
+        ):
+            raise ValueError("complete packet contains stale capture evidence")
         if (self.identity_state == "verified") != (self.official_url is not None):
             raise ValueError("packet official URL disagrees with identity state")
         if len({item.quote for item in self.observations}) != len(self.observations):
@@ -306,7 +311,7 @@ def build_packet(
 
 
 def validate_packet_spans(packet: EvidencePacket, documents: list[TextDocument]) -> None:
-    """Replay cited normalized spans; callers must derive documents from verified raw bytes."""
+    """Replay spans and complete coverage against documents derived from verified raw bytes."""
     packet = EvidencePacket.model_validate(packet.model_dump(mode="json"))
     if packet.policy_version != PACKET_VERSION:
         raise ValueError("span replay requires a v3 capture manifest")
@@ -323,6 +328,7 @@ def validate_packet_spans(packet: EvidencePacket, documents: list[TextDocument])
         supplied[document.artifact.artifact_id] = document
     if packet.coverage_complete and set(captures) != set(supplied):
         raise ValueError("complete packet replay requires every capture document")
+    represented = {artifact_id: set() for artifact_id in supplied}
     for observation in packet.observations:
         spans = [
             (observation.artifact_id, observation.text_sha256, observation.start, observation.end)
@@ -340,3 +346,13 @@ def validate_packet_spans(packet: EvidencePacket, documents: list[TextDocument])
                 or document.text[start:end] != observation.quote
             ):
                 raise ValueError("cited span differs from normalized source text")
+            represented[artifact_id].add(observation.quote)
+    if packet.coverage_complete:
+        for artifact_id, document in supplied.items():
+            expected = {
+                line.strip()[start : start + 400]
+                for line in document.text.splitlines()
+                for start in range(0, len(line.strip()), 400)
+            }
+            if document.truncated or represented[artifact_id] != expected:
+                raise ValueError("complete coverage differs from normalized source content")

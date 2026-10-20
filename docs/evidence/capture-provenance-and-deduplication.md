@@ -15,7 +15,7 @@ All supplied documents are validated before selection. Captures sort by owned so
 
 Repeated occurrences inside the same capture do not create extra originating-source votes. Across captures, the first literal occurrence in each additional capture is retained as a repeat reference. The raw documents preserve all occurrences for later inspection. These references show where text was captured, not that the sources are independent or that a statement is true.
 
-Use `validate_packet_spans(packet, documents)` to compare canonical and repeated citations with normalized source text. It rechecks capture identity, normalized-text hashes and exact substrings. Callers must obtain `documents` through checksum-checked extraction of the saved raw bytes; a caller-supplied text/hash pair alone does not establish truth. A complete packet replay requires every capture document. The packet builder invokes the same span check before returning.
+Use `validate_packet_spans(packet, documents)` to compare canonical and repeated citations with normalized source text. It rechecks capture identity, normalized-text hashes and exact substrings. Callers must obtain `documents` through checksum-checked extraction of the saved raw bytes; a caller-supplied text/hash pair alone does not establish truth. A complete packet replay requires every capture document, no parser truncation, and exact coverage of every distinct 400-character line chunk in each capture, including repeated-span attribution across captures. A valid positive quote cannot conceal an omitted counterstatement. Complete packets also reject stale captures, including captures with no cited observation. The packet builder invokes the same span check before returning.
 
 ## Coverage and decision boundaries
 

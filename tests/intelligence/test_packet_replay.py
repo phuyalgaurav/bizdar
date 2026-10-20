@@ -4,7 +4,7 @@ from itertools import permutations
 from uuid import UUID
 
 import pytest
-from bizdar.evidence.packets import build_packet
+from bizdar.evidence.packets import EvidencePacket, build_packet, validate_packet_spans
 from pydantic import HttpUrl
 
 CUTOFF = datetime(2026, 10, 20, tzinfo=UTC)
@@ -91,3 +91,41 @@ def test_stale_duplicate_does_not_hide_incomplete_coverage(evidence_factory):
     result = packet_for(business, [document, stale])
     assert len(result.observations) == 1
     assert not result.coverage_complete and "stale_evidence" in result.missing_fields
+
+
+def test_replay_rejects_omitted_counterevidence_in_a_claimed_complete_packet(evidence_factory):
+    business, document, _ = evidence_factory(text="We want repair.\nWe do not want repair.")
+    packet = packet_for(business, [document])
+    omitted = packet.model_copy(update={"observations": packet.observations[:1]})
+    with pytest.raises(ValueError, match="coverage"):
+        validate_packet_spans(omitted, [document])
+
+
+def test_replay_rejects_missing_cross_capture_attribution(evidence_factory):
+    business, first, _ = evidence_factory()
+    other = capture(first, number=2, url="https://directory.example/entry")
+    business.artifacts.append(other.artifact)
+    packet = packet_for(business, [first, other])
+    omitted = packet.model_copy(update={"repeated_spans": []})
+    with pytest.raises(ValueError, match="coverage"):
+        validate_packet_spans(omitted, [first, other])
+
+
+def test_replay_rejects_complete_claim_for_truncated_source(evidence_factory):
+    business, document, _ = evidence_factory()
+    document = document.model_copy(update={"truncated": True})
+    packet = packet_for(business, [document])
+    changed = packet.model_copy(update={"coverage_complete": True, "missing_fields": []})
+    with pytest.raises(ValueError, match="coverage"):
+        validate_packet_spans(changed, [document])
+
+
+def test_complete_packet_cannot_hide_stale_capture_without_a_cited_span(evidence_factory):
+    business, document, _ = evidence_factory()
+    stale = capture(document, number=2, url="https://example.org/stale", age=40)
+    business.artifacts.append(stale.artifact)
+    packet = packet_for(business, [document, stale])
+    changed = packet.model_dump(mode="json")
+    changed.update(coverage_complete=True, missing_fields=[])
+    with pytest.raises(ValueError, match="stale"):
+        EvidencePacket.model_validate(changed)
