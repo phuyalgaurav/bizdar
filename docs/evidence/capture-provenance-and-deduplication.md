@@ -10,6 +10,7 @@
 | `official_url` | Verified business URL when identity is verified; used to recheck first-party flags |
 | `observations` | At most eight distinct literal quotes, each with its original capture, normalized-text hash and offsets |
 | `repeated_spans` | Up to 56 references linking a canonical observation to one literal occurrence in each other capture containing the same quote |
+| `text_extractors` | Per-capture text extractor revision; an absent entry means `normalized-text-v1` for historical replay |
 
 All supplied documents are validated before selection. Captures sort by owned source, newest capture, URL and stable ID. That ordering selects the canonical attribution for duplicated text and preserves deterministic replay when inputs arrive in a different order. Capture manifests and repeat references are also canonicalized.
 
@@ -30,5 +31,9 @@ v3 adds manifest/ownership consistency checks, including rejection of future man
 Existing v1/v2 packets remain readable. Absent v3 fields are omitted during serialization so saved legacy packet fingerprints and service feature hashes remain unchanged. A fixed synthetic v2 fixture generated before the v3 implementation tests that compatibility. Unknown packet policy versions and v3 provenance attached to a legacy policy are rejected.
 
 New packets carry policy v3 and therefore produce new feature hashes. A's score-job processing recipe must include that policy/extractor revision when enqueueing refreshes; an already completed old recipe must not be treated as a fresh v3 assessment. The existing score-job wire schema and applied database migrations are unchanged. Normal inputs still arrive automatically from acquisition captures; replay helpers are not a dataset-import step.
+
+New extraction uses `normalized-text-v2`. Inline emphasis, links and comments no longer split a sentence into disconnected observations: `<p>We do <strong>not</strong> want repair.</p>` becomes one negative statement. Source whitespace inside HTML text flows collapses to spaces; source block elements and explicit breaks remain separators so repeated paragraphs can still deduplicate. The traversal is iterative to handle deeply nested inline markup. This remains static source interpretation; CSS, visibility, JavaScript and rendered layout are not measured.
+
+The additive `text_extractors` map is omitted from old packets, preserving their hashes. New observation IDs include each document's actual extractor revision, and replay rejects a revision mismatch even when text bytes happen to be identical. To replay a saved capture, pass `extractor_version=packet.text_extractors.get(artifact.artifact_id, "normalized-text-v1")` to `extract_capture`, then validate its document against the packet. The explicit v1 path retains the old split behavior solely for historical reproduction. A fixed pre-change v3 HTML fixture verifies old text, spans, packet fingerprint and service feature hash; the earlier v2 fixture remains unchanged. Refreshing old results with v2 extraction requires a new scoring recipe/fingerprint rather than relabeling the existing snapshot.
 
 This improves bounded evidence coverage and provenance. Claim-specific refinement for genuinely long/distinct material, rendered/browser findings, dated-claim reasoning and independent claim-quality audits remain separate unfinished work.

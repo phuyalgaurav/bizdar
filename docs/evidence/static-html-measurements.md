@@ -1,6 +1,6 @@
 # Static HTML measurements from saved captures
 
-`extract_capture(business_id, artifact, body)` returns a `CaptureAnalysis` with a normalized `TextDocument` and an optional `HtmlStructure`. The score worker and `analyze` replay command use this path automatically. It performs the existing raw size/SHA-256 checks, parses each HTML capture once, measures its source structure, then removes executable/inert containers for the existing text extractor. It never follows a link, loads a script/image, executes JavaScript or submits a form.
+`extract_capture(business_id, artifact, body)` returns a `CaptureAnalysis` with a normalized `TextDocument` and an optional `HtmlStructure`. The score worker and `analyze` command use this path automatically. It performs the existing raw size/SHA-256 checks, parses each HTML capture once, measures its source structure, then removes executable/inert containers for text extraction. The current v2 text extractor keeps inline sentences together and separates source blocks; saved v1 text remains explicitly replayable as described in [capture provenance](capture-provenance-and-deduplication.md). Source measurements do not depend on which text revision is selected. It never follows a link, loads a script/image, executes JavaScript or submits a form.
 
 ## Measured scope
 

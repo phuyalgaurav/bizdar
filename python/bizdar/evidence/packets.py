@@ -12,7 +12,9 @@ from pydantic import Field, HttpUrl, model_validator
 from bizdar.contracts.acquisition import BusinessEvidence, EvidenceArtifact
 from bizdar.contracts.common import Record, Sha256, Timestamp
 
-EXTRACTOR_VERSION = "normalized-text-v1"
+LEGACY_EXTRACTOR_VERSION = "normalized-text-v1"
+EXTRACTOR_VERSION = "normalized-text-v2"
+SUPPORTED_EXTRACTORS = {LEGACY_EXTRACTOR_VERSION, EXTRACTOR_VERSION}
 PACKET_VERSION = "evidence-packet-v3"
 
 
@@ -34,7 +36,7 @@ class TextDocument(Record):
 
     @model_validator(mode="after")
     def verify_text(self):
-        if self.extractor_version != EXTRACTOR_VERSION:
+        if self.extractor_version not in SUPPORTED_EXTRACTORS:
             raise ValueError("unsupported text extractor version")
         if hashlib.sha256(self.text.encode()).hexdigest() != self.text_sha256:
             raise ValueError("normalized text checksum mismatch")
@@ -90,6 +92,10 @@ class EvidencePacket(Record):
     repeated_spans: list[RepeatedSpan] = Field(
         default_factory=list, max_length=56, exclude_if=lambda value: not value
     )
+    # Missing entries mean v1, preserving previously saved packet hashes and replay.
+    text_extractors: dict[UUID, Literal["normalized-text-v1", "normalized-text-v2"]] = Field(
+        default_factory=dict, max_length=8, exclude_if=lambda value: not value
+    )
 
     @model_validator(mode="after")
     def verify_observations(self):
@@ -102,7 +108,7 @@ class EvidencePacket(Record):
         ):
             raise ValueError("observation identity/cutoff mismatch")
         if self.policy_version in {"evidence-packet-v1", "evidence-packet-v2"}:
-            if self.official_url or self.captures or self.repeated_spans:
+            if self.official_url or self.captures or self.repeated_spans or self.text_extractors:
                 raise ValueError("legacy packet cannot contain v3 provenance fields")
             return self
         if self.policy_version != PACKET_VERSION:
@@ -110,6 +116,8 @@ class EvidencePacket(Record):
         captures = {item.artifact_id: item for item in self.captures}
         if not captures or len(captures) != len(self.captures):
             raise ValueError("packet requires a unique capture manifest")
+        if not set(self.text_extractors) <= set(captures):
+            raise ValueError("text extractor references an unknown capture")
         if any(item.captured_at > self.cutoff_at for item in self.captures):
             raise ValueError("capture manifest contains future evidence")
         if self.coverage_complete and any(
@@ -265,7 +273,7 @@ def build_packet(
                         observation_id=uuid5(
                             NAMESPACE_URL,
                             f"{business.business_id}:{artifact.sha256}:"
-                            f"{document.text_sha256}:{start_at}:{EXTRACTOR_VERSION}",
+                            f"{document.text_sha256}:{start_at}:{document.extractor_version}",
                         ),
                         business_id=business.business_id,
                         artifact_id=artifact.artifact_id,
@@ -305,6 +313,11 @@ def build_packet(
         repeated_spans=sorted(
             repeated, key=lambda span: (str(span.observation_id), str(span.artifact_id))
         ),
+        text_extractors={
+            doc.artifact.artifact_id: doc.extractor_version
+            for doc in validated
+            if doc.extractor_version != LEGACY_EXTRACTOR_VERSION
+        },
     )
     validate_packet_spans(packet, validated)
     return packet
@@ -325,6 +338,10 @@ def validate_packet_spans(packet: EvidencePacket, documents: list[TextDocument])
             or document.artifact.artifact_id in supplied
         ):
             raise ValueError("replay document differs from packet capture manifest")
+        if document.extractor_version != packet.text_extractors.get(
+            document.artifact.artifact_id, LEGACY_EXTRACTOR_VERSION
+        ):
+            raise ValueError("replay text extractor differs from packet capture revision")
         supplied[document.artifact.artifact_id] = document
     if packet.coverage_complete and set(captures) != set(supplied):
         raise ValueError("complete packet replay requires every capture document")

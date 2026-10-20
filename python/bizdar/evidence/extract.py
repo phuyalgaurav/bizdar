@@ -13,7 +13,75 @@ from uuid import UUID
 from bizdar.contracts.acquisition import EvidenceArtifact
 from bizdar.contracts.common import Record
 from bizdar.evidence.html_structure import HTML_MIMES, HtmlStructure, _measure_soup
-from bizdar.evidence.packets import TextDocument
+from bizdar.evidence.packets import EXTRACTOR_VERSION, SUPPORTED_EXTRACTORS, TextDocument
+
+
+def _html_flow_text(soup) -> str:
+    """Keep inline text together and source block boundaries; this is not CSS rendering."""
+    from bs4 import Tag
+
+    boundaries = {
+        "address",
+        "article",
+        "aside",
+        "blockquote",
+        "body",
+        "br",
+        "caption",
+        "dd",
+        "details",
+        "div",
+        "dl",
+        "dt",
+        "fieldset",
+        "figcaption",
+        "figure",
+        "footer",
+        "form",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+        "head",
+        "header",
+        "hgroup",
+        "hr",
+        "li",
+        "main",
+        "nav",
+        "ol",
+        "p",
+        "pre",
+        "section",
+        "summary",
+        "table",
+        "tbody",
+        "td",
+        "th",
+        "thead",
+        "title",
+        "tr",
+        "ul",
+    }
+    pieces, stack = [], [(iter(soup.children), False)]
+    # Iterator frames avoid Python recursion limits on deeply nested source markup.
+    while stack:
+        children, boundary = stack[-1]
+        node = next(children, None)
+        if node is None:
+            stack.pop()
+            if boundary:
+                pieces.append("\n")
+        elif type(node) in soup.MAIN_CONTENT_STRING_TYPES:
+            pieces.append(re.sub(r"\s+", " ", str(node)))
+        elif isinstance(node, Tag):
+            boundary = node.name in boundaries
+            if boundary:
+                pieces.append("\n")
+            stack.append((iter(node.children), boundary))
+    return "".join(pieces)
 
 
 def _pdf(body: bytes) -> dict:
@@ -57,7 +125,15 @@ class CaptureAnalysis(Record):
     html_structure: HtmlStructure | None = None
 
 
-def extract_capture(business_id: UUID, artifact: EvidenceArtifact, body: bytes) -> CaptureAnalysis:
+def extract_capture(
+    business_id: UUID,
+    artifact: EvidenceArtifact,
+    body: bytes,
+    *,
+    extractor_version: str = EXTRACTOR_VERSION,
+) -> CaptureAnalysis:
+    if extractor_version not in SUPPORTED_EXTRACTORS:
+        raise ValueError("unsupported text extractor version")
     artifact = EvidenceArtifact.model_validate(artifact.model_dump(mode="json"))
     if len(body) != artifact.byte_count or hashlib.sha256(body).hexdigest() != artifact.sha256:
         raise ValueError("capture body checksum/size mismatch")
@@ -76,7 +152,11 @@ def extract_capture(business_id: UUID, artifact: EvidenceArtifact, body: bytes) 
         structure = _measure_soup(artifact, soup)
         for node in soup(["script", "style", "noscript", "svg", "template"]):
             node.decompose()
-        text = soup.get_text("\n", strip=True)
+        text = (
+            soup.get_text("\n", strip=True)
+            if extractor_version == "normalized-text-v1"
+            else _html_flow_text(soup)
+        )
     elif mime == "text/plain":
         text = body.decode("utf-8", errors="strict")
     else:
@@ -92,6 +172,7 @@ def extract_capture(business_id: UUID, artifact: EvidenceArtifact, body: bytes) 
         text=text,
         text_sha256=hashlib.sha256(text.encode()).hexdigest(),
         truncated=truncated,
+        extractor_version=extractor_version,
     )
     return CaptureAnalysis(document=document, html_structure=structure)
 
