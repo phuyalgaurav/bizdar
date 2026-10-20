@@ -151,7 +151,18 @@ def run_once(
                 queue.finish(claimed.job_id, claimed.lease_token, result_ref=result.ref)
         except StaleLeaseError:
             raise
-        except (ValueError, OSError, RuntimeError, SchemaValidationError) as error:
+        except OSError:
+            # Storage availability is not evidence corruption. The queue still applies
+            # its maximum-attempt limit and authoritative lease fence to this retry.
+            queue.fail(
+                claimed.job_id,
+                claimed.lease_token,
+                kind="score_storage_unavailable",
+                retryable=True,
+                available_at=datetime.now(UTC)
+                + timedelta(seconds=min(3600, 30 * 2**claimed.attempt_count)),
+            )
+        except (ValueError, RuntimeError, SchemaValidationError) as error:
             queue.fail(
                 claimed.job_id,
                 claimed.lease_token,

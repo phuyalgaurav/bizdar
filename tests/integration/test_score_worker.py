@@ -1,3 +1,4 @@
+import errno
 import hashlib
 import io
 import math
@@ -253,6 +254,73 @@ def test_transient_model_outage_reschedules_without_fabricated_result(database, 
         ).fetchone()
     assert row["status"] == "pending" and row["result_ref"] is None
     assert row["last_error"]["retryable"] and row["available_at"] > datetime.now(UTC)
+
+
+@pytest.mark.parametrize("operation", ["read", "put"])
+def test_storage_outage_reschedules_then_recovers(database, tmp_path, monkeypatch, operation):
+    job, _ = enqueue_score(database, tmp_path)
+    backend = BoundaryBackend()
+    original = getattr(ArtifactStore, operation)
+
+    def unavailable(*args, **kwargs):
+        raise OSError(errno.EIO, "synthetic storage outage")
+
+    monkeypatch.setattr(ArtifactStore, operation, unavailable)
+    assert run_once(database.dsn, tmp_path, backend)
+    with database.connect() as conn:
+        row = conn.execute(
+            "SELECT status,result_ref,last_error,available_at FROM jobs WHERE id=%s", (job.job_id,)
+        ).fetchone()
+        assert row["status"] == "pending" and row["result_ref"] is None
+        assert row["last_error"]["retryable"] and row["available_at"] > datetime.now(UTC)
+        assert row["last_error"]["kind"] == "score_storage_unavailable"
+        conn.execute("UPDATE jobs SET available_at=clock_timestamp() WHERE id=%s", (job.job_id,))
+    monkeypatch.setattr(ArtifactStore, operation, original)
+    assert run_once(database.dsn, tmp_path, backend)
+    with database.connect() as conn:
+        assert conn.execute(
+            "SELECT status,attempt_count FROM jobs WHERE id=%s", (job.job_id,)
+        ).fetchone() == {"status": "succeeded", "attempt_count": 2}
+
+
+def test_persistent_storage_outage_stops_at_queue_attempt_limit(database, tmp_path, monkeypatch):
+    job, _ = enqueue_score(database, tmp_path)
+
+    def unavailable(*args, **kwargs):
+        raise OSError(errno.ENOSPC, "synthetic full disk")
+
+    monkeypatch.setattr(ArtifactStore, "read", unavailable)
+    for attempt in range(1, 4):
+        assert run_once(database.dsn, tmp_path, BoundaryBackend())
+        with database.connect() as conn:
+            row = conn.execute(
+                "SELECT status,result_ref,attempt_count FROM jobs WHERE id=%s", (job.job_id,)
+            ).fetchone()
+            assert row == {
+                "status": "pending" if attempt < 3 else "dead",
+                "result_ref": None,
+                "attempt_count": attempt,
+            }
+            conn.execute(
+                "UPDATE jobs SET available_at=clock_timestamp() WHERE id=%s", (job.job_id,)
+            )
+    assert not run_once(database.dsn, tmp_path, BoundaryBackend())
+
+
+def test_checksum_corruption_remains_a_permanent_input_failure(database, tmp_path):
+    job, payload = enqueue_score(database, tmp_path)
+    target = tmp_path / payload.business.artifacts[0].path
+    target.chmod(0o600)
+    target.write_bytes(b"invalid bytes")
+    backend = BoundaryBackend()
+    assert run_once(database.dsn, tmp_path, backend)
+    assert backend.calls == 0
+    with database.connect() as conn:
+        row = conn.execute(
+            "SELECT status,result_ref,last_error FROM jobs WHERE id=%s", (job.job_id,)
+        ).fetchone()
+    assert row["status"] == "dead" and row["result_ref"] is None
+    assert not row["last_error"]["retryable"]
 
 
 def test_worker_renews_short_lease_while_model_executes(database, tmp_path):

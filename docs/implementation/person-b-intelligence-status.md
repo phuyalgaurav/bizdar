@@ -86,6 +86,8 @@ uv run --extra intelligence bizdar-intelligence \
 
 B's queue completion is lease-fenced; it does not write opportunity/prediction/ranking domain tables. C must validate the result and apply current domain/eligibility gates in its transactional publication path. Pre/post worker checks are not an atomic permission transaction and do not replace the final current-context export/action check. A suppression arriving between checks cannot be treated as authorization merely because an assessment artifact exists. Orphaned result blobs remain C's retention/recovery responsibility.
 
+Storage read/write `OSError` failures reschedule score jobs with bounded exponential backoff and the queue's maximum-attempt limit, just as model outages do. Missing artifacts also receive bounded retries; checksum/size/schema failures and source/suppression rejection remain permanent input failures. No storage failure produces a successful result reference. Retried work reruns current eligibility checks and inference; it does not reuse a partially published decision. Failure transitions retain the queue's lease-token fence.
+
 ## Evidence and decision policy
 
 The current scorer supports English-tagged packets and four services: website creation, website repair, local search, and digital marketing. A supplied language tag is not automatic language detection or validation of every international market. Independent country/language/service audits are still required.
