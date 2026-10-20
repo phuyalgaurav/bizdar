@@ -33,6 +33,8 @@ class TextDocument(Record):
 
     @model_validator(mode="after")
     def verify_text(self):
+        if self.extractor_version != EXTRACTOR_VERSION:
+            raise ValueError("unsupported text extractor version")
         if hashlib.sha256(self.text.encode()).hexdigest() != self.text_sha256:
             raise ValueError("normalized text checksum mismatch")
         return self
@@ -67,7 +69,7 @@ class EvidencePacket(Record):
     observations: Annotated[list[Observation], Field(max_length=8)]
     missing_fields: list[str]
     coverage_complete: bool
-    policy_version: str = "evidence-packet-v1"
+    policy_version: str = "evidence-packet-v2"
     max_age_days: Annotated[int, Field(ge=1, le=365)] = 30
 
     @model_validator(mode="after")
@@ -113,8 +115,7 @@ def build_packet(
     known = {item.artifact_id: item for item in business.artifacts}
     if len(known) != len(business.artifacts):
         raise ValueError("duplicate artifact IDs")
-    observations, missing = [], set(business.missing_fields)
-    complete, used, seen = True, 0, set()
+    validated, processed, extractions = [], set(), {}
     for supplied in documents:
         document = TextDocument.model_validate(supplied.model_dump(mode="json"))
         artifact = document.artifact
@@ -125,6 +126,29 @@ def build_packet(
             raise ValueError("document does not belong to supplied business/capture")
         if artifact.captured_at > cutoff_at:
             raise ValueError("future capture cannot enter a feature snapshot")
+        if artifact.artifact_id in processed:
+            raise ValueError("duplicate document for capture")
+        processed.add(artifact.artifact_id)
+        previous = extractions.setdefault(artifact.sha256, document.text_sha256)
+        if previous != document.text_sha256:
+            raise ValueError("conflicting extraction for identical capture bytes")
+        validated.append(document)
+
+    # Resolve duplicated bytes before context selection using a canonical order.
+    # Owned sources take attribution priority, then newest capture and stable IDs.
+    official = str(business.official_url) if business.official_url else None
+    validated.sort(
+        key=lambda doc: (
+            not _first_party(str(doc.artifact.source_url), official),
+            -doc.artifact.captured_at.timestamp(),
+            str(doc.artifact.source_url),
+            str(doc.artifact.artifact_id),
+        )
+    )
+    observations, missing = [], set(business.missing_fields)
+    complete, used, seen = True, 0, set()
+    for document in validated:
+        artifact = document.artifact
         if artifact.captured_at < cutoff_at - timedelta(days=max_age_days):
             missing.add("stale_evidence")
             complete = False
@@ -143,7 +167,7 @@ def build_packet(
             for relative in range(0, len(stripped), 400):
                 quote = stripped[relative : relative + 400]
                 start_at = start + relative
-                signature = (artifact.sha256, start_at, quote)
+                signature = (artifact.sha256, document.text_sha256, start_at, quote)
                 if signature in seen:
                     continue
                 seen.add(signature)
@@ -178,7 +202,7 @@ def build_packet(
             offset += len(line)
     if not observations:
         missing.add("no_current_text_evidence")
-    if set(known) != {doc.artifact.artifact_id for doc in documents}:
+    if set(known) != processed:
         missing.add("unprocessed_artifacts")
         complete = False
     return EvidencePacket(
