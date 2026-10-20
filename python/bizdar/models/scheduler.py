@@ -27,7 +27,17 @@ class InferenceScheduler:
         self._thread = threading.Thread(target=self._run, name="bizdar-inference", daemon=True)
         self._thread.start()
 
-    def submit(self, request: DecisionRequest, *, task_class: str = "service") -> Future:
+    def _wait_budget(self, timeout):
+        if timeout is not None and (
+            type(timeout) not in {int, float} or not math.isfinite(timeout) or timeout <= 0
+        ):
+            raise ValueError("response timeout must be finite and positive")
+        return self.timeout if timeout is None else min(timeout, self.timeout)
+
+    def submit(
+        self, request: DecisionRequest, *, task_class: str = "service", timeout: float | None = None
+    ) -> Future:
+        wait = self._wait_budget(timeout)
         # Snapshot mutable caller models before handing work to another thread.
         request = DecisionRequest.model_validate(request.model_dump(mode="json"))
         if task_class not in CLASSES:
@@ -41,14 +51,17 @@ class InferenceScheduler:
                 self._counts["rejected"] += 1
                 raise ModelBusyError("inference task-class queue full")
             future = Future()
-            queue.append((future, request, time.monotonic() + self.timeout))
+            queue.append((future, request, time.monotonic() + wait))
             self._condition.notify()
             return future
 
-    def decide(self, request: DecisionRequest, *, task_class: str = "service"):
-        future = self.submit(request, task_class=task_class)
+    def decide(
+        self, request: DecisionRequest, *, task_class: str = "service", timeout: float | None = None
+    ):
+        wait = self._wait_budget(timeout)
+        future = self.submit(request, task_class=task_class, timeout=wait)
         try:
-            return future.result(timeout=self.timeout)
+            return future.result(timeout=wait)
         except TimeoutError:
             # A backend TimeoutError is a real inference failure, not a queue deadline.
             if future.done():

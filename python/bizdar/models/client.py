@@ -51,7 +51,7 @@ class LocalDecisionClient:
                     if response.status_code == 413:
                         raise ContextLimitError("local K2 rejected the token budget")
                     if response.status_code == 429:
-                        raise ModelBusyError("local K2 already has an active inference")
+                        raise ModelBusyError("local K2 queue full or response deadline exceeded")
                     response.raise_for_status()
                     body = bytearray()
                     for block in response.iter_bytes():

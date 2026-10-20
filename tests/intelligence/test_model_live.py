@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 
 import pytest
-from bizdar.models.decisions import DecisionRequest
+from bizdar.models.decisions import MODEL_REVISION, DecisionRequest
 from bizdar.models.k2 import ContextLimitError, K2Runtime
 
 pytestmark = pytest.mark.model
@@ -138,3 +138,40 @@ def test_real_ambiguous_severity_abstains_without_inventing_a_rank(runtime, evid
         cutoff_at=packet.cutoff_at,
     )
     assert result.entries == []
+
+
+def test_real_k2_shared_http_scheduler_handles_schema_and_service_requests(runtime):
+    from concurrent.futures import ThreadPoolExecutor
+    from uuid import uuid4
+
+    from bizdar.models.server import create_app
+    from fastapi.testclient import TestClient
+
+    cases = json.loads((ROOT / "tests/fixtures/intelligence/typed-decision-smoke.json").read_text())
+    schema = {
+        "schema_version": "1.0",
+        "request_id": str(uuid4()),
+        "source_schema_hash": "a" * 64,
+        "language": "en",
+        "columns": [
+            {
+                "source_column": "homepage",
+                "declared_type": "string",
+                "description": "Official business website URL",
+                "sample_values": ["https://example.org"],
+                "candidate_fields": ["website", "unknown"],
+            }
+        ],
+    }
+    app = create_app(runtime)
+    with TestClient(app, base_url="http://127.0.0.1:8081") as client, ThreadPoolExecutor() as pool:
+        service = pool.submit(client.post, "/v1/systemone", json=cases[0]["request"])
+        mapping = pool.submit(client.post, "/v1/schema-decisions", json=schema)
+        service, mapping = service.result(timeout=15), mapping.result(timeout=15)
+        assert service.status_code == mapping.status_code == 200
+        assert (
+            service.json()["model_revision"] == mapping.json()["model_revision"] == MODEL_REVISION
+        )
+        assert mapping.json()["fields"][0]["selected_field"] == "website"
+        assert client.get("/health").json()["inference_queue"]["completed"] == 2
+    assert not app.state.scheduler.snapshot()["worker_alive"]

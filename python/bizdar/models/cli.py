@@ -134,7 +134,7 @@ def main():
                     host=args.host,
                     port=args.port,
                     workers=1,
-                    limit_concurrency=4,
+                    limit_concurrency=16,
                     timeout_keep_alive=5,
                     access_log=False,
                 )

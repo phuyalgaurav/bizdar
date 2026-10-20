@@ -18,6 +18,7 @@ from bizdar.models.decisions import (
     DecisionResponse,
     validate_response,
 )
+from bizdar.models.k2 import ModelBusyError
 
 
 class DecisionBackend(Protocol):
@@ -169,6 +170,9 @@ def decide_schema(request: SchemaDecisionRequest, backend: DecisionBackend) -> S
                 )
             if all(field.selected_field == "unknown" for field in fields):
                 outcome = "insufficient_evidence"
+        except ModelBusyError:
+            # Admission/deadline backpressure is retryable; publish no partial mapping.
+            raise
         except (RuntimeError, ValueError):
             outcome, fields = "error", []
     result = SchemaDecisionResult(

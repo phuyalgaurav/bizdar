@@ -139,6 +139,20 @@ def test_timed_out_running_inference_retains_slot_until_it_finishes(backend):
         assert blocked.max_active == 1
 
 
+@pytest.mark.parametrize("timeout", [0.01, 5])
+def test_per_request_deadline_can_shorten_but_cannot_extend_service_limit(backend, timeout):
+    blocked = BlockFirst(backend)
+    with InferenceScheduler(blocked, timeout=0.05) as scheduler, ThreadPoolExecutor() as pool:
+        active = scheduler.submit(request("active"))
+        assert blocked.started.wait(1)
+        waiting = pool.submit(scheduler.decide, request("expire"), timeout=timeout)
+        with pytest.raises(ModelBusyError, match="deadline"):
+            waiting.result(timeout=1)
+        blocked.release.set()
+        active.result(timeout=1)
+        assert blocked.order == ["active"]
+
+
 def test_shutdown_rejects_pending_and_never_starts_another_inference(backend):
     blocked = BlockFirst(backend)
     scheduler = InferenceScheduler(blocked)

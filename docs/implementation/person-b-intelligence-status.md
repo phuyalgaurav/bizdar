@@ -63,7 +63,7 @@ make test-race
 
 The worker uses `BIZDAR_DATABASE_URL`, `BIZDAR_CONFIG` when provided, and the fixed local model origin in runtime configuration. `--device cpu` is an explicit alternative for the same pinned checkpoint. No GLiNER/Laya runtime fallback exists. `decide`, `analyze`, `rank`, `evaluate`, and `benchmark` commands support bounded local verification/replay; they are not dataset-import prerequisites for the product.
 
-Start with one score consumer and one resident model service. The service currently provides bounded concurrency/busy backpressure, not a fair multi-task inference scheduler. A/C must coordinate schema versus score consumers rather than creating many competing model workers; representative load/fairness tests remain part of deployment acceptance.
+Start with one score consumer and one resident model service. The [inference scheduler](../models/inference-scheduling.md) now provides bounded class queues and alternating schema/service turns on one inference thread. Schema requests yield between columns. Queue/response deadlines return retryable backpressure; running native inference cannot be preempted and retains its slot. A/C should avoid creating many competing model workers; representative deployment load/resource tests remain required.
 
 To recreate the hardware report:
 
