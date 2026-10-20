@@ -1,6 +1,6 @@
 # Three-person ownership and parallel delivery
 
-**Team plan updated: 17 October 2026.** Assign the roles to names at kickoff. The [shared foundation](shared-foundation-status.md) now supplies contracts, migrations, Python/Go queue and budget clients, snapshot/recipe fingerprints, artifact storage, and configuration; domain workers are pending. Read the [runtime contract guide](shared-runtime-contracts.md) before implementing a worker. This plan follows the [architecture](../architecture/system-architecture.md) and [milestones](implementation-roadmap.md).
+**Team plan updated: 20 October 2026.** Assign the roles to names at kickoff. The [shared foundation](shared-foundation-status.md) supplies contracts, migrations, Python/Go queue and budget clients, snapshot/recipe fingerprints, artifact storage, and configuration. The [first Person B slice](person-b-intelligence-status.md) adds an actual K2 runtime, score worker and provisional ranking; A's acquisition and C's domain product work remain pending. Read the [runtime contract guide](shared-runtime-contracts.md) before implementing a worker. This plan follows the [architecture](../architecture/system-architecture.md) and [milestones](implementation-roadmap.md).
 
 ## Assign the work by pipeline responsibility
 
@@ -11,6 +11,8 @@
 | C — Product and platform | Private SearXNG/Valkey service configuration, PostgreSQL/migrations, common Python utilities, API/workbench, outcomes/suppression, packaging/backups/integration | Browse agreed fixture leads, inspect evidence, record a result/opt-out, and run the common stack | Backend, PostgreSQL, UI, deployment |
 
 Every task has one implementation owner. Another person can review, supply fixtures, or pair on a hard problem without becoming a second independent editor of the same module. Integration is a continuing responsibility, not a final phase assigned after three separate products are finished.
+
+Use the [three-person completion checklist](three-person-completion-checklist.md) for each owner's concrete deliverables, required verification, joint acceptance run, and later model/revenue evidence gates. A task is not complete because its isolated module compiles.
 
 ## File ownership
 
@@ -110,7 +112,7 @@ For every change:
 1. Start from current `main` and claim a bounded task with its owned paths.
 2. Stay within those paths. Request a shared contract/schema/dependency change from its steward before building on an incompatible assumption.
 3. Submit one coherent pull request with the input/output contract, migration impact, verification, and evidence of the intended behavior.
-4. Get a peer review; for a boundary change, include the affected consumer. C coordinates merge order. C's own platform changes also need review from A or B.
+4. Request peer review for boundary changes, including the affected consumer where available. C coordinates merge order. Peer review is recommended, including for C's changes, but the user removed mandatory GitHub approval on 20 October 2026: zero required approvals and no last-push approval requirement. Required checks and the other branch protections remain enabled.
 5. Merge shared contracts/schema first, then producers and consumers in a compatible order. Recheck against current `main`; do not hand-resolve another person's domain logic without their review.
 6. Integrate a small working slice frequently, ideally each working day. Applied migrations are append-only: add a migration instead of rewriting one another developer has run. C allocates final migration ordering.
 

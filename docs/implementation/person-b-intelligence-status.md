@@ -1,0 +1,118 @@
+# Person B: K2 evidence scoring and provisional ranking
+
+**20 October 2026.** This is the first executable Person B slice. The selected K2 checkpoint now runs locally, can serve typed decisions to Person A, and can consume automatically enqueued score jobs. It is not a completed discovery product, a validated purchase model, or proof of superiority over Laya.
+
+## Implemented interfaces
+
+| Area | Implementation | Behavior |
+|---|---|---|
+| Pinned model installation | `models/install.py`; `config/models/k2-runtime-manifest.json` | Explicit download and SHA-256/size verification of the twelve runtime files at the selected revision; model files remain ignored |
+| Actual decision runtime | `models/k2.py`, `decisions.py` | Publisher encoder, custom backbone, pointer head and released temperature; FP32 CPU/MPS/CUDA selection; unrounded distributions/scaled logits; one active inference; no generation, automatic model replacement, silent state truncation or dropped questions |
+| Private typed/schema API | `models/server.py`, `client.py`, `schema.py` | `/health`, `/v1/systemone`, `/v1/schema-decisions`; local origin/client; bounded bodies/questions/options; overload/context errors; option-constrained schema choices and raw traces |
+| Artifact interpretation | `evidence/extract.py`, `packets.py`, `pdf_worker.py` | Checksum-checked HTML/text/PDF, normalized-text hashes and literal offsets, capture cutoffs, first-party URL relation, freshness and explicit incomplete coverage |
+| Service assessment | `features/assess.py` | Four initial services, evidence/severity/intent decisions, retained raw inference, unknown/error states, provisional-only predictions and null purchase probabilities |
+| Automated job handoff | New `intelligence/score-job-input.v1.json`; `features/worker.py` | A enqueues a content-addressed `score` payload; B claims it, verifies current source/business lineage and suppression, renews its lease, interprets captures and finishes with an immutable assessment artifact |
+| Provisional ranking | `ranking/provisional.py`, `validation.py` | Separate Need/Sales ordering, current supplied eligibility gates, one primary per account/business, deterministic positions and honest ties, batch reference/version/cutoff validation |
+| Evaluation primitives | `evaluation/metrics.py` | Wilson intervals, labeled top-k denominators/NDCG, account/domain/artifact split-leakage checks and reproducible grouped paired-accuracy bootstrap; no automatic promotion |
+
+Paths in the table are relative to `python/bizdar/` unless stated otherwise. Existing eleven wire contracts and all four applied migration files remain unchanged. The twelfth contract is additive, and the existing Go embedding/checker can validate it for A's producer.
+
+## Local K2 verification
+
+The actual pinned weights/code ran on the existing Apple M4 Pro / 24 GB development Mac using **MPS FP32**. CPU/MPS agreement, repeated decisions, question isolation, typed heads and raw-probability preservation were exercised. The committed [runtime smoke report](../evaluation/reports/k2-mps-runtime-smoke-2026-10-20.json) records exact package versions, source/fixture hashes, device, timings, memory and outputs.
+
+The unused language-generation head is released before moving the model to the execution device. The original checkpoint stays intact on disk; the publisher's decision path uses only the backbone and pointer head. This avoids moving roughly 99 million unused parameters to MPS/CUDA and is covered by the same actual-head/parity checks. It is not quantization or a substitute model.
+
+That report has **four synthetic timed requests**, three expected choice labels, and a CPU/MPS parity check on the first case. Its p50/p95 are small smoke-sample statistics, not production latency estimates. Synthetic examples are not an independent Bizdar accuracy corpus. `domain_accuracy_validated` and `laya_superiority_validated` remain false.
+
+An actual loopback HTTP server/client round trip was separately executed with real K2, including rejection of a foreign browser Origin and an oversized body; the temporary server was stopped afterward. Model installation was exercised over HTTPS on a pinned small runtime file, followed by verification of the complete downloaded checkpoint. No paid provider was used.
+
+The publisher's custom code emits model-type/docstring diagnostics with the locked Transformers version. Those are retained in diagnostics rather than hidden; weights and the decision head loaded and the executed checks passed. The CLI redirects loading diagnostics to stderr so stdout can remain JSON. CUDA and Linux execution were not tested in this slice. Deployment hardware is still a separate choice.
+
+Executed verification: **84 Python nonintegration tests** (including 34 intelligence boundary tests and the expanded contract fixtures), **40 real PostgreSQL/interoperability tests**, **five actual K2 model tests**, Go vet/tests/race checks, Python/Go validation of 27 common fixtures, and unchanged-file checks for the original eleven schemas/four migrations. Database score-worker tests use an explicit scripted model double; actual K2 execution is verified separately. Neither test category is presented as an independent business-quality audit.
+
+Primary references: [pinned publisher decision model](https://huggingface.co/IFM/K2-Type-0.9B/blob/0648c43e30d20d85b621e3604c397f8af4d5b1de/jev/model.py), [encoder/isolation mask](https://huggingface.co/IFM/K2-Type-0.9B/blob/0648c43e30d20d85b621e3604c397f8af4d5b1de/jev/encode.py), [stock serving path](https://huggingface.co/IFM/K2-Type-0.9B/blob/0648c43e30d20d85b621e3604c397f8af4d5b1de/jev/serve.py), and [model card/license declaration](https://huggingface.co/IFM/K2-Type-0.9B). Downloaded upstream source retains its original notices; the manifest records every runtime file's checksum.
+
+## Run it
+
+Dependencies are an optional extra so A/C do not need to load Torch to use the common contracts or queue. The explicit install needs about 2.2 GB of checkpoint files plus the local Python environment and runtime memory. No command downloads model files merely by importing the package or starting a worker.
+
+```sh
+uv sync --locked --extra intelligence
+uv run --extra intelligence bizdar-intelligence model-install
+uv run --extra intelligence bizdar-intelligence model-verify
+
+# Foreground, loopback only; one resident model, one active inference.
+uv run --extra intelligence bizdar-intelligence serve --device mps
+
+# In another terminal; DSN stays in the ignored process environment.
+# Normal inputs come automatically from A's discovery/capture jobs.
+uv run --extra intelligence bizdar-intelligence work --artifact-directory data/artifacts
+
+# One iteration is available for integration/supervisor checks.
+uv run --extra intelligence bizdar-intelligence work --artifact-directory data/artifacts --once
+
+make check
+make check-intelligence
+make test-model
+make test-integration
+make test-race
+```
+
+The worker uses `BIZDAR_DATABASE_URL`, `BIZDAR_CONFIG` when provided, and the fixed local model origin in runtime configuration. `--device cpu` is an explicit alternative for the same pinned checkpoint. No GLiNER/Laya runtime fallback exists. `decide`, `analyze`, `rank`, `evaluate`, and `benchmark` commands support bounded local verification/replay; they are not dataset-import prerequisites for the product.
+
+Start with one score consumer and one resident model service. The service currently provides bounded concurrency/busy backpressure, not a fair multi-task inference scheduler. A/C must coordinate schema versus score consumers rather than creating many competing model workers; representative load/fairness tests remain part of deployment acceptance.
+
+To recreate the hardware report:
+
+```sh
+uv run --extra intelligence bizdar-intelligence \
+  --output data/acceptance/k2-runtime-smoke.json benchmark --device mps
+```
+
+## A → B score job contract
+
+1. A publishes capture bytes with the common `ArtifactStore` and records valid business/identity/source lineage. It does not treat search snippets as verified business findings.
+2. A writes a `ScoreJobInput` JSON object containing the version, `BusinessEvidence`, `source_id`, `opportunity_id`, one supported service, explicit language and cutoff. At most eight capture artifacts fit this initial handoff. The corresponding source must link to the business through `source_records`/`source_releases` and remain allowed/unexpired in `source_registry`.
+3. A validates `intelligence/score-job-input.v1.json`, stores the JSON as a content-addressed artifact, and enqueues the existing `JobEnvelope` with `job_type="score"`, `entity_id=business.business_id`, that payload reference and the shared snapshot/recipe fingerprint. A's processing recipe must include these policy/model/feature revisions.
+4. B claims only score jobs, checks source admission and current business/account/official-domain suppression, reads bounded verified bytes, and renews its lease on a separate database connection. Model outage/invalid output retries with bounded scheduling; deterministic invalid inputs fail permanently. Unsupported/incomplete evidence can complete as an honest unknown. A model context overflow produces an unknown requiring smaller evidence packets, rather than replaying the same oversized context as a transient outage.
+5. B rechecks admission/suppression after inference and finishes with `result_ref=urn:sha256:<assessment hash>`. The stored `ServiceAssessment` includes the packet, raw decision, policy, feature hash and existing `ServicePrediction` wire message. Unknown assessments contain no severity or purchase probability.
+
+B's queue completion is lease-fenced; it does not write opportunity/prediction/ranking domain tables. C must validate the result and apply current domain/eligibility gates in its transactional publication path. Pre/post worker checks are not an atomic permission transaction and do not replace the final current-context export/action check. A suppression arriving between checks cannot be treated as authorization merely because an assessment artifact exists. Orphaned result blobs remain C's retention/recovery responsibility.
+
+## Evidence and decision policy
+
+The current scorer supports English-tagged packets and four services: website creation, website repair, local search, and digital marketing. A supplied language tag is not automatic language detection or validation of every international market. Independent country/language/service audits are still required.
+
+HTML scripts/styles and other executable/nonvisible containers are removed. Evidence cites literal spans in **normalized text**, with the normalized-text hash and original capture hash; offsets are not misrepresented as HTML byte offsets. The original bytes and pinned extraction version allow replay. Source/capture timestamps after the cutoff are rejected. The initial freshness window is 30 days and is recorded in the packet; this is a policy default, not proof that a business statement is current. A capture date does not replace an event date.
+
+HTML/text inputs are limited to 2 MiB and PDF to 8 MiB. PDF parsing runs in a child process with a five-second CPU limit, ten-second parent deadline, at most twenty extracted pages and a 100,000-character text ceiling. Linux additionally gets a hard 1 GiB address-space cap. macOS cannot use that small address-space limit because of its shared mappings, so the parent monitors a 1 GiB RSS threshold every 50 ms. The RSS watchdog can overshoot between polls; this is not an OS sandbox or a proof of a strict peak-memory ceiling. The worker never renders pages, executes PDF scripts, or fetches URLs. Browser capture/measurement integration remains unfinished.
+
+Packets contain at most eight literal observations and 2,400 quote characters by default. Omitted/unprocessed/stale/truncated material is explicit; incomplete packets do not silently produce a supported score. This conservative first version can abstain on long pages/sites and needs A/B refinement into complete claim-specific packets for broader coverage.
+
+The inference budget is 2,048 tokens, with half reserved for state by the released encoder. Oversized state, overlong options or questions that would be dropped produce explicit errors. The service bounds request bodies to 64 KiB, generic questions to eight, options to sixteen, and schema HTTP requests to eight columns. Bounded concurrency and busy errors provide backpressure; C still owns process-level resource limits and supervision.
+
+The initial service policy requires raw selected-option probability at least 0.70 and top-two margin at least 0.15 for evidence sufficiency, severity and supporting-observation choice. Intent also needs sufficient confidence and first-party observations. These are **provisional abstention settings**, not calibrated accuracy guarantees or purchase probabilities. Raw decisions are retained for evaluating/revising the policy. Clarified severity descriptions distinguish minor cosmetics, usable-but-impaired paths, a failed major path with alternatives, and a completely unusable site/process. Ambiguous examples remain unknown; thresholds were not lowered to force ranked leads.
+
+## Ranking and publication semantics
+
+- **Need:** provisional severity descending, supporting-evidence freshness descending, lower missing-research burden, stable business ID and opportunity identity.
+- **Sales:** only supplied contact-eligible, research-allowed, unsuppressed candidates; intent tier before severity, then freshness/research/identity. Negative intent and no-supported-gap/no-buying-intent cases are excluded. These flags are inputs from the current policy layer, not permissions established by a model.
+- Both views select one primary opportunity per business/account. The input must already contain only one current prediction per opportunity and consistent account scope. Conflicting identities/versions/references, stale support at the rank cutoff, duplicate IDs and non-finite distributions are rejected or explicitly excluded.
+- Positions are contiguous and unique; equal evidence remains tied in metadata. IDs only finish deterministic ordering. No random decimal adjustments, fabricated conversion probabilities, or arbitrary equal 30-point weights exist.
+- `validate_rank_snapshot` checks existing frozen messages plus cross-row references, cutoffs, opportunity ownership, model revision and maturity. C must still enforce transactional publication and persisted uniqueness. Published saved ranks should be paginated, not recomputed by the UI.
+
+Fresh captures and supported observations can yield a provisional hypothesis; they do not establish willingness or budget. This implementation produces no validated need distribution, learned cash priority, or 90-day purchase model.
+
+## Remaining Person B acceptance work
+
+| Gate | Current evidence | Still required |
+|---|---|---|
+| B1 runtime | Pinned actual MPS execution, one-case CPU parity, typed heads/isolation/repetition, loopback HTTP | Chosen deployment host, representative workload/resource tests and broader hardware/precision parity |
+| B2 evidence | Bounded offline parsers, literal provenance, freshness/coverage/unknown handling | Browser/rendering through A's egress, structured technical measurements, richer contradiction/refinement and independent claim audits |
+| B3 adapters | Executable schema and service adapters; synthetic URL/count cases | Held-out publisher/service/language validation, option-order/paraphrase robustness and calibrated abstention/coverage |
+| B4/B5 ranking | Provisional ordering, unique/account-aware selection, semantic batch checks, lease-fenced result artifacts | C's domain persistence/atomic publication, correction invalidation, actual acquisition-to-shortlist run and independently audited top-k utility |
+| B6 evaluation | Metric, split-leakage and grouped paired-accuracy primitives | Independent labels, locked temporal/grouped splits, full per-slice evaluation and a correctly configured paired Laya baseline; the accuracy bootstrap is not an NDCG or commercial superiority test |
+| Learned economics | Purchase values remain null; no fabricated outcomes | C's real outcome/cost ledger, matured windows, censoring/selection controls, calibration and prospective contribution evaluation |
+
+The [three-person completion checklist](three-person-completion-checklist.md) remains the full acceptance contract. Person B is **started with an executable integration slice**, not declared complete. No autonomous businesses were discovered, no independent quality target was certified, and nobody was contacted by these tests.

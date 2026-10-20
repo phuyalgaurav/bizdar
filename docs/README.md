@@ -54,6 +54,10 @@ The ranking implementation also has a dedicated [feature and label contract](ran
 
 For a three-person build, use the [team ownership and parallel delivery plan](implementation/three-person-delivery-plan.md). It assigns acquisition, intelligence, and product/platform owners, shared contract stewards, and the first integration sequence.
 
+The [three-person completion checklist](implementation/three-person-completion-checklist.md) defines each owner's deliverables, quality targets, evidence bundle, and the shared live acceptance run required to call the first release complete.
+
+The [Person B implementation status](implementation/person-b-intelligence-status.md) covers the first working K2 runtime/scoring worker, provisional ranking, actual local checks, and remaining independent quality/economic validation.
+
 The [shared foundation status](implementation/shared-foundation-status.md) records executable contracts, migrations, worker primitives, local verification, and the remaining domain work. Planning targets in the following sections are not completed product capabilities.
 
 The [shared runtime interfaces](implementation/shared-runtime-contracts.md) define the implemented Python/Go queue and budget clients, renewable leases, job fingerprint framing, artifact storage, and their ownership. Reuse these before adding domain workers.

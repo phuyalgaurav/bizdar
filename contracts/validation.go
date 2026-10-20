@@ -10,7 +10,7 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
-//go:embed jobs/*.v1.json
+//go:embed jobs/*.v1.json intelligence/score-job-input.v1.json
 var schemas embed.FS
 
 var validators sync.Map

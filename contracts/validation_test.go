@@ -23,7 +23,7 @@ func TestEmbeddedJobSchemasMatchWireFixtures(t *testing.T) {
 	}
 	checked := 0
 	for _, item := range manifest {
-		if !strings.HasPrefix(item.Contract, "jobs/") {
+		if !strings.HasPrefix(item.Contract, "jobs/") && item.Contract != "intelligence/score-job-input" {
 			continue
 		}
 		checked++

@@ -8,6 +8,8 @@ The publisher describes a non-generative typed decision model, with 1.08B stored
 
 “Open” here means published weights and inference code under the declared license; it does not imply a fully reproducible training corpus. Preserve the revision and model-card license declaration at installation, along with all bundled notices.
 
+**Implementation update, 20 October 2026:** the [Person B runtime](../implementation/person-b-intelligence-status.md) now loads the pinned decision path on this Mac using MPS FP32, preserves raw distributions, serves a private typed endpoint, and consumes score jobs. Its [synthetic hardware report](../evaluation/reports/k2-mps-runtime-smoke-2026-10-20.json) includes one-case CPU/MPS parity and question-isolation checks. This verifies local execution on development hardware; domain accuracy, Laya superiority and deployment sizing remain open.
+
 ## Source inspection that affects implementation
 
 The release was inspected at `0648c43e30d20d85b621e3604c397f8af4d5b1de`. Its server explicitly calls CUDA, uses CUDA autocast/synchronization, and rounds returned probabilities to four decimals. Its choice `confidence` is a chance-adjusted quantity, not simply the winning probability. The decision path bypasses the language-model head. [Server source](https://huggingface.co/IFM/K2-Type-0.9B/blob/0648c43e30d20d85b621e3604c397f8af4d5b1de/jev/serve.py), [model source](https://huggingface.co/IFM/K2-Type-0.9B/blob/0648c43e30d20d85b621e3604c397f8af4d5b1de/jev/model.py)
