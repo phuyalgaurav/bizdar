@@ -32,3 +32,17 @@ These diagnostics are deliberately separate from the current model input and ser
 Using structural measurements as learned/rule features later requires explicit feature/prompt versions, missingness semantics, held-out ablations and a quality evaluation. Current source counts are not a substitute for rendered checks or actual HTTP/TLS measurements. The [feature contract](../ranking/feature-and-label-contract.md) and [completion checklist](../implementation/three-person-completion-checklist.md) retain those open gates.
 
 Verification covers handcrafted source-count cases, malformed/inert/script content, bounded metadata, absent versus zero measurements, raw tampering, changed parser/runtime or plausible-but-wrong counts, manifest coverage, unchanged model decisions and automatic queue-result replay. A separate actual pinned K2 test assesses a long repetitive synthetic HTML capture after exact text deduplication; this is engineering evidence, not an independent business-quality audit.
+
+## Actual-model queue-to-rank check
+
+The opt-in PostgreSQL case exercises the entire B scoring path with the actual checkpoint: synthetic queued HTML capture → current source/suppression gates → verified extraction and deduplication → real K2 → immutable assessment artifact → validated provisional rank. Enable it explicitly on a machine with the pinned checkpoint already installed:
+
+```sh
+BIZDAR_MODEL_DIR=models/k2-type-0.9b \
+  BIZDAR_ACCEPTANCE_DIRECTORY=data/acceptance \
+  make test-integration
+```
+
+Without `BIZDAR_MODEL_DIR`, the actual-model PostgreSQL case is skipped; the ordinary disposable PostgreSQL checks still run. `BIZDAR_ACCEPTANCE_DIRECTORY` is a test-only evidence export, not a product import prerequisite. Its JSON saves the source revision/dirty flag, reproducible synthetic capture recipe/hash, immutable result reference, actual assessment/raw decision and rank snapshot. No database credentials are included.
+
+The [20 October actual-model worker record](../evaluation/reports/score-worker-real-k2-2026-10-20.json) passed on MPS FP32 from a clean source revision. Its raw capture and immutable result hashes, literal citations, HTML diagnostics and rank references were replayed/validated after the database run. The rank is constructed by B; C's domain-table publication is not exercised. This starts from a synthetic queue fixture, so it establishes neither autonomous source discovery nor business-quality/commercial results.

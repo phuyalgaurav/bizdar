@@ -33,3 +33,5 @@ uv run --extra intelligence bizdar-intelligence serve --device mps
 Use `--device cpu` for the same checkpoint on CPU. Model installation is explicit; the checkpoint is kept in ignored `models/`. The real model tests use synthetic correctness cases, not proof of better-than-Laya accuracy or profitable leads.
 
 Schema mapping and scoring share a [bounded alternating inference scheduler](docs/models/inference-scheduling.md). The [paired ranking evaluator](docs/evaluation/paired-ranking-comparison.md) compares saved orders over the same judged businesses with test-corpus binding and grouped uncertainty. Both guides include executable interfaces and the remaining deployment/quality limits.
+
+The evidence worker now [deduplicates exact repeated text with replayable capture provenance](docs/evidence/capture-provenance-and-deduplication.md) and automatically records [static source-HTML measurements](docs/evidence/static-html-measurements.md). The latter guide includes the opt-in real-K2 PostgreSQL scoring check and its captured evidence; source counts are separate from current need/intent scores.
