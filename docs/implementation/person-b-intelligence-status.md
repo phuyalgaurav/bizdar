@@ -13,7 +13,7 @@
 | Service assessment | `features/assess.py` | Four initial services, evidence/severity/intent decisions, retained raw inference, unknown/error states, provisional-only predictions and null purchase probabilities |
 | Automated job handoff | New `intelligence/score-job-input.v1.json`; `features/worker.py` | A enqueues a content-addressed `score` payload; B claims it, verifies current source/business lineage and suppression, renews its lease, interprets captures and finishes with an immutable assessment artifact |
 | Provisional ranking | `ranking/provisional.py`, `validation.py` | Separate Need/Sales ordering, current supplied eligibility gates, one primary per account/business, deterministic positions and honest ties, batch reference/version/cutoff validation |
-| Evaluation primitives | `evaluation/metrics.py`, `temporal.py` | Wilson intervals, labeled top-k denominators/NDCG, account/domain/artifact isolation, declared temporal windows/freeze/availability checks and reproducible grouped paired-accuracy bootstrap; no automatic promotion |
+| Evaluation primitives | `evaluation/metrics.py`, `temporal.py`, `comparison.py` | Wilson intervals, labeled top-k denominators/NDCG, grouped/temporal audits, paired accuracy and fixed-pool ranking differences with whole-group bootstrap and test-corpus binding; no automatic promotion |
 
 Paths in the table are relative to `python/bizdar/` unless stated otherwise. Existing eleven wire contracts and all four applied migration files remain unchanged. The twelfth contract is additive, and the existing Go embedding/checker can validate it for A's producer.
 
@@ -114,13 +114,15 @@ Fresh captures and supported observations can yield a provisional hypothesis; th
 
 | Gate | Current evidence | Still required |
 |---|---|---|
-| B1 runtime | Pinned actual MPS execution, one-case CPU parity, typed heads/isolation/repetition, loopback HTTP | Chosen deployment host, representative workload/resource tests and broader hardware/precision parity |
+| B1 runtime | Pinned actual MPS execution, one-case CPU parity, typed heads/isolation/repetition, loopback HTTP, bounded alternating inference queues and concurrent actual-model ASGI test | Chosen deployment host, representative external workload/resource tests and broader hardware/precision parity |
 | B2 evidence | Bounded offline parsers, literal provenance, freshness/coverage/unknown handling | Browser/rendering through A's egress, structured technical measurements, richer contradiction/refinement and independent claim audits |
 | B3 adapters | Executable schema and service adapters; synthetic URL/count cases | Held-out publisher/service/language validation, option-order/paraphrase robustness and calibrated abstention/coverage |
 | B4/B5 ranking | Provisional ordering, unique/account-aware selection, semantic batch checks, lease-fenced result artifacts | C's domain persistence/atomic publication, correction invalidation, actual acquisition-to-shortlist run and independently audited top-k utility |
-| B6 evaluation | Metric, grouped/temporal split audits and grouped paired-accuracy primitives | Independent labels, actually locked temporal/grouped corpus, full per-slice evaluation and a correctly configured paired Laya baseline; the accuracy bootstrap is not an NDCG or commercial superiority test |
+| B6 evaluation | Metric, grouped/temporal audits, paired accuracy and paired NDCG/actionability report with test-corpus binding | Independent labels, actually locked temporal/grouped corpus, full per-slice evaluation and a correctly configured paired Laya baseline; ranking comparisons still require saved fair baseline outputs and do not establish commercial superiority |
 | Learned economics | Purchase values remain null; no fabricated outcomes | C's real outcome/cost ledger, matured windows, censoring/selection controls, calibration and prospective contribution evaluation |
 
 The [three-person completion checklist](three-person-completion-checklist.md) remains the full acceptance contract. Person B is **started with an executable integration slice**, not declared complete. No autonomous businesses were discovered, no independent quality target was certified, and nobody was contacted by these tests.
 
 The [temporal split audit](../evaluation/temporal-split-audit.md) documents the executable freeze/window/availability checks and CLI input. Missing temporal policy is explicitly reported as unaudited; a passing audit checks supplied metadata and does not substitute for retained immutable snapshots or independently collected gold labels.
+
+The [paired ranking evaluator](../evaluation/paired-ranking-comparison.md) documents fixed-pool comparisons, corpus binding, cluster assumptions, missing-label handling and research limitations. It is an evaluation path for future actual baseline outputs, not a completed K2/Laya result.

@@ -104,6 +104,12 @@ def main():
             ),
             "quality_promotion": "requires independent locked evaluation and declared gates",
         }
+        if "ranking_comparison" in data:
+            from bizdar.evaluation.comparison import paired_ranking_report
+
+            result["paired_ranking"] = paired_ranking_report(
+                data["ranking_comparison"], examples=data["examples"]
+            )
     else:
         from bizdar.models.install import install_model, verify_model
 
