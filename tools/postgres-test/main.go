@@ -48,12 +48,33 @@ func run() error {
 		return fmt.Errorf("start disposable PostgreSQL: %w", err)
 	}
 	defer database.Stop()
+	peerDSN := ""
+	if os.Getenv("BIZDAR_TEST_RECOVERY_PEER") == "1" {
+		peerListener, err := net.Listen("tcp4", "127.0.0.1:0")
+		if err != nil {
+			return err
+		}
+		peerPort := peerListener.Addr().(*net.TCPAddr).Port
+		peerListener.Close()
+		peerConfig := config.Port(uint32(peerPort)).
+			RuntimePath(filepath.Join(work, "peer-runtime")).DataPath(filepath.Join(work, "peer-data"))
+		peer := embeddedpostgres.NewDatabase(peerConfig)
+		if err := peer.Start(); err != nil {
+			return fmt.Errorf("start disposable recovery peer: %w", err)
+		}
+		defer peer.Stop()
+		peerDSN = fmt.Sprintf("postgresql://bizdar_test:%s@127.0.0.1:%d/bizdar_test", password, peerPort)
+		fmt.Println("Recovery peer: independent PostgreSQL cluster on fresh private storage")
+	}
 	fmt.Println("Running integration tests on disposable PostgreSQL 18.3 (loopback only)")
-	command := exec.Command("uv", "run", "pytest", "tests/integration", "-q")
+	command := exec.Command("uv", "run", "--extra", "intelligence", "--extra", "workbench", "--extra", "recovery", "pytest", "tests/integration", "-q")
 	command.Dir = root
 	command.Stdout, command.Stderr = os.Stdout, os.Stderr
 	command.Env = append(os.Environ(), fmt.Sprintf(
 		"BIZDAR_TEST_DSN=postgresql://bizdar_test:%s@127.0.0.1:%d/bizdar_test", password, port))
+	if peerDSN != "" {
+		command.Env = append(command.Env, "BIZDAR_RESTORE_TEST_DSN="+peerDSN)
+	}
 	return command.Run()
 }
 

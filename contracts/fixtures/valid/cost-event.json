@@ -1,0 +1,20 @@
+{
+  "schema_version": "1.0",
+  "extensions": {
+    "synthetic_fixture": true
+  },
+  "event_id": "00000000-0000-4000-8000-000000000021",
+  "business_id": "00000000-0000-4000-8000-000000000006",
+  "opportunity_id": "00000000-0000-4000-8000-000000000010",
+  "campaign_id": "00000000-0000-4000-8000-000000000012",
+  "cost_type": "operator_time",
+  "basis": "actual",
+  "event_at": "2026-10-16T00:00:00Z",
+  "recorded_at": "2026-10-16T00:01:00Z",
+  "amount": null,
+  "currency": null,
+  "operator_minutes": "12.500",
+  "correction_of": null,
+  "evidence_ref": "fixture:synthetic-timesheet",
+  "reason": "Synthetic unpriced operator time"
+}

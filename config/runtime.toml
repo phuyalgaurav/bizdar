@@ -2,6 +2,10 @@ schema_version = "1.0"
 profile = "deep"
 data_directory = "data"
 
+[storage]
+min_free_bytes = 10737418240
+min_free_ratio = 0.10
+
 [model]
 id = "IFM/K2-Type-0.9B"
 revision = "0648c43e30d20d85b621e3604c397f8af4d5b1de"

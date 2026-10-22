@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
+
 from bizdar.contracts.acquisition import BusinessEvidence, EvidenceArtifact
 from bizdar.contracts.api import SuppressionCommand
 from bizdar.contracts.intelligence import ScoreJobInput
@@ -19,6 +20,7 @@ from bizdar.models.decisions import DecisionAnswer, DecisionResponse
 from bizdar.platform.artifacts import ArtifactStore
 from bizdar.platform.jobs import JobQueue
 from bizdar.platform.suppressions import suppress
+from tests.support.paths import ROOT
 
 pytestmark = pytest.mark.integration
 
@@ -146,6 +148,32 @@ def test_automatic_score_handoff_finishes_with_verified_assessment_artifact(data
     assert result.prediction.business_id == payload.business.business_id
     assert result.prediction.p_paid_90 is None and result.prediction.severity == 3
     assert not run_once(database.dsn, tmp_path, backend)
+
+
+def test_disk_pressure_pauses_before_claim_and_does_not_spend_retries(
+    database, tmp_path, monkeypatch
+):
+    from bizdar.platform.resources import StoragePressure
+
+    job, _ = enqueue_score(database, tmp_path)
+    backend = BoundaryBackend()
+    original = ArtifactStore.check_capacity
+
+    def held(*args, **kwargs):
+        raise StoragePressure("synthetic pressure")
+
+    monkeypatch.setattr(ArtifactStore, "check_capacity", held)
+    for _ in range(4):
+        assert run_once(database.dsn, tmp_path, backend) is False
+    assert backend.calls == 0
+    with database.connect() as conn:
+        row = conn.execute(
+            "SELECT status,attempt_count,last_error FROM jobs WHERE id=%s", (job.job_id,)
+        ).fetchone()
+    assert row == {"status": "pending", "attempt_count": 0, "last_error": None}
+    monkeypatch.setattr(ArtifactStore, "check_capacity", original)
+    assert run_once(database.dsn, tmp_path, backend) is True
+    assert backend.calls == 1
 
 
 def test_worker_automatically_preserves_html_facts_and_deduplicates_repeated_text(
@@ -349,7 +377,7 @@ def test_queued_html_capture_to_real_k2_assessment_and_provisional_rank(database
     directory = os.environ.get("BIZDAR_MODEL_DIR")
     if not directory:
         pytest.skip("set BIZDAR_MODEL_DIR explicitly for actual-model PostgreSQL acceptance")
-    root = Path(__file__).resolve().parents[2]
+    root = ROOT
     runtime = K2Runtime(
         root / directory,
         root / "config/models/k2-runtime-manifest.json",

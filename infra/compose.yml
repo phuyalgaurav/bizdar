@@ -1,0 +1,68 @@
+# Local infrastructure only. K2 runs natively to retain Apple Silicon acceleration.
+# Image indexes are pinned, including their amd64 and arm64 manifests.
+services:
+  postgres:
+    image: docker.io/library/postgres:18.3-alpine@sha256:54451ecb8ab38c24c3ec123f2fd501303a3a1856a5c66e98cecf2460d5e1e9d7
+    environment:
+      POSTGRES_USER: bizdar
+      POSTGRES_DB: bizdar_dev
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets: [postgres_password]
+    ports: ["127.0.0.1:55432:5432"]
+    volumes: ["postgres-data:/var/lib/postgresql"]
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U bizdar -d bizdar_dev"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+    mem_limit: 512m
+    cpus: 1.0
+    restart: "no"
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: "2"}
+  valkey:
+    image: docker.io/valkey/valkey:8-alpine@sha256:081c2f5cb575efc901aa80ff9cdbd1ec6a301682fd35e1ebb4b0990a4a4a8507
+    command: [valkey-server, --save, "", --appendonly, "no", --maxmemory, 64mb, --maxmemory-policy, allkeys-lru]
+    # Cache only; neither a host port nor durable business data.
+    healthcheck:
+      test: [CMD, valkey-cli, ping]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+    mem_limit: 128m
+    cpus: 0.5
+    restart: "no"
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: "2"}
+  searxng:
+    image: docker.io/searxng/searxng@sha256:5ed0323b5f5f8701264ef65e239a2bd83cb57098f2b971fa30bf79c06eeae271
+    environment:
+      GRANIAN_HOST: "0.0.0.0"
+      GRANIAN_PORT: "8080"
+      GRANIAN_WORKERS: "1"
+      FORCE_OWNERSHIP: "false"
+    ports: ["127.0.0.1:8888:8080"]
+    volumes:
+      - ../data/runtime/searxng:/etc/searxng:ro
+      - search-cache:/var/cache/searxng
+    depends_on:
+      valkey: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, /usr/local/searxng/.venv/bin/python, -c, "import urllib.request; assert urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=2).read(16) == b'OK'"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    mem_limit: 512m
+    cpus: 1.0
+    restart: "no"
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: "2"}
+secrets:
+  postgres_password:
+    file: ../data/runtime/postgres-password
+volumes:
+  postgres-data:
+  search-cache:

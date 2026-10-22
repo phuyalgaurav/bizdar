@@ -1,0 +1,7 @@
+{
+  "version": "acquisition-mission-v1",
+  "countries": ["CA", "GB", "AU"],
+  "languages": ["en"],
+  "services": ["website_creation", "website_repair", "local_search", "digital_marketing"],
+  "contact_enabled": false
+}
