@@ -39,7 +39,7 @@ type request struct {
 
 func run(ctx context.Context, r request) (any, error) {
 	if r.Operation == "artifact_put" || r.Operation == "artifact_read" {
-		store, err := platform.NewArtifactStore(r.Root)
+		store, err := platform.NewArtifactStoreWithPolicy(r.Root, platform.StoragePolicy{})
 		if err != nil {
 			return nil, err
 		}

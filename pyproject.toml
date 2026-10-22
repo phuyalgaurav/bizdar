@@ -19,6 +19,7 @@ bizdar = "bizdar.platform.cli:main"
 bizdar-intelligence = "bizdar.models.cli:main"
 
 [project.optional-dependencies]
+workbench = ["fastapi>=0.141,<1", "uvicorn>=0.53,<1", "psutil>=7,<8"]
 intelligence = [
     "beautifulsoup4>=4.14,<5",
     "fastapi>=0.141,<1",
@@ -30,12 +31,15 @@ intelligence = [
     "transformers>=5.17,<6",
     "uvicorn>=0.53,<1",
 ]
+recovery = [
+    "cryptography>=46,<50",
+]
 
 [dependency-groups]
-dev = ["pytest>=8.4,<10", "ruff>=0.12,<1"]
+dev = ["pytest>=8.4,<10", "ruff>=0.12,<1", "httpx>=0.28,<1"]
 
 [tool.hatch.build.targets.wheel]
-packages = ["python/bizdar"]
+packages = ["src/bizdar"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

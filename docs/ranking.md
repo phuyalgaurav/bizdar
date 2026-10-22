@@ -1,0 +1,80 @@
+# Ranking and qualification
+
+Bizdar currently has two explicit ordering policies. Neither is a calibrated
+purchase-probability model. The policies share evidence/current-state checks but
+their outputs have different meanings.
+
+## Measured repair prospects
+
+[delivery.py](../src/bizdar/discovery/delivery.py) qualifies a corroborated
+business only when current replay establishes a repeated 404/410 on an offered
+customer path, reconciled accounting, and at least one reachable checked path.
+Source policy, identity revision, evidence freshness, and suppression must remain
+valid. Caller-provided fault counts cannot replace the immutable observations.
+
+Order is lexicographic:
+
+1. Number of affected customer-action categories, descending.
+2. Number of distinct confirmed missing endpoints, descending.
+3. Most recent fault observation, descending.
+4. Stable business identifier for equal evidence.
+
+Categories are home, contact, quote, and booking. The stable tie-break has no
+commercial meaning. Working alternatives and uncertainty remain visible. A failed
+footer link with a working header route supports a specific repair finding, not
+a conclusion that the business has no contact method. Buying intent is `unknown`
+and purchase probability is null.
+
+## Model-based provisional ranks
+
+[features/assess.py](../src/bizdar/features/assess.py) produces structured
+service assessments from replayable evidence packets and typed K2 decisions.
+The packet carries business identity, language, cutoff, source spans, capture
+provenance, missing fields, and expiry. Assessment validation checks evidence
+references and unsupported/unknown states before ranking.
+
+[ranking/provisional.py](../src/bizdar/ranking/provisional.py) requires the
+pinned model revision, valid feature hash, provisional maturity, and null
+`p_paid_90`. It excludes unresolved/unsupported need, zero observed gap, stale
+evidence, disallowed research, suppression, and closed/disputed businesses.
+Sales mode additionally requires contact eligibility and excludes negative intent.
+The current implementation excludes severity-zero cases in both modes.
+
+| Mode | Ordering before stable identifiers |
+|---|---|
+| Need | Severity descending, latest supporting evidence descending, fewer missing fields. |
+| Sales | Supported intent tier descending, severity descending, latest evidence descending, fewer missing fields. |
+
+One primary opportunity is selected per business and known purchasing account.
+Positions are unique; equal substantive evidence is disclosed as tied. Shuffling
+the input cohort does not change its normalized snapshot hash. The system never
+adds random jitter to create apparently different quality scores.
+
+The severity rubric uses ordinal classes 0–4, from no supported gap to a critical
+supported gap; unknown is separate. These classes and model decision probabilities
+are not calibrated customer buying probabilities. The saved record includes
+policy/model/input versions, explicit sort reasons, and exclusions.
+
+## Persistence and current eligibility
+
+A rank calculation returns a snapshot. A separate fenced publication worker
+replays assessments and captures and stores relational predictions/entries.
+See [database](database.md). The API reads the saved snapshot; filters and cursor
+pagination preserve its original positions.
+
+A historical rank never authorizes a current sales action. The action gate
+rechecks business/source/identity, evidence, policy, offer, route, review context,
+and suppression. A formerly eligible record can be held while its historical
+rank remains inspectable.
+
+## What would justify stronger claims
+
+Service need, intent evidence, probability of payment, and contribution after costs
+need separate labels and validation. Outcome modeling requires a declared offer,
+channel/contact policy, prediction horizon, and matured or correctly censored real
+sales outcomes. Operator-supplied low/base/high offer scenarios remain scenarios.
+
+There is no production payment-probability model, learned profit optimizer, or
+demonstrated improvement over Laya in the current code. Promote stronger ranking
+claims only after independent evidence labels, paired held-out comparisons, and
+prospective commercial checks described in [evaluation](evaluation.md).

@@ -1,0 +1,107 @@
+"""Real shared-budget and operator-read boundaries of automatic acquisition."""
+
+from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
+from uuid import uuid4
+
+import pytest
+
+from bizdar.api.data import WorkbenchData
+from bizdar.contracts.jobs import BudgetReservation
+from bizdar.discovery.pipeline import _audit, daily_budget
+from bizdar.platform.budgets import BudgetLedger
+from bizdar.platform.database import connect
+
+pytestmark = pytest.mark.integration
+
+
+def test_daily_discovery_restart_does_not_refund_or_enlarge_allowance(database):
+    limits = SimpleNamespace(
+        requests_per_day=100,
+        bytes_per_day=1 << 20,
+        search_calls_per_day=10,
+        html_per_day=50,
+        catalog_per_day=20,
+    )
+    with database.connect() as conn:
+        ident = daily_budget(conn, "automatic-discovery", limits)
+        BudgetLedger(conn).reserve(
+            BudgetReservation(
+                schema_version="1.0",
+                reservation_id=uuid4(),
+                budget_id=ident,
+                request_allowance=5,
+                byte_allowance=1024,
+                accounting="conservative",
+            )
+        )
+        restarted = daily_budget(
+            conn,
+            "automatic-discovery",
+            SimpleNamespace(
+                requests_per_day=1000,
+                bytes_per_day=2 << 20,
+                search_calls_per_day=100,
+                html_per_day=500,
+                catalog_per_day=200,
+            ),
+        )
+        assert ident == restarted
+        row = conn.execute(
+            "SELECT max_requests,max_bytes,requests_committed,bytes_committed "
+            "FROM resource_budgets WHERE id=%s",
+            (ident,),
+        ).fetchone()
+        assert row == {
+            "max_requests": 100,
+            "max_bytes": 1 << 20,
+            "requests_committed": 5,
+            "bytes_committed": 1024,
+        }
+        assert conn.execute(
+            "SELECT kind_limits FROM resource_budgets WHERE id=%s", (ident,)
+        ).fetchone()["kind_limits"] == {"search": 10, "html": 50, "catalog": 20}
+
+
+def test_concurrent_startup_shares_one_daily_budget(database):
+    limits = SimpleNamespace(
+        requests_per_day=100,
+        bytes_per_day=1 << 20,
+        search_calls_per_day=10,
+        html_per_day=50,
+        catalog_per_day=20,
+    )
+
+    def start(_):
+        with connect(database.dsn) as conn:
+            return daily_budget(conn, "automatic-discovery", limits)
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        ids = list(pool.map(start, range(8)))
+    assert len(set(ids)) == 1
+    with database.connect() as conn:
+        assert conn.execute("SELECT count(*) AS n FROM resource_budgets").fetchone()["n"] == 1
+
+
+def test_imported_registry_rows_do_not_count_as_daily_qualified_delivery(database, tmp_path):
+    run_id = uuid4()
+    with database.connect() as conn:
+        conn.execute(
+            "INSERT INTO businesses(canonical_name,country) VALUES ('Synthetic import','CA')"
+        )
+        _audit(conn, run_id, "discovery.acquisition_started", {"state": "acquiring"})
+        _audit(
+            conn,
+            run_id,
+            "discovery.acquisition_finished",
+            {
+                "state": "identity_research_pending",
+                "new_business_records": 1,
+            },
+        )
+    progress = WorkbenchData(database.dsn, database.dsn, tmp_path).discovery()
+    assert progress["counts"]["business_records"] == 1
+    assert progress["daily_target"] == 3 and progress["qualified_today"] == 0
+    assert progress["automatic_daily_delivery_active"] is False
+    assert progress["latest_acquisition"]["payload"]["state"] == "identity_research_pending"
+    assert progress["research_sample"][0]["canonical_name"] == "Synthetic import"

@@ -7,11 +7,12 @@ import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
-from pathlib import Path
 from uuid import UUID, uuid4
 
 import psycopg
 import pytest
+from psycopg.pq import TransactionStatus
+
 from bizdar.contracts.jobs import BudgetReservation, JobEnvelope
 from bizdar.contracts.registry import validate_message
 from bizdar.platform.artifacts import ArtifactStore
@@ -19,10 +20,9 @@ from bizdar.platform.budgets import BudgetLedger
 from bizdar.platform.database import migrate
 from bizdar.platform.jobs import InputConflictError, JobQueue, StaleLeaseError
 from bizdar.platform.suppressions import eligible_business_ids
-from psycopg.pq import TransactionStatus
+from tests.support.paths import ROOT
 
 pytestmark = pytest.mark.integration
-ROOT = Path(__file__).resolve().parents[2]
 
 
 @pytest.fixture(scope="session")
@@ -323,7 +323,7 @@ def test_additive_migration_upgrades_existing_jobs_without_rewriting_history(dat
     from psycopg import sql
 
     schema = "upgrade_" + uuid4().hex
-    for path in sorted((ROOT / "migrations").glob("000[1-3]_*.sql")):
+    for path in sorted((ROOT / "db/migrations").glob("000[1-3]_*.sql")):
         (tmp_path / path.name).write_bytes(path.read_bytes())
     with database.connect() as conn:
         conn.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
@@ -342,14 +342,19 @@ def test_additive_migration_upgrades_existing_jobs_without_rewriting_history(dat
             )
             # Invoke the old composite-returning function before the additive DDL.
             assert conn.execute("SELECT * FROM bizdar_claim_job('before-upgrade',60)").fetchone()
-            assert migrate(conn, ROOT / "migrations") == ["0004_shared_queue_lifecycle.sql"]
+            expected = [
+                p.name
+                for p in sorted((ROOT / "db/migrations").glob("*.sql"))
+                if p.name > "0003_suppression_gate.sql"
+            ]
+            assert migrate(conn, ROOT / "db/migrations") == expected
             row = conn.execute("SELECT id,extensions FROM jobs").fetchone()
             assert row == {"id": original.job_id, "extensions": {}}
             assert (
                 conn.execute("SELECT * FROM bizdar_claim_job('after-upgrade',60)").fetchone()
                 is None
             )
-            assert migrate(conn, ROOT / "migrations") == []
+            assert migrate(conn, ROOT / "db/migrations") == []
         finally:
             conn.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))
 
@@ -459,7 +464,7 @@ def test_shared_operations_reject_outer_transactions_instead_of_retaining_locks(
                 lambda: queue.reap_expired(),
                 lambda: ledger.settle(uuid4(), requests_used=0, bytes_used=0),
                 lambda: eligible_business_ids(conn, []),
-                lambda: migrate(conn, ROOT / "migrations"),
+                lambda: migrate(conn, ROOT / "db/migrations"),
             ):
                 with pytest.raises(ValueError, match="idle autocommit"):
                     operation()

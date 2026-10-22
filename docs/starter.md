@@ -1,0 +1,239 @@
+# Bizdar: start here
+
+Bizdar is a private business-research and sales workbench. It finds public business
+records, checks which website belongs to each business, retains evidence of
+service problems, and helps an operator decide which businesses merit further
+research or an appropriate sales action.
+
+The intended services are website creation, website repair, local search, and
+digital marketing. The commercial objective is collected contribution after costs
+and operator time. The current automated delivery path is narrower: it finds
+corroborated businesses with repeatable faults in offered website contact, quote,
+booking, or home paths. The target is three useful new businesses per day; this
+is a target, not a demonstrated daily yield.
+
+This guide describes the implemented repository. Read [current status](status.md)
+for the dated verification and remaining gaps.
+
+## What a user gets
+
+The local web app shows acquisition progress, current repair prospects, saved
+model-based shortlists, captured evidence, and operational holds. An operator can
+inspect why a business appears, check its current eligibility, record a review,
+export a reviewed selection, and record manual sales activity, payments, refunds,
+costs, and opt-outs. The app does not send outreach.
+
+A typical supported finding is: “This corroborated company's footer Contact link
+returned 404 twice, while its header Contact route worked.” That supports
+researching a specific repair. It does not establish lost revenue, willingness
+to buy, or a need to rebuild the entire site.
+
+## The important distinctions
+
+| Record or result | What it establishes |
+|---|---|
+| Imported business | A permitted source contains a business record. |
+| Corroborated identity | Captured first-party website evidence matches the registry business under the identity policy. |
+| Captured evidence | Retained bytes, source, time, and checksums that can be inspected and replayed. |
+| Qualified repair prospect | Current identity plus a repeated measured customer-path fault and reachable context. |
+| Provisional model rank | A reproducible ordering of supported assessments under a declared policy. |
+| Sales eligibility | Current identity, evidence, route, policy, review, and suppression checks permit the proposed action. |
+| Payment outcome | An operator-recorded, attributable monetary event. A score or quote is not a payment. |
+
+Service need, purchase likelihood, and commercial priority are different concepts.
+Purchase probabilities remain unknown until real outcome data and independent
+validation support a model. Distinct rank positions do not justify inventing
+different probabilities for businesses with equal evidence.
+
+## How the parts connect
+
+```mermaid
+flowchart TD
+    Config[Mission, source policies and resource limits] --> Controller[Python daily controller]
+    Controller --> Acquire[Go catalog search and bounded downloads]
+    Acquire --> Ingest[Python mapping and ingestion]
+    Ingest --> Businesses[(PostgreSQL business and source records)]
+    Businesses --> Identity[Python identity research]
+    Identity --> Search[SearXNG: Brave and DuckDuckGo]
+    Identity --> Capture[Go public website capture]
+    Capture --> Files[Private SHA-256 artifact store]
+    Identity --> Audit[Customer-path HTTP audits]
+    Audit --> Delivery[Current repair qualification and daily delivery]
+    Delivery --> App[FastAPI API and browser workbench]
+    Packets[Explicit score-job evidence packets] --> Worker[Python score worker]
+    Worker --> K2[Local K2 typed-decision server]
+    Worker --> Assessments[Immutable service assessments]
+    Assessments --> Rank[Provisional ranking and fenced publication]
+    Rank --> App
+    App --> Sales[Reviews, exports, sales ledger and suppression]
+    Sales --> Businesses
+    DB[(PostgreSQL queue, budgets and audit history)] --- Controller
+    DB --- Capture
+    DB --- Worker
+    DB --- Rank
+    Files --- Worker
+```
+
+Both database boxes represent the same PostgreSQL instance. Captured bytes live
+in the separate filesystem store; search and model servers are private loopback
+HTTP services. Python invokes the Go crawler as a subprocess using immutable
+inputs and JSON reports.
+
+There are two result paths. The daily repair path runs acquisition → identity →
+HTTP audit → qualification → delivery. It uses literal measurements rather than
+K2 predictions. The intelligence path consumes explicit score-job packets,
+executes K2, builds service assessments, and publishes saved ranks. Its interfaces
+and integration tests exist, but the daily controller does not automatically turn
+every imported business into a K2-scored, sales-ready shortlist.
+
+### 1. Configuration and orchestration
+
+[config/runtime.toml](../config/runtime.toml) defines local endpoints, storage
+headroom, and resource profiles. [The mission](../config/discovery/mission.v1.json)
+currently selects Canada, Great Britain, and Australia, English, and four service
+types, with contact disabled. International scope is the product goal; coverage
+and language support are bounded by the actual adapters and evidence.
+
+[daily.py](../src/bizdar/discovery/daily.py) revalidates retained prospects,
+checks the current delivery count, respects active workers and resource holds,
+and runs bounded stages. On macOS an owned launchd job can keep this loop running
+through terminal closure and restart a crashed controller. It requires an active
+GUI login and already running infrastructure; login/reboot installation and
+waking a sleeping computer are not implemented.
+
+### 2. Source discovery, mapping, and ingestion
+
+[The Python acquisition coordinator](../src/bizdar/discovery/pipeline.py)
+invokes the [Go crawler](../cmd/bizdar-crawl/main.go) through a cached compiled
+binary and consumes bounded JSON reports. The crawler visits bundled catalog
+roots and permitted links, supporting CKAN, STAC, DCAT-style metadata, and bounded
+public web capture. Catalog discovery alone grants no permission to ingest data.
+
+Source policies admit supported distributions. Python validates CSV, JSON,
+RDF/XML, and XLSX data and applies versioned declarative mappings. The ingestion
+worker writes source releases, source records, and canonical businesses with
+provenance through lease-fenced publication. An import begins with unresolved
+website identity. See [acquisition](acquisition.md).
+
+### 3. Website identity and measured repair evidence
+
+[research.py](../src/bizdar/discovery/research.py) searches business names through
+the private SearXNG instance and inspects candidate sites through Go's transport.
+The present identity rule requires a supported full registry-phone match and a
+matching first-party ownership declaration, with a usable trading name. Search
+snippets and directory mentions do not establish identity.
+
+[site_audit.py](../src/bizdar/discovery/site_audit.py) checks the verified entry
+page and a bounded selection of source-linked customer paths. A confirmed missing
+endpoint requires separate complete 404/410 observations at least two seconds
+apart, with reconciled accounting. Reachable alternatives are retained. These
+are source-HTML and HTTP measurements; the collector does not execute JavaScript
+or prove that a form submits successfully.
+
+[delivery.py](../src/bizdar/discovery/delivery.py) replays that evidence against
+current source, identity, freshness, and suppression state before publishing a
+repair prospect. Daily accounting uses Nepal time and deduplicates known business,
+account, domain, and phone contexts. Refreshing the same business does not make it
+a new daily delivery. See [daily delivery](operations/daily-repair-delivery.md).
+
+### 4. Evidence interpretation, K2, and ranking
+
+[Evidence extraction](../src/bizdar/evidence/extract.py) handles retained HTML,
+text, JSON, and bounded PDF extraction. Evidence packets preserve source spans,
+capture lineage, missing data, and exact-text duplicate relationships. Source-HTML
+counts are measurements, not automatically defects.
+
+[The score worker](../src/bizdar/features/worker.py) claims a `score` job,
+validates its business/source context, extracts its supplied artifacts, calls the
+local typed-decision service, and saves an immutable assessment. The model service
+shares one resident K2 instance between service decisions and schema decisions,
+with bounded queues and deadlines. The catalog ingestion path currently uses
+declarative mappings; a schema-decision endpoint does not imply that every import
+uses model-driven mapping.
+
+[Provisional ranking](../src/bizdar/ranking/provisional.py) applies eligibility,
+service severity, evidence freshness, and explicit tie-breaks. Sales-mode ordering
+also considers supported intent. [Rank publication](../src/bizdar/platform/ranks.py)
+replays inputs and atomically stores a saved list under the current job lease.
+See [models](models.md) and [ranking](ranking.md).
+
+### 5. Workbench and sales records
+
+[The FastAPI server](../src/bizdar/api/server.py) serves a plain HTML/CSS/
+JavaScript app from [api/assets](../src/bizdar/api/assets). There is no React
+frontend or Node build step. Read and mutation operations use separate database
+roles. Browser sessions, origin checks, and CSRF protect the private local UI.
+
+Saved ranks remain historical. Current action eligibility is checked again before
+review, manual-attempt recording, and CSV export. Sales and cost records are
+append-only; corrections retain earlier versions. A pending-save mechanism retries
+the original request ID after a lost response. See [workbench](operations/workbench.md)
+and [sales](sales.md).
+
+## Technologies and their jobs
+
+| Technology | Use in this repository |
+|---|---|
+| Python 3.13 and uv | Orchestration, parsers, evidence, model adapters, API, operations, and dependency locking. |
+| Go 1.25 | Bounded network transport, catalog adapters, static traversal, admission, and durable capture workers. |
+| PostgreSQL 18.3 | Authoritative business data, jobs, leases, budgets, predictions, saved ranks, sales records, and audit history. |
+| psycopg / pgx | Python and Go database clients. |
+| Pydantic / JSON Schema | Typed messages and shared cross-language contracts. |
+| IFM/K2-Type-0.9B | Pinned local typed classification/selection model; no hosted model API is required. |
+| PyTorch, Transformers, safetensors | K2 loading and inference, including MPS on Apple Silicon and a CPU option. |
+| FastAPI / Uvicorn | Separate private workbench and model HTTP servers. |
+| SearXNG | Self-hosted metasearch over the configured Brave and DuckDuckGo engines. |
+| Valkey | Disposable SearXNG cache; not Bizdar's job queue or business database. |
+| Beautiful Soup / pypdf | HTML interpretation and bounded PDF text extraction. |
+| SHA-256 filesystem artifacts | Immutable retained inputs, captures, assessments, and replay manifests. |
+| Docker Compose | Local PostgreSQL, SearXNG, and Valkey services. K2 runs natively. |
+| cryptography | Authenticated encrypted backups and hold journals. |
+| pytest / Ruff / Go tooling | Tests, contract checks, formatting, lint, vet, and race checks. |
+
+Required software/API provider spend is designed to be $0. Hardware, internet,
+storage, power, and operator labor still cost resources. Valkey loss can discard
+cache; PostgreSQL and the artifact store need coordinated backups.
+
+## Where the code lives
+
+| Path | Responsibility |
+|---|---|
+| `cmd/bizdar-crawl`, `internal/catalogs`, `internal/fetch`, `internal/frontier` | Go acquisition and capture. |
+| `src/bizdar/discovery`, `mapping`, `ingest` | Pipeline control, identity, audits, delivery, mapping, and ingestion. |
+| `src/bizdar/evidence`, `features`, `models`, `ranking`, `evaluation` | Evidence packets, assessments, inference, ranking, and evaluation. |
+| `src/bizdar/platform` | Queue/budget clients, persistence, eligibility, sales, resources, and service control. |
+| `src/bizdar/api` | Workbench HTTP API and browser assets. |
+| `src/bizdar/recovery` | Encrypted backup, isolated restore, and current-hold replay. |
+| `contracts`, `src/bizdar/contracts` | Exported wire schemas/fixtures and their editable Python definitions. |
+| `db/migrations` | Append-only PostgreSQL schema and function history. |
+| `config` | Application runtime, mission, source-policy, catalog, and model settings. |
+| `infra` | Docker Compose and SearXNG service configuration. |
+| `tests/unit`, `tests/integration`, `tests/model` | Fast unit checks, real-database integration, and opt-in pinned-model tests. |
+| `tests/support`, `tests/fixtures`, `tests/helpers` | Shared test fixtures/paths, static inputs, and subprocess helpers. |
+| `tools` | Documentation checks, runtime acceptance, and the disposable PostgreSQL harness. |
+| `data`, `models`, `dist` | Ignored private data, model files, and generated builds. |
+
+## Run it and learn more
+
+From the repository root, the non-service checks are:
+
+```sh
+uv sync --locked --extra intelligence --extra workbench --extra recovery
+make doctor
+make check
+```
+
+Follow [local runtime](operations/local-runtime.md) to initialize services, apply
+migrations, install/start K2, and open the workbench. Use `--runtime-root` when
+the source checkout and an existing private runtime live in different directories;
+do not initialize a second database simply to run newer source.
+
+Use [developer workflow](development.md) for the full folder tree and `make`
+commands. Read [database](database.md) and [runtime contracts](runtime-contracts.md) before
+changing workers or persistence. Read [governance](governance.md) before changing
+acquisition permissions or contact actions. [Evaluation](evaluation.md) explains
+what tests prove and what still needs independent quality or live acceptance.
+
+The current system has real acquisition, evidence, model, persistence, and operator
+flows. Reliable three-per-day useful yield, independent model/ranking quality,
+broader market coverage, and production deployment acceptance remain open.

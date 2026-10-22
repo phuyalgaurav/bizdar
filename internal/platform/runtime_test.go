@@ -51,7 +51,7 @@ func TestFingerprintVectors(t *testing.T) {
 
 func TestConcurrentArtifactsAndLimits(t *testing.T) {
 	root := t.TempDir()
-	store, err := NewArtifactStore(root)
+	store, err := NewArtifactStoreWithPolicy(root, StoragePolicy{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func (brokenReader) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
 
 func TestInterruptedArtifactDoesNotPublish(t *testing.T) {
 	root := t.TempDir()
-	store, err := NewArtifactStore(root)
+	store, err := NewArtifactStoreWithPolicy(root, StoragePolicy{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +150,7 @@ func TestArtifactsRejectSpecialFiles(t *testing.T) {
 				if err := os.Symlink(outside, root); err != nil {
 					t.Fatal(err)
 				}
-				if _, err := NewArtifactStore(root); err == nil {
+				if _, err := NewArtifactStoreWithPolicy(root, StoragePolicy{}); err == nil {
 					t.Fatal("symlink root accepted")
 				}
 				return
@@ -185,7 +185,7 @@ func TestArtifactsRejectSpecialFiles(t *testing.T) {
 					}
 				}
 			}
-			store, err := NewArtifactStore(root)
+			store, err := NewArtifactStoreWithPolicy(root, StoragePolicy{})
 			if err != nil {
 				t.Fatal(err)
 			}

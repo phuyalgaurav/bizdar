@@ -1,0 +1,800 @@
+"""Shared-queue registry identity research using metered search and public captures."""
+
+import hashlib
+import io
+import os
+import re
+import sys
+import time
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Literal
+from urllib.parse import urljoin, urlsplit
+from uuid import UUID, uuid4, uuid5
+
+import psycopg
+from pydantic import Field
+
+from bizdar.contracts.acquisition import EvidenceArtifact
+from bizdar.contracts.common import Record, Sha256
+from bizdar.contracts.jobs import JobEnvelope
+from bizdar.discovery.budget_gate import AcquisitionBudgetHeld, require_acquisition_budget
+from bizdar.discovery.identity import (
+    POLICY,
+    discovery_site,
+    host,
+    normalized_phone,
+    trading_names,
+    verify_site_identity,
+)
+from bizdar.discovery.pipeline import NAMESPACE, _audit, _stage, crawler_binary, daily_budget
+from bizdar.discovery.preview import canonical, strict_json
+from bizdar.features.worker import _LeaseRenewal
+from bizdar.platform.artifacts import ArtifactStore
+from bizdar.platform.config import load_config
+from bizdar.platform.database import connect
+from bizdar.platform.fingerprints import job_fingerprint
+from bizdar.platform.jobs import JobQueue, StaleLeaseError
+from bizdar.platform.resources import StoragePolicy
+from bizdar.platform.services import service_environment
+
+
+class IdentityInput(Record):
+    version: Literal["identity-research-input-v1"] = "identity-research-input-v1"
+    business_id: UUID
+    source_record_id: UUID
+    source_fields_sha256: Sha256
+    business_identity_revision: int = Field(ge=1)
+    recipe_sha256: Sha256
+
+
+def recipe(root: Path, binary: Path) -> str:
+    return hashlib.sha256(
+        canonical(
+            {
+                "version": "identity-research-recipe-v1",
+                "components": {
+                    path: hashlib.sha256((root / path).read_bytes()).hexdigest()
+                    for path in (
+                        "src/bizdar/discovery/identity.py",
+                        "src/bizdar/discovery/research.py",
+                        "src/bizdar/discovery/search_cache.py",
+                        "src/bizdar/discovery/budget_gate.py",
+                        "config/runtime.toml",
+                        "config/discovery/mission.v1.json",
+                    )
+                },
+                "crawler_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
+            }
+        )
+    ).hexdigest()
+
+
+def registry_record(conn, source_record_id):
+    row = conn.execute(
+        "SELECT r.id AS source_record_id,r.fields,r.raw_hash,b.id AS business_id,"
+        "b.canonical_name,b.country,b.identity_revision,b.operating_state,"
+        "s.id AS source_id,s.base_url,s.policy_status,s.policy_valid_until "
+        "FROM source_records r JOIN businesses b ON b.id=r.business_id "
+        "JOIN source_releases rel ON rel.id=r.source_release_id "
+        "JOIN source_registry s ON s.id=rel.source_id WHERE r.id=%s",
+        (source_record_id,),
+    ).fetchone()
+    if (
+        row is None
+        or row["policy_status"] != "allowed"
+        or (
+            row["policy_valid_until"] is not None and row["policy_valid_until"] <= datetime.now(UTC)
+        )
+        or row["operating_state"] in {"closed", "disputed"}
+        or row["fields"].get("identity_state") == "contradicted"
+    ):
+        raise ValueError("identity source/business is unavailable or held")
+    if conn.execute(
+        "SELECT bizdar_is_suppressed(%s,NULL,NULL,NULL) AS blocked", (row["business_id"],)
+    ).fetchone()["blocked"]:
+        raise ValueError("identity business is suppressed")
+    fields = row["fields"]
+    if (
+        not isinstance(fields.get("normalized"), dict)
+        or not isinstance(fields.get("raw_artifact_sha256"), str)
+        or re.fullmatch(r"[a-f0-9]{64}", fields["raw_artifact_sha256"]) is None
+    ):
+        raise ValueError("identity source lacks validated capture provenance")
+    try:
+        UUID(str(fields.get("evidence_artifact_id")))
+    except (ValueError, TypeError):
+        raise ValueError("identity source lacks its registry capture identifier") from None
+    latest = conn.execute(
+        "SELECT newer.fields FROM source_releases rel LEFT JOIN source_records newer "
+        "ON newer.source_release_id=rel.id AND newer.business_id=%s "
+        "WHERE rel.source_id=%s ORDER BY rel.captured_at DESC,rel.id DESC,newer.id DESC LIMIT 1",
+        (row["business_id"], row["source_id"]),
+    ).fetchone()
+    latest_fields = (latest or {}).get("fields")
+    if (
+        not latest_fields
+        or latest_fields.get("identity_state") == "contradicted"
+        or latest_fields.get("normalized") != row["fields"].get("normalized")
+    ):
+        raise ValueError("identity source was superseded or no longer contains this business")
+    return row
+
+
+def enqueue_research(conn, store, recipe_sha256, countries, limit):
+    candidates = conn.execute(
+        "WITH current_releases AS (SELECT DISTINCT ON (source_id) id,source_id,captured_at "
+        "FROM source_releases ORDER BY source_id,captured_at DESC,id DESC), "
+        "current_businesses AS (SELECT DISTINCT ON (b.id) r.id AS record_id,"
+        "b.id AS business_id,b.canonical_name "
+        "FROM businesses b JOIN source_records r ON r.business_id=b.id "
+        "JOIN current_releases rel ON rel.id=r.source_release_id "
+        "JOIN source_registry s ON s.id=rel.source_id "
+        "WHERE b.country=ANY(%s::text[]) AND b.operating_state NOT IN ('closed','disputed') "
+        "AND s.policy_status='allowed' AND (s.policy_valid_until IS NULL OR "
+        "s.policy_valid_until>clock_timestamp()) "
+        "ORDER BY b.id,rel.captured_at DESC,r.id) SELECT record_id,business_id "
+        "FROM current_businesses candidate WHERE NOT EXISTS (SELECT 1 FROM jobs j "
+        "WHERE j.job_type='identity_resolve' AND j.entity_id=candidate.business_id AND "
+        "j.extensions->>'identity.recipe_sha256'=%s AND "
+        "j.extensions->>'identity.source_record_id'=candidate.record_id::text) "
+        "ORDER BY canonical_name,business_id LIMIT %s",
+        (countries, recipe_sha256, limit),
+    ).fetchall()
+    ids = []
+    for candidate in candidates:
+        try:
+            row = registry_record(conn, candidate["record_id"])
+        except ValueError:
+            continue
+        packet = IdentityInput(
+            business_id=row["business_id"],
+            source_record_id=row["source_record_id"],
+            source_fields_sha256=hashlib.sha256(canonical(row["fields"])).hexdigest(),
+            business_identity_revision=row["identity_revision"],
+            recipe_sha256=recipe_sha256,
+        )
+        payload = store.put(
+            io.BytesIO(canonical(packet.model_dump(mode="json"))), max_bytes=64 << 10
+        )
+        ids.append(
+            JobQueue(conn).enqueue(
+                JobEnvelope(
+                    schema_version="1.0",
+                    job_id=uuid4(),
+                    job_type="identity_resolve",
+                    entity_id=row["business_id"],
+                    payload_ref=payload.ref,
+                    input_fingerprint=job_fingerprint(
+                        "identity_resolve",
+                        payload.ref,
+                        payload.sha256,
+                        recipe_sha256,
+                        entity_id=row["business_id"],
+                    ),
+                    available_at=datetime.now(UTC),
+                    extensions={
+                        "identity.recipe_sha256": recipe_sha256,
+                        "identity.source_record_id": str(row["source_record_id"]),
+                    },
+                ),
+                max_attempts=20,
+            )
+        )
+    return ids
+
+
+def capture_artifact(report):
+    if report.get("status") != "captured":
+        return None
+    capture = report["capture"]["capture"]
+    raw = capture["artifact"]
+    key = canonical([raw["sha256"], capture["source_url"], capture["captured_at"]]).decode()
+    return EvidenceArtifact(
+        artifact_id=uuid5(NAMESPACE, "identity-capture:" + key),
+        sha256=raw["sha256"],
+        path=f"sha256/{raw['sha256'][:2]}/{raw['sha256']}",
+        source_url=capture["source_url"],
+        captured_at=capture["captured_at"],
+        mime_type=capture["mime_type"],
+        byte_count=raw["byte_count"],
+    )
+
+
+def capture_site(binary, root, environment, folder, url, budget, store, policy_url, number):
+    domain = host(url)
+    origins = [
+        f"{scheme}://{prefix}{domain}" for scheme in ("https", "http") for prefix in ("", "www.")
+    ]
+    packet = {
+        "version": "web-capture-input-v2",
+        "url": url,
+        "max_pages": 8,
+        "refresh_utc": datetime.now(UTC).date().isoformat(),
+        "approval": {
+            "rule": "registry-identity-public-research-v1",
+            "evidence_url": policy_url,
+            "origins": origins,
+            "valid_until": (datetime.now(UTC) + timedelta(days=1)).isoformat(),
+        },
+    }
+    path = folder / f"web-input-{number}.json"
+    path.write_bytes(canonical(packet))
+    path.chmod(0o600)
+    result, _, _ = _stage(
+        binary,
+        root,
+        environment,
+        folder,
+        f"web-{number}",
+        [
+            "--web-capture",
+            str(path),
+            "--budget-id",
+            str(budget),
+            "--artifacts",
+            str(store_path(environment)),
+        ],
+    )
+    return result, capture_artifact(result)
+
+
+def store_path(environment):
+    return Path(environment["BIZDAR_RESEARCH_ARTIFACTS"])
+
+
+def contact_pages(body, url):
+    from bs4 import BeautifulSoup
+
+    soup = BeautifulSoup(body, "html.parser")
+    links = []
+    for anchor in soup.find_all("a", href=True, limit=1000):
+        try:
+            target = urljoin(url, anchor["href"])
+            parts = urlsplit(target)
+        except (ValueError, TypeError):
+            continue
+        label = anchor.get_text(" ", strip=True).lower()
+        if (
+            parts.scheme not in {"https", "http"}
+            or parts.fragment
+            or parts.query
+            or host(target) != host(url)
+            or any(
+                word in parts.path.lower()
+                for word in (
+                    "logout",
+                    "signout",
+                    "delete",
+                    "unsubscribe",
+                    "checkout",
+                    "payment",
+                    "reset",
+                )
+            )
+        ):
+            continue
+        if (
+            any(word in label or word in parts.path.lower() for word in ("contact", "about"))
+            and target != url
+            and target not in links
+        ):
+            links.append(target)
+        if len(links) == 2:
+            break
+    return links
+
+
+def publish_identity(conn, store, claim, packet, row, result, artifacts):
+    if result.get("outcome") == "verified":
+        selected = result["identity"]
+        capture = next(
+            (a for a in artifacts if str(a.artifact_id) == selected.get("site_artifact_id")), None
+        )
+        if capture is None:
+            raise ValueError("verified identity lacks its exact captured source")
+        replayed = verify_site_identity(
+            business_id=packet.business_id,
+            source_record_id=packet.source_record_id,
+            registry_artifact_id=UUID(row["fields"]["evidence_artifact_id"]),
+            name=row["canonical_name"],
+            country=row["country"],
+            phone=row["fields"]["normalized"].get("business_phone", ""),
+            artifact=capture,
+            body=store.read(capture.sha256, max_bytes=2 << 20),
+        )
+        if replayed.outcome != "verified" or replayed.model_dump(mode="json") != selected:
+            raise ValueError("verified identity does not replay from registry and capture")
+    body = canonical(result)
+    saved = store.put(io.BytesIO(body), max_bytes=256 << 10)
+    with conn.transaction():
+        conn.execute("SELECT bizdar_heartbeat_job(%s,%s,180)", (claim.job_id, claim.lease_token))
+        conn.execute(
+            "SELECT pg_advisory_xact_lock(hashtext(current_database()),hashtext("
+            "(SELECT n.nspname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "
+            "WHERE c.oid='businesses'::regclass)||':business-ancestry'))"
+        )
+        # Lock the canonical identity and source policy through publication.
+        conn.execute("SELECT id FROM source_registry WHERE id=%s FOR SHARE", (row["source_id"],))
+        conn.execute("SELECT id FROM businesses WHERE id=%s FOR SHARE", (packet.business_id,))
+        current = registry_record(conn, packet.source_record_id)
+        if (
+            current["identity_revision"] != packet.business_identity_revision
+            or hashlib.sha256(canonical(current["fields"])).hexdigest()
+            != packet.source_fields_sha256
+        ):
+            raise ValueError("identity inputs changed during research")
+        if (
+            result.get("outcome") == "verified"
+            and conn.execute(
+                "SELECT bizdar_is_suppressed(%s,NULL,%s,NULL) AS blocked",
+                (packet.business_id, host(result["identity"]["website_url"])),
+            ).fetchone()["blocked"]
+        ):
+            raise ValueError("identity domain is suppressed")
+        for artifact in artifacts:
+            conn.execute(
+                "INSERT INTO evidence_artifacts(id,sha256,path,source_url,mime_type,byte_count,"
+                "captured_at,expires_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s) "
+                "ON CONFLICT(sha256,source_url,captured_at) DO NOTHING",
+                (
+                    artifact.artifact_id,
+                    artifact.sha256,
+                    artifact.path,
+                    str(artifact.source_url),
+                    artifact.mime_type,
+                    artifact.byte_count,
+                    artifact.captured_at,
+                    artifact.captured_at + timedelta(days=7),
+                ),
+            )
+        _audit(
+            conn,
+            packet.business_id,
+            "discovery.identity_checked",
+            {
+                "version": POLICY,
+                "outcome": result["outcome"],
+                "canonical_name": row["canonical_name"],
+                "source_record_id": str(packet.source_record_id),
+                "source_fields_sha256": packet.source_fields_sha256,
+                "business_identity_revision": packet.business_identity_revision,
+                "result_ref": saved.ref,
+                "identity": result.get("identity"),
+                "reasons": result.get("reasons", []),
+                "recipe_sha256": packet.recipe_sha256,
+            },
+            reason="Registry/site identity corroboration; contact permission remains separate",
+        )
+        conn.execute(
+            "SELECT bizdar_finish_job(%s,%s,%s)", (claim.job_id, claim.lease_token, saved.ref)
+        )
+    return result
+
+
+def reuse_identity(conn, store, claim, packet):
+    """Finish current work from replayed proof without renewing its age or identity head."""
+    from bizdar.discovery.site_audit import current_identity
+
+    if claim.entity_id != packet.business_id:
+        raise ValueError("identity reuse entity mismatch")
+    try:
+        current_identity(conn, store, packet.business_id)
+    except ValueError:
+        return None
+    with conn.transaction():
+        conn.execute(
+            "SELECT pg_advisory_xact_lock(hashtext(current_database()),hashtext("
+            "(SELECT n.nspname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "
+            "WHERE c.oid='businesses'::regclass)||':business-ancestry'))"
+        )
+        row = registry_record(conn, packet.source_record_id)
+        conn.execute("SELECT id FROM source_registry WHERE id=%s FOR SHARE", (row["source_id"],))
+        conn.execute("SELECT id FROM businesses WHERE id=%s FOR SHARE", (packet.business_id,))
+        try:
+            identity = current_identity(conn, store, packet.business_id)
+        except ValueError:
+            return None
+        if (
+            identity.row["source_record_id"] != packet.source_record_id
+            or identity.row["identity_revision"] != packet.business_identity_revision
+            or hashlib.sha256(canonical(identity.row["fields"])).hexdigest()
+            != packet.source_fields_sha256
+        ):
+            return None
+        reference = identity.payload["result_ref"]
+        # Use the shared fenced primitive inside this publication transaction.
+        # No new identity_checked event is written: downstream proof references
+        # and the original capture/expiry must remain unchanged.
+        conn.execute(
+            "SELECT bizdar_finish_job(%s,%s,%s)", (claim.job_id, claim.lease_token, reference)
+        )
+        _audit(
+            conn,
+            packet.business_id,
+            "discovery.identity_reused",
+            {
+                "job_id": str(claim.job_id),
+                "recipe_sha256": packet.recipe_sha256,
+                "result_ref": reference,
+                "site_artifact_id": str(identity.artifact.artifact_id),
+                "captured_at": identity.artifact.captured_at.isoformat(),
+            },
+            reason="Current registry/site identity replayed; no new capture or expiry renewal",
+        )
+    return {
+        "outcome": "verified",
+        "business_id": str(packet.business_id),
+        "reused_identity_ref": reference,
+        "identity": identity.payload["identity"],
+    }
+
+
+def research_once(dsn, root, binary, environment, store, budget, recipe_sha256):
+    store.check_capacity(max_bytes=8 << 20)
+    with connect(dsn) as conn:
+        queue = JobQueue(conn)
+        claim = queue.claim("identity-research", lease_seconds=180, job_types=["identity_resolve"])
+        if claim is None:
+            return None
+        try:
+            packet = IdentityInput.model_validate_json(
+                store.read(claim.payload_ref.removeprefix("urn:sha256:"), max_bytes=64 << 10)
+            )
+            if packet.business_id != claim.entity_id:
+                raise ValueError("identity entity changed")
+            expected = job_fingerprint(
+                "identity_resolve",
+                claim.payload_ref,
+                claim.payload_ref.removeprefix("urn:sha256:"),
+                packet.recipe_sha256,
+                entity_id=claim.entity_id,
+            )
+            if expected != claim.input_fingerprint:
+                raise ValueError("identity job fingerprint mismatch")
+            if packet.recipe_sha256 != recipe_sha256:
+                queue.fail(
+                    claim.job_id,
+                    claim.lease_token,
+                    kind="identity_recipe_superseded",
+                    retryable=False,
+                    available_at=datetime.now(UTC),
+                )
+                return {"outcome": "superseded", "business_id": str(claim.entity_id)}
+            row = registry_record(conn, packet.source_record_id)
+            if (
+                row["business_id"] != packet.business_id
+                or row["identity_revision"] != packet.business_identity_revision
+                or hashlib.sha256(canonical(row["fields"])).hexdigest()
+                != packet.source_fields_sha256
+            ):
+                raise ValueError("identity source snapshot changed")
+            fields = row["fields"]["normalized"]
+            registry_id = UUID(row["fields"]["evidence_artifact_id"])
+            store.read(row["fields"]["raw_artifact_sha256"], max_bytes=8 << 20)
+            reused = reuse_identity(conn, store, claim, packet)
+            if reused is not None:
+                return reused
+            if normalized_phone(fields.get("business_phone", ""), row["country"]) is None:
+                return publish_identity(
+                    conn,
+                    store,
+                    claim,
+                    packet,
+                    row,
+                    {
+                        "version": "identity-research-result-v1",
+                        "outcome": "unresolved",
+                        "business_id": str(packet.business_id),
+                        "canonical_name": row["canonical_name"],
+                        "identity": None,
+                        "reasons": ["registry_phone_missing_or_unsupported"],
+                    },
+                    [],
+                )
+            folder = store_path(environment).parent / "research" / str(claim.job_id)
+            folder.mkdir(parents=True, mode=0o700, exist_ok=True)
+            aliases = trading_names(row["canonical_name"])
+            if not aliases:
+                return publish_identity(
+                    conn,
+                    store,
+                    claim,
+                    packet,
+                    row,
+                    {
+                        "version": "identity-research-result-v1",
+                        "outcome": "unresolved",
+                        "business_id": str(packet.business_id),
+                        "canonical_name": row["canonical_name"],
+                        "identity": None,
+                        "reasons": ["registry_name_not_searchable"],
+                    },
+                    [],
+                )
+            alias = aliases[-1]
+            query = f'"{alias.replace(chr(34), " ")[:350]}" {row["country"]}'
+            path = folder / "search-input.json"
+            search_request = {
+                "version": "local-business-search-v1",
+                "origin": environment["BIZDAR_SEARCH_ORIGIN"],
+                "query": query,
+                "engines": ["brave", "duckduckgo"],
+            }
+            path.write_bytes(canonical(search_request))
+            path.chmod(0o600)
+            artifacts = []
+            checks = []
+            captures = []
+            with _LeaseRenewal(dsn, claim, 180) as renewal:
+                from bizdar.discovery.search_cache import retain_search, retained_search
+
+                searched = retained_search(
+                    conn,
+                    store,
+                    root,
+                    binary,
+                    store_path(environment),
+                    folder,
+                    search_request,
+                    packet.business_id,
+                )
+                cache_hit = searched is not None
+                if not cache_hit:
+                    require_acquisition_budget(
+                        conn,
+                        budget,
+                        kind="search",
+                        requests=len(search_request["engines"]),
+                        byte_allowance=len(search_request["engines"]) * (8 << 20) + (2 << 20),
+                    )
+                    searched, _, _ = _stage(
+                        binary,
+                        root,
+                        environment,
+                        folder,
+                        "search",
+                        [
+                            "--search",
+                            str(path),
+                            "--budget-id",
+                            str(budget),
+                            "--artifacts",
+                            str(store_path(environment)),
+                        ],
+                    )
+                if searched.get("status") == "deferred":
+                    until = datetime.fromisoformat(searched["available_at"].replace("Z", "+00:00"))
+                    queue.fail(
+                        claim.job_id,
+                        claim.lease_token,
+                        kind="search_egress_cooldown",
+                        retryable=True,
+                        available_at=until,
+                    )
+                    return {"outcome": "deferred", "available_at": until.isoformat()}
+                if searched.get("status") != "captured":
+                    raise OSError("search unavailable")
+                if not cache_hit:
+                    retain_search(
+                        conn,
+                        store,
+                        root,
+                        binary,
+                        store_path(environment),
+                        folder,
+                        search_request,
+                        searched,
+                    )
+                seen = set()
+                visited_urls = set()
+                matched = None
+                for candidate in searched.get("candidates", []):
+                    url = candidate["url"]
+                    if not discovery_site(url) or host(url) in seen:
+                        continue
+                    seen.add(host(url))
+                    if len(seen) > 3:
+                        break
+                    pending = [url]
+                    for _ in range(3):
+                        if not pending:
+                            break
+                        url = pending.pop(0)
+                        if url in visited_urls:
+                            continue
+                        visited_urls.add(url)
+                        require_acquisition_budget(
+                            conn, budget, kind="html", requests=1, byte_allowance=(2 << 20) + 1
+                        )
+                        capture, artifact = capture_site(
+                            binary,
+                            root,
+                            environment,
+                            folder,
+                            url,
+                            budget,
+                            store,
+                            row["base_url"],
+                            len(captures),
+                        )
+                        captures.append(
+                            {
+                                "url": url,
+                                "status": capture.get("status"),
+                                "input_ref": capture.get("input_ref"),
+                            }
+                        )
+                        if artifact is None:
+                            continue
+                        artifacts.append(artifact)
+                        visited_urls.add(str(artifact.source_url))
+                        body = store.read(artifact.sha256, max_bytes=2 << 20)
+                        check = verify_site_identity(
+                            business_id=packet.business_id,
+                            source_record_id=packet.source_record_id,
+                            registry_artifact_id=registry_id,
+                            name=row["canonical_name"],
+                            country=row["country"],
+                            phone=fields.get("business_phone", ""),
+                            artifact=artifact,
+                            body=body,
+                        )
+                        checks.append(check.model_dump(mode="json"))
+                        if check.outcome == "verified":
+                            matched = check
+                            break
+                        if len(pending) == 0:
+                            pending.extend(
+                                link
+                                for link in contact_pages(body, str(artifact.source_url))
+                                if link not in visited_urls
+                            )
+                    if matched is not None:
+                        break
+                if renewal.lost.is_set():
+                    raise StaleLeaseError("identity lease renewal lost")
+                result = {
+                    "version": "identity-research-result-v1",
+                    "outcome": "verified" if matched else "unresolved",
+                    "business_id": str(packet.business_id),
+                    "canonical_name": row["canonical_name"],
+                    "source_record_id": str(packet.source_record_id),
+                    "source_fields_sha256": packet.source_fields_sha256,
+                    "business_identity_revision": packet.business_identity_revision,
+                    "recipe_sha256": packet.recipe_sha256,
+                    "search_ref": searched.get("artifact"),
+                    "search_input_ref": searched.get("input_ref"),
+                    "search_unresponsive_engines": searched.get("unresponsive_engines"),
+                    "search_cache_hit": cache_hit,
+                    "captures": captures,
+                    "checks": checks,
+                    "identity": matched.model_dump(mode="json") if matched else None,
+                    "reasons": []
+                    if matched
+                    else ["no_first_party_registry_phone_and_owned_name_match"],
+                    "checked_at": datetime.now(UTC).isoformat(),
+                }
+                return publish_identity(conn, store, claim, packet, row, result, artifacts)
+        except AcquisitionBudgetHeld as hold:
+            queue.fail(
+                claim.job_id,
+                claim.lease_token,
+                kind="acquisition_budget_held",
+                retryable=True,
+                available_at=hold.available_at,
+            )
+            return {
+                "outcome": "budget_held",
+                "available_at": hold.available_at.isoformat(),
+                "business_id": str(claim.entity_id),
+            }
+        except StaleLeaseError:
+            raise
+        except (ValueError, OSError, psycopg.DatabaseError) as error:
+            transient = isinstance(error, (OSError, psycopg.OperationalError))
+            queue.fail(
+                claim.job_id,
+                claim.lease_token,
+                kind="identity_transport_unavailable" if transient else "invalid_identity_inputs",
+                retryable=transient,
+                available_at=datetime.now(UTC) + timedelta(minutes=5),
+            )
+            return {
+                "outcome": "retry" if transient else "rejected",
+                "business_id": str(claim.entity_id),
+                "error_type": type(error).__name__,
+            }
+
+
+def research(root: Path, runtime_root: Path, *, businesses=6, wait=True):
+    if not 1 <= businesses <= 50:
+        raise ValueError("research batch must contain 1..50 businesses")
+    root, runtime_root = root.resolve(), runtime_root.resolve()
+    config = load_config(root / "config/runtime.toml")
+    artifacts = runtime_root / config.data_directory / "artifacts"
+    environment = {
+        **os.environ,
+        **service_environment(runtime_root),
+        "BIZDAR_STORAGE_MIN_FREE_BYTES": str(config.storage.min_free_bytes),
+        "BIZDAR_STORAGE_MIN_FREE_RATIO": str(config.storage.min_free_ratio),
+        "BIZDAR_EGRESS_STATE_DIR": str(runtime_root / config.data_directory / "egress"),
+        "BIZDAR_RESEARCH_ARTIFACTS": str(artifacts),
+        "BIZDAR_SEARCH_ORIGIN": config.search.base_url.rstrip("/"),
+    }
+    policy = StoragePolicy(config.storage.min_free_bytes, config.storage.min_free_ratio)
+    binary = crawler_binary(root)
+    recipe_sha256 = recipe(root, binary)
+    mission = strict_json((root / "config/discovery/mission.v1.json").read_text())
+    with (
+        connect(environment["BIZDAR_DATABASE_URL"]) as conn,
+        ArtifactStore(artifacts, storage_policy=policy) as store,
+    ):
+        store.check_capacity(max_bytes=8 << 20)
+        if not conn.execute(
+            "SELECT pg_try_advisory_lock(hashtext('bizdar.identity_research'),"
+            "hashtext(current_database())) AS acquired"
+        ).fetchone()["acquired"]:
+            raise RuntimeError("identity research is already active")
+        budget = daily_budget(conn, "automatic-discovery", config.limits)
+        queue = JobQueue(conn)
+        queue.reap_expired()
+        ids = enqueue_research(conn, store, recipe_sha256, mission["countries"], businesses)
+        results = []
+        deferred = 0
+        superseded = 0
+        budget_hold = None
+        while len(results) < businesses:
+            outcome = research_once(
+                environment["BIZDAR_DATABASE_URL"],
+                root,
+                binary,
+                environment,
+                store,
+                budget,
+                recipe_sha256,
+            )
+            if outcome is None:
+                break
+            if outcome["outcome"] == "budget_held":
+                budget_hold = outcome["available_at"]
+                break
+            if outcome["outcome"] == "superseded":
+                superseded += 1
+                if superseded >= 100:
+                    break
+                continue
+            if outcome["outcome"] == "deferred":
+                deferred += 1
+                if not wait or deferred > businesses * 3:
+                    break
+                until = datetime.fromisoformat(outcome["available_at"])
+                delay = max(0, min(35, (until - datetime.now(UTC)).total_seconds() + 0.2))
+                print(
+                    f"Research: shared search cooldown, waiting {delay:.1f}s",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                time.sleep(delay)
+                continue
+            results.append(outcome)
+            print(
+                f"Research: {len(results)}/{businesses} {outcome['outcome']}",
+                file=sys.stderr,
+                flush=True,
+            )
+        return {
+            "enqueued": len(ids),
+            "processed": len(results),
+            "superseded_jobs": superseded,
+            "budget_held": budget_hold is not None,
+            "budget_available_at": budget_hold,
+            "search_cache_hits": sum(bool(r.get("search_cache_hit")) for r in results),
+            "verified_sites": sum(r["outcome"] == "verified" for r in results),
+            "reused_sites": sum(bool(r.get("reused_identity_ref")) for r in results),
+            "newly_corroborated_sites": sum(
+                r["outcome"] == "verified" and not r.get("reused_identity_ref") for r in results
+            ),
+            "qualified_businesses": 0,
+            "results": results,
+        }

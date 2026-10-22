@@ -1,26 +1,26 @@
 import hashlib
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from uuid import uuid4
 
 import psycopg
 import pytest
+from psycopg.pq import TransactionStatus
+
 from bizdar.contracts.api import SuppressionCommand
 from bizdar.contracts.jobs import BudgetReservation, JobEnvelope
 from bizdar.platform.budgets import BudgetLedger
 from bizdar.platform.database import migrate
 from bizdar.platform.jobs import InputConflictError, JobQueue, StaleLeaseError
 from bizdar.platform.suppressions import eligible_business_ids, suppress
-from psycopg.pq import TransactionStatus
+from tests.support.paths import ROOT
 
 pytestmark = pytest.mark.integration
-ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_failed_migration_rolls_back_schema_and_history(database, tmp_path):
     with database.connect() as conn:
-        for path in (ROOT / "migrations").glob("*.sql"):
+        for path in (ROOT / "db/migrations").glob("*.sql"):
             (tmp_path / path.name).write_bytes(path.read_bytes())
         (tmp_path / "9999_failure.sql").write_text(
             "CREATE TABLE must_rollback(id integer); SELECT missing_bizdar_function();"
@@ -30,7 +30,7 @@ def test_failed_migration_rolls_back_schema_and_history(database, tmp_path):
         assert (
             conn.execute("SELECT to_regclass('must_rollback') AS name").fetchone()["name"] is None
         )
-        assert migrate(conn, ROOT / "migrations") == []
+        assert migrate(conn, ROOT / "db/migrations") == []
 
 
 def test_inactive_budget_cannot_admit_work(database):
@@ -131,12 +131,12 @@ def reservation(budget_id, requests=2, byte_count=100, **overrides):
 
 def test_migration_replay_and_checksum_drift(database, tmp_path):
     with database.connect() as conn:
-        assert migrate(conn, ROOT / "migrations") == []
-        for path in (ROOT / "migrations").glob("*.sql"):
+        assert migrate(conn, ROOT / "db/migrations") == []
+        for path in (ROOT / "db/migrations").glob("*.sql"):
             (tmp_path / path.name).write_text(path.read_text() + "\n-- changed\n")
         with pytest.raises(ValueError, match="applied migration changed"):
             migrate(conn, tmp_path)
-        assert migrate(conn, ROOT / "migrations") == []
+        assert migrate(conn, ROOT / "db/migrations") == []
 
 
 def test_source_permission_requires_support(database):

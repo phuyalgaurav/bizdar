@@ -25,9 +25,23 @@ func (a Artifact) Ref() string  { return "urn:sha256:" + a.SHA256 }
 
 // ArtifactStore requires a private, service-owned local directory on POSIX.
 // os.Root confines paths; only this API should mutate the store's contents.
-type ArtifactStore struct{ root *os.Root }
+type ArtifactStore struct {
+	root          *os.Root
+	storagePolicy StoragePolicy
+}
 
 func NewArtifactStore(path string) (*ArtifactStore, error) {
+	policy, err := StoragePolicyFromEnvironment()
+	if err != nil {
+		return nil, err
+	}
+	return NewArtifactStoreWithPolicy(path, policy)
+}
+
+func NewArtifactStoreWithPolicy(path string, policy StoragePolicy) (*ArtifactStore, error) {
+	if err := policy.validate(); err != nil {
+		return nil, err
+	}
 	if err := os.MkdirAll(path, 0700); err != nil {
 		return nil, err
 	}
@@ -42,7 +56,7 @@ func NewArtifactStore(path string) (*ArtifactStore, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &ArtifactStore{root: root}, nil
+	return &ArtifactStore{root: root, storagePolicy: policy}, nil
 }
 
 func (s *ArtifactStore) Close() error { return s.root.Close() }
@@ -130,8 +144,16 @@ func (s *ArtifactStore) Read(digest string, maxBytes int64) ([]byte, error) {
 	return content, nil
 }
 
+// CheckCapacity lets producers pause before network/model work. It is not a disk reservation.
+func (s *ArtifactStore) CheckCapacity(maxBytes int64) error {
+	if err := validLimit(maxBytes); err != nil {
+		return err
+	}
+	return requireStorage(s.root, maxBytes, s.storagePolicy)
+}
+
 func (s *ArtifactStore) Put(source io.Reader, maxBytes int64) (artifact Artifact, err error) {
-	if err = validLimit(maxBytes); err != nil {
+	if err = s.CheckCapacity(maxBytes); err != nil {
 		return
 	}
 	var random [16]byte

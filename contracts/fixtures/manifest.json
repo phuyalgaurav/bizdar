@@ -133,5 +133,15 @@
     "contract": "intelligence/score-job-input",
     "file": "invalid/score-unverified-identity.json",
     "valid": false
+  },
+  {
+    "contract": "api/cost-event",
+    "file": "valid/cost-event.json",
+    "valid": true
+  },
+  {
+    "contract": "api/cost-event",
+    "file": "invalid/cost-without-value.json",
+    "valid": false
   }
 ]

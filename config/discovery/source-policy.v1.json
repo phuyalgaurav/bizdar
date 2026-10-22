@@ -1,0 +1,49 @@
+{
+  "version": "source-preview-policy-v1",
+  "rules": [
+    {
+      "id": "ontario-environment-ogl-research-2026-10",
+      "catalog_origin": "https://data.ontario.ca",
+      "publisher": "Environment, Conservation and Parks",
+      "license_ids": [
+        "OGL-ON-1.0"
+      ],
+      "distribution_origins": [
+        "https://files.ontario.ca",
+        "https://data.ontario.ca"
+      ],
+      "policy_evidence_url": "https://www.ontario.ca/page/open-government-licence-ontario",
+      "valid_until": "2027-01-20T00:00:00Z",
+      "legacy_text_encoding": "cp1252",
+      "attribution_notice": "Contains information licensed under the Open Government Licence - Ontario. Research only; personal information and third-party rights are excluded; no endorsement or permission to contact is implied."
+    },
+    {
+      "id": "uk-opendatani-belfast-ogl-research-2026-10",
+      "catalog_origin": "https://ckan.publishing.service.gov.uk",
+      "publisher": "OpenDataNI",
+      "license_ids": [
+        "uk-ogl"
+      ],
+      "distribution_origins": [
+        "https://www.belfastcity.gov.uk"
+      ],
+      "policy_evidence_url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+      "valid_until": "2027-01-21T00:00:00Z",
+      "attribution_notice": "Contains public sector information licensed under the Open Government Licence v3.0. Source: Belfast City Council via OpenDataNI. Research only; personal data and third-party rights are excluded. No endorsement, verified current trading status or permission to contact is implied."
+    },
+    {
+      "id": "canada-fintrac-ogl-research-2026-10",
+      "catalog_origin": "https://open.canada.ca",
+      "publisher": "Financial Transactions and Reports Analysis Centre of Canada | Centre d'analyse des op\u00e9rations et d\u00e9clarations financi\u00e8res du Canada",
+      "license_ids": [
+        "ca-ogl-lgo"
+      ],
+      "distribution_origins": [
+        "https://fintrac-canafe.canada.ca"
+      ],
+      "policy_evidence_url": "https://open.canada.ca/en/open-government-licence-canada",
+      "valid_until": "2027-01-21T00:00:00Z",
+      "attribution_notice": "Contains information licensed under the Open Government Licence - Canada. Source: FINTRAC. Research only; personal information and third-party rights are excluded. Registration is not endorsement or a verified trading, financial fitness, website-identity or contact-permission claim."
+    }
+  ]
+}

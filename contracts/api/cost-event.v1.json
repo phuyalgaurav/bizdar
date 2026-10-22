@@ -1,0 +1,191 @@
+{
+  "$defs": {
+    "JsonValue": {}
+  },
+  "$id": "https://bizdar.invalid/contracts/api/cost-event.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "else": {
+        "properties": {
+          "cost_type": {
+            "const": "operator_time"
+          },
+          "currency": {
+            "type": "null"
+          },
+          "operator_minutes": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operator_minutes"
+        ]
+      },
+      "if": {
+        "properties": {
+          "amount": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount"
+        ]
+      },
+      "then": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "currency"
+        ]
+      }
+    }
+  ],
+  "description": "Exact cost and effort handoff; unknown money is distinct from a zero cost.",
+  "properties": {
+    "amount": {
+      "anyOf": [
+        {
+          "pattern": "^(0|[1-9][0-9]{0,11})(\\.[0-9]{1,6})?$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Amount"
+    },
+    "basis": {
+      "enum": [
+        "estimated",
+        "actual"
+      ],
+      "title": "Basis",
+      "type": "string"
+    },
+    "business_id": {
+      "format": "uuid",
+      "title": "Business Id",
+      "type": "string"
+    },
+    "campaign_id": {
+      "format": "uuid",
+      "title": "Campaign Id",
+      "type": "string"
+    },
+    "correction_of": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Correction Of"
+    },
+    "cost_type": {
+      "enum": [
+        "acquisition",
+        "sales",
+        "delivery",
+        "operator_time",
+        "other"
+      ],
+      "title": "Cost Type",
+      "type": "string"
+    },
+    "currency": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Z]{3}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Currency"
+    },
+    "event_at": {
+      "format": "date-time",
+      "title": "Event At",
+      "type": "string"
+    },
+    "event_id": {
+      "format": "uuid",
+      "title": "Event Id",
+      "type": "string"
+    },
+    "evidence_ref": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "title": "Evidence Ref",
+      "type": "string"
+    },
+    "extensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/JsonValue"
+      },
+      "title": "Extensions",
+      "type": "object"
+    },
+    "operator_minutes": {
+      "anyOf": [
+        {
+          "pattern": "^(0|[1-9][0-9]{0,5})(\\.[0-9]{1,3})?$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Operator Minutes"
+    },
+    "opportunity_id": {
+      "format": "uuid",
+      "title": "Opportunity Id",
+      "type": "string"
+    },
+    "reason": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Reason",
+      "type": "string"
+    },
+    "recorded_at": {
+      "format": "date-time",
+      "title": "Recorded At",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema_version",
+    "event_id",
+    "business_id",
+    "opportunity_id",
+    "campaign_id",
+    "cost_type",
+    "basis",
+    "event_at",
+    "recorded_at",
+    "evidence_ref",
+    "reason"
+  ],
+  "title": "CostEvent",
+  "type": "object"
+}

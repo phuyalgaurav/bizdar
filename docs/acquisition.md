@@ -1,0 +1,117 @@
+# Acquisition, identity, and retained evidence
+
+Read [starter.md](starter.md) for the system map. The source configuration is
+[mission.v1.json](../config/discovery/mission.v1.json),
+[source-policy.v1.json](../config/discovery/source-policy.v1.json), and
+[catalog roots](../config/catalog-bootstrap/roots.v1.json).
+
+## Acquisition stages
+
+`bizdar discover` runs the coordinator in
+[pipeline.py](../src/bizdar/discovery/pipeline.py):
+
+1. Freeze the mission, policy, configuration, and processing recipe as artifacts.
+2. Run the Go catalog crawler against bounded configured roots and permitted
+   linked catalogs. CKAN, STAC, DCAT-style JSON, and bounded RDF/XML have adapters.
+3. Check explicit source policy before previewing a supported distribution.
+4. Validate and map supported CSV, JSON, RDF/XML, or XLSX through versioned rules.
+   Catalog metadata and an HTTP 200 alone establish neither permission nor valid
+   business rows. Unsupported mappings remain held rather than guessed.
+5. Enqueue immutable ingestion packets. The Python ingestion worker replays the
+   original source, mapping, policy, and mission before publishing source releases,
+   source records, business identities, and locations under the active lease.
+
+Source-scoped identities make a repeated import idempotent. Source/business
+records retain original provenance and meaningful operating status. They start
+with unresolved website identity. Direct acquisition and identity writers still
+use the local commissioning administrator; deployment through fully restricted
+producer interfaces remains unfinished.
+
+```sh
+uv run --extra intelligence bizdar discover --pages 24 --previews 8 --jobs 8
+uv run --extra intelligence bizdar research --businesses 6
+```
+
+Append `--runtime-root /path/to/existing/runtime` to reuse a private runtime. These
+commands can make real public requests and consume the shared allowance.
+
+## Transport and recovery
+
+[internal/fetch](../internal/fetch) owns network safety and admission. It rejects
+private/special destinations, unsafe schemes/ports, credentialled URLs, mixed
+DNS, and unapproved redirect destinations. Responses and decompression are
+bounded. Per-host admission, cooldown/backoff state, global SQL budgets, and
+shared domain allowances limit transport before dispatch. Artifact headroom is
+checked before allowance is spent and again when bytes are published.
+
+The configured domain stages are 8, 20, and 50 attempts. A stage is an admitted
+ceiling, not a promise to inspect every page or automatic permission to escalate.
+The identity capture input currently uses the eight-attempt baseline.
+
+`cmd/bizdar-crawl` also exposes durable catalog and static-web queue modes:
+`--enqueue-cycle` / `--work-jobs` and `--enqueue-web-cycle` / `--work-web`. Use
+`go run ./cmd/bizdar-crawl --help` for exact inputs. Their checkpoints bind
+immutable mission/input/budget/recipe references, navigation frontier, committed
+events, and attempt history. Replay validates lineage and checksums before
+continuing. Expired workers cannot publish a successor. An interrupted HTTP
+attempt can repeat; uncertain reservations remain charged.
+
+Static navigation follows a bounded same-domain link set. The production
+collector does not render JavaScript, submit forms, or implement a general browser
+crawler. Current direct capture does not enforce robots directives; source-policy
+approval and transport restrictions are separate implemented checks.
+
+## Identity research
+
+[research.py](../src/bizdar/discovery/research.py) first attempts to replay
+current retained identity proof. Reuse preserves the original capture and expiry.
+It is recorded separately from new corroboration.
+
+Otherwise, a searchable trading name produces an exact query through fixed-origin
+SearXNG with explicit Brave and DuckDuckGo engines. Search candidates are inspected
+through the Go transport. [identity.py](../src/bizdar/discovery/identity.py)
+requires a full supported registry-phone match and a matching ownership
+declaration from `og:site_name`, qualifying own-site organization JSON-LD, or
+copyright text. Numbered legal names without usable trading names and directory
+matches do not establish an official site. Current phone normalization supports
+CA/US, GB, and AU; this is not arbitrary-country identity resolution.
+
+Publication replays source fields, identity revision, artifact bytes, current
+source policy, suppression, and lease state. A stale worker cannot turn a
+previously inspected page into current proof.
+
+## Search reuse and accounting
+
+[search_cache.py](../src/bizdar/discovery/search_cache.py) reuses exact retained
+queries only after checking immutable input/body bytes, original settled SQL
+accounting, timestamps, engines, and output from the actual offline Go parser.
+Healthy complete reports expire within 24 hours; partial or unknown engine
+completion expires within 15 minutes. Indexing a report never renews its time.
+Legacy recovery also checks the body reference bound by the original immutable
+job result. A hit makes no new search request and does not refund old charges.
+
+Upstream wire bytes are unknown. Search therefore retains conservative per-engine
+request and byte charges; local JSON size is not substituted for upstream traffic.
+With the current two-engine query, the allowance is 2 requests and 18 MiB. The
+search-kind ceiling counts query pages separately from engine fan-out. Per-phase
+preflight holds an unfunded query/capture; the SQL reservation remains authoritative
+if another worker spends allowance after the preflight.
+
+## Evidence interpretation
+
+[evidence/extract.py](../src/bizdar/evidence/extract.py) converts retained HTML,
+text, JSON, and bounded PDF into versioned normalized text. PDF extraction runs
+in a bounded subprocess. Packets preserve text offsets, original artifact IDs,
+capture times, official-domain/language context, and missingness. Exact repeated
+text contributes one canonical observation while retaining repeated-capture
+provenance. Near-duplicate fact resolution is not implied by exact deduplication.
+
+HTML structure records source-level links, forms, fields, headings, images,
+metadata, and related counts. These observations do not establish visual quality,
+rendered visibility, accessibility conformance, or a failed user journey by
+themselves. Incomplete coverage triggers unknowns/abstention rather than a fabricated
+service need.
+
+Customer-path measurement and daily publication are described in
+[daily repair delivery](operations/daily-repair-delivery.md). Queue, artifact,
+and spending invariants are in [runtime contracts](runtime-contracts.md).
