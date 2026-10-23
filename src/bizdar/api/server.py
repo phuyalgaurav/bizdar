@@ -222,14 +222,13 @@ def create_app(settings: WorkbenchSettings):
     @app.post("/api/discovery/controller")
     async def control_discovery(command: ControllerCommand):
         if settings.daily_control is None:
-            raise HTTPException(409, "Daily control is not configured for this workspace")
+            raise HTTPException(409, "Research control is not configured for this workspace")
         try:
             return response(await invoke(settings.daily_control, command.action))
         except (OSError, ValueError, RuntimeError):
             raise HTTPException(
                 409,
-                "Daily controller operation is unavailable; "
-                "inspect Operations and the private runtime",
+                "Research control is unavailable; inspect Operations and the private runtime",
             ) from None
 
     @app.get("/api/campaigns")

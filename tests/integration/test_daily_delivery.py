@@ -191,7 +191,7 @@ def publish(conn, entry, *, summary=None):
     ).fetchone()["result"]
 
 
-def test_concurrent_workers_fill_three_distinct_prospects_and_restart_is_idempotent(
+def test_concurrent_workers_publish_all_distinct_prospects_without_a_daily_cap(
     database, runtime_roles, repair_prospects, tmp_path
 ):
     _, entries = repair_prospects
@@ -203,20 +203,20 @@ def test_concurrent_workers_fill_three_distinct_prospects_and_restart_is_idempot
 
     with ThreadPoolExecutor(max_workers=5) as pool:
         results = list(pool.map(deliver, entries))
-    assert sum(r["new_delivery"] for r in results) == 3
+    assert sum(r["new_delivery"] for r in results) == 5
     assert sum(deliver(e)["new_delivery"] for e in entries) == 0
     reader = make_conninfo(
         database.dsn, user=runtime_roles.names["reader"], password=runtime_roles.passwords["reader"]
     )
     data = WorkbenchData(reader, reader, tmp_path / "artifacts").discovery()
-    assert data["qualified_today"] == 3
-    assert data["delivery_history_today"] == 3
-    assert [d["rank_position"] for d in data["daily_deliveries"]] == [1, 2, 3]
+    assert data["qualified_today"] == 5
+    assert data["delivery_history_today"] == 5
+    assert [d["rank_position"] for d in data["daily_deliveries"]] == [1, 2, 3, 4, 5]
     assert all(
         d["delivery_day"] == datetime.now(ZoneInfo("Asia/Kathmandu")).date()
         for d in data["daily_deliveries"]
     )
-    assert len({d["domain"] for d in data["daily_deliveries"]}) == 3
+    assert len({d["domain"] for d in data["daily_deliveries"]}) == 5
     assert all(d["summary"]["purchase_probability"] is None for d in data["daily_deliveries"])
     assert all(d["same_measured_indicators"] for d in data["daily_deliveries"])
 
@@ -386,8 +386,14 @@ def test_historical_delivery_is_not_counted_as_a_new_business_on_a_later_day(
         )
     with runtime_roles.connect("worker") as conn:
         result = publish(conn, entry)
-    assert result["state"] == "already_delivered"
+    assert result["state"] == "refreshed"
     assert not result["new_delivery"]
+    assert (
+        WorkbenchData(database.dsn, database.dsn, tmp_path / "artifacts").discovery()[
+            "qualified_count"
+        ]
+        == 1
+    )
     assert (
         WorkbenchData(database.dsn, database.dsn, tmp_path / "artifacts").discovery()[
             "qualified_today"

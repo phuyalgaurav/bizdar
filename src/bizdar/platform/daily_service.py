@@ -94,13 +94,36 @@ def _definition(root, runtime, options, instance):
     return definition, runtime / "data/runtime" / name
 
 
+def autostart_path(root, runtime):
+    return Path.home() / "Library/LaunchAgents" / f"{label(root, runtime)}.plist"
+
+
+def _persist_autostart(root, runtime, definition):
+    path = autostart_path(root, runtime)
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    encoded = plistlib.dumps(definition).decode()
+    if _private_file(path, encoded) != encoded:
+        raise ValueError("existing research startup definition is not owned")
+    return path
+
+
+def _remove_autostart(root, runtime):
+    path = autostart_path(root, runtime)
+    if path.exists() or path.is_symlink():
+        # Reuse the complete process-definition verification before deleting.
+        _owned(root, runtime, f"path = {path}\n")
+        path.unlink()
+
+
 def _owned(root, runtime, text):
     match = re.search(r"^\s*path = (.+)$", text, re.M)
     if not match:
         raise ValueError("loaded daily service has no managed definition")
     path = Path(match[1])
-    if path.parent != runtime / "data/runtime" or not re.fullmatch(
-        r"daily-[a-f0-9]{16}\.plist", path.name
+    startup = autostart_path(root, runtime)
+    if path != startup and (
+        path.parent != runtime / "data/runtime"
+        or not re.fullmatch(r"daily-[a-f0-9]{16}\.plist", path.name)
     ):
         raise ValueError("refusing to manage an unrelated daily service")
     definition = plistlib.loads(_private_file(path).encode())
@@ -119,7 +142,7 @@ def _owned(root, runtime, text):
         raise ValueError("invalid daily service definition")
     options = DailyOptions(businesses=int(args[10]), batches=int(args[12]), interval=int(args[14]))
     expected, expected_path = _definition(root, runtime, options, instance)
-    if definition != expected or path != expected_path:
+    if definition != expected or path not in {expected_path, startup}:
         raise ValueError("daily service definition differs from its managed scope")
     return definition, path
 
@@ -191,9 +214,11 @@ def _status(root, runtime, text):
                     "last_audited_sites",
                     "last_researched_businesses",
                     "budget",
+                    "next_check_at",
                 }
             },
             "running": receipt.get("state") != "stopped",
+            "starts_at_login": autostart_path(root, runtime).is_file(),
             "heartbeat_age_seconds": round(age, 2),
         }
     except (OSError, ValueError, TypeError, KeyError, psutil.Error):
@@ -223,6 +248,7 @@ def daily_service(root: Path, runtime: Path, action: str, options: DailyOptions 
         if action == "status":
             return _status(root, runtime, current)
         if action == "stop":
+            _remove_autostart(root, runtime)
             if current is not None:
                 import psutil
 
@@ -238,6 +264,7 @@ def daily_service(root: Path, runtime: Path, action: str, options: DailyOptions 
         if action == "restart":
             if current is None:
                 raise ValueError("start the daily controller before restarting it")
+            _persist_autostart(root, runtime, definition)
             _launch("kickstart", "-k", target)
         else:
             if any(
@@ -253,8 +280,11 @@ def daily_service(root: Path, runtime: Path, action: str, options: DailyOptions 
             )
             desired, selected = _definition(root, runtime, options, instance)
             if current is not None:
-                if path != selected:
+                if path not in {selected, autostart_path(root, runtime)}:
                     raise ValueError("stop the daily service before changing its options")
+                if definition != desired:
+                    raise ValueError("stop the daily service before changing its options")
+                _persist_autostart(root, runtime, definition)
                 return _status(root, runtime, current)
             if (
                 _private_file(selected, plistlib.dumps(desired).decode())
@@ -267,5 +297,7 @@ def daily_service(root: Path, runtime: Path, action: str, options: DailyOptions 
                 expected, _ = _definition(root, runtime, options, prior_instance)
                 if not re.fullmatch(r"[a-f0-9]{64}", prior_instance) or prior != expected:
                     raise ValueError("existing daily definition is not owned")
-            _launch("bootstrap", target.rsplit("/", 1)[0], str(selected))
+            retained = plistlib.loads(_private_file(selected).encode())
+            startup = _persist_autostart(root, runtime, retained)
+            _launch("bootstrap", target.rsplit("/", 1)[0], str(startup))
         return _status(root, runtime, _launch("print", target))

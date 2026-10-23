@@ -67,7 +67,7 @@ uv run --extra intelligence bizdar-intelligence work \
 ```
 
 An assessment is not a published shortlist; ranking and fenced publication are
-separate stages. The daily measured-repair controller does not automatically
+separate stages. The continuous repair-research engine does not automatically
 enqueue and publish all imported businesses through this model path.
 
 ## macOS supervision

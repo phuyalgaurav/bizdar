@@ -101,7 +101,7 @@ def test_imported_registry_rows_do_not_count_as_daily_qualified_delivery(databas
         )
     progress = WorkbenchData(database.dsn, database.dsn, tmp_path).discovery()
     assert progress["counts"]["business_records"] == 1
-    assert progress["daily_target"] == 3 and progress["qualified_today"] == 0
+    assert progress["mode"] == "continuous" and progress["qualified_count"] == 0
     assert progress["automatic_daily_delivery_active"] is False
     assert progress["latest_acquisition"]["payload"]["state"] == "identity_research_pending"
     assert progress["research_sample"][0]["canonical_name"] == "Synthetic import"

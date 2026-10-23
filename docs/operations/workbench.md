@@ -3,7 +3,7 @@
 The FastAPI workbench serves a plain HTML/CSS/JavaScript app, saved research,
 current repair prospects, evidence, operator workflow, and Operations state.
 It records manual activity; it sends no outreach. Its authenticated start/stop
-control can manage the local daily controller, which performs bounded acquisition
+control can manage the local research engine, which performs bounded acquisition
 separately from ordinary UI reads. Correction adapters for arbitrary identity or
 source claims are not fully implemented.
 

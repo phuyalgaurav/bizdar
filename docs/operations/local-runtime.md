@@ -90,7 +90,7 @@ inference quality. An explicit `health --search-query 'query'` is a real upstrea
 commissioning probe outside the acquisition ledger; never schedule it as ordinary
 health or use it as a crawler bypass.
 
-Stop the daily controller before deliberately stopping its infrastructure. Stop
+Stop the research engine before deliberately stopping its infrastructure. Stop
 foreground processes with Ctrl-C or an owned native-model job with `native-model
 stop`. `services stop` retains database/cache volumes and does not stop Docker,
 K2, or other projects. Append `--runtime-root` consistently for split checkouts.
@@ -110,7 +110,7 @@ write check. Check failure or ENOSPC holds/aborts publication. Readable verified
 artifacts remain usable. Paired `BIZDAR_STORAGE_MIN_FREE_BYTES` and
 `BIZDAR_STORAGE_MIN_FREE_RATIO` settings must both be valid if supplied.
 
-The daily controller checks available memory before new stages. Operations reports
+The research engine checks available memory before new stages. Operations reports
 memory, swap, process RSS, disk, saved queue state, budgets, and expiry; failed
 telemetry is unknown rather than zero. Full producer memory/backlog admission,
 database-volume exhaustion protection, and adaptive concurrency remain incomplete.
@@ -125,6 +125,6 @@ After tracked search-setting changes, review generated search settings before
 replacing only that generated file. Password rotation requires deliberate SQL
 and matching private-file updates.
 
-[Daily delivery](daily-repair-delivery.md), [database roles](../database.md), and
+[Daily delivery](continuous-research.md), [database roles](../database.md), and
 [recovery](recovery.md) cover the related controls. Secrets and raw diagnostic
 outputs stay private.

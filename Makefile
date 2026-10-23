@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup sync lint format check check-docs check-intelligence contracts test test-unit test-go test-race test-integration test-model doctor serve health services-up services-stop migrate model daily-status
+.PHONY: help setup sync lint format check check-docs check-intelligence contracts test test-unit test-go test-race test-integration test-model doctor serve health services-up services-stop migrate model engine-status daily-status
 export GO111MODULE=on
 
 UV_APP = uv run --extra intelligence --extra workbench --extra recovery
@@ -77,5 +77,7 @@ migrate: ## Apply current migrations and provision roles in RUNTIME_ROOT.
 model: ## Serve the verified local MODEL_DIR checkpoint in the foreground.
 	$(UV_APP) bizdar-intelligence serve --model-directory "$(MODEL_DIR)"
 
-daily-status: ## Inspect the owned daily controller in RUNTIME_ROOT.
-	$(UV_APP) bizdar daily status --runtime-root "$(RUNTIME_ROOT)"
+engine-status: ## Inspect continuous research in RUNTIME_ROOT.
+	$(UV_APP) bizdar engine status --runtime-root "$(RUNTIME_ROOT)"
+
+daily-status: engine-status

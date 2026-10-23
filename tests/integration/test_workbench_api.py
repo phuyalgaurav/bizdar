@@ -42,7 +42,8 @@ def test_api_reads_real_saved_evidence_and_paginates_without_recalculating_ranks
     assert any(row["run_id"] == run for row in campaigns)
     progress = client.get("/api/discovery")
     assert progress.status_code == 200
-    assert progress.json()["daily_target"] == 3
+    assert progress.json()["mode"] == "continuous"
+    assert progress.json()["daily_target"] is None
     assert progress.json()["qualified_today"] == 0
     first = client.get(f"/api/ranks/{run}?limit=1").json()
     assert first["entries"][0]["rank_position"] == 1 and first["next_after"] == 1
