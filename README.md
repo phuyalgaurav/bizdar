@@ -8,8 +8,7 @@ ranked research and reviewed operator actions.
 **Start with [docs/starter.md](docs/starter.md).** It explains what the app does,
 what each component owns, how data moves, the technology stack, and where to find
 its code. [Current status](docs/status.md) separates implemented behavior from
-remaining product and quality work. Three useful businesses per day remains an
-unachieved target; buying probabilities are not validated.
+remaining product and quality work. Research runs continuously. Buying probabilities are not validated.
 
 ## Development
 
@@ -42,5 +41,5 @@ and acceptance outputs stay ignored and private.
 - [Ranking and qualification](docs/ranking.md)
 - [Database](docs/database.md) and [shared runtime contracts](docs/runtime-contracts.md)
 - [Local model](docs/models.md)
-- [Workbench](docs/operations/workbench.md) and [daily delivery](docs/operations/daily-repair-delivery.md)
+- [Workbench](docs/operations/workbench.md) and [daily delivery](docs/operations/continuous-research.md)
 - [Sales workflow](docs/sales.md), [governance](docs/governance.md), and [recovery](docs/operations/recovery.md)

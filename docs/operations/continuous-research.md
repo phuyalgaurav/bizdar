@@ -1,4 +1,4 @@
-# Daily measured repair delivery
+# Continuous research
 
 This path runs acquisition, registry/site corroboration, customer-path HTTP audits,
 and current repair qualification. It does not generate K2 predictions. Existing
@@ -53,37 +53,31 @@ site observation. Completed audits can still be qualified before the controller
 reports the remaining resource hold. A newer actual contradictory/inconclusive
 audit, changed identity/source, suppression, or expiry can invalidate current proof.
 
-## Daily accounting
+## First discovery and refresh
 
-The database assigns delivery day in `Asia/Kathmandu`. First delivery is immutable
-and is not counted again on another day. Known business/account/domain/normalized
-registry-phone duplicates cannot fill the target. Concurrent publishers serialize
-admission to at most three currently valid deliveries for the day.
-
-A held entry can be replaced by a different business without deleting history.
-Fresh same-day proof for an existing delivery updates its current evidence head,
-not its first-delivery count. Historical snapshots retain their original proof.
-Three imports, three searches, or three corroborated websites do not satisfy the
-three-qualified-business target.
+Research keeps working after any number of results. A business is first discovered
+once; current evidence can be refreshed on any later day without creating another
+business or resetting its first-discovery history. Known account, domain, and phone
+duplicates remain excluded. The opportunity list includes current evidence across
+days, not a daily quota. Old internal delivery-table names remain for compatibility.
 
 ## Supervised controller
 
 ```sh
-uv run --extra intelligence --extra workbench --extra recovery bizdar daily start
-uv run --extra intelligence --extra workbench --extra recovery bizdar daily status
-uv run --extra intelligence --extra workbench --extra recovery bizdar daily restart
-uv run --extra intelligence --extra workbench --extra recovery bizdar daily stop
+uv run --extra intelligence --extra workbench --extra recovery bizdar engine start
+uv run --extra intelligence --extra workbench --extra recovery bizdar engine status
+uv run --extra intelligence --extra workbench --extra recovery bizdar engine restart
+uv run --extra intelligence --extra workbench --extra recovery bizdar engine stop
 ```
 
 Use the same `--runtime-root` on every command for a split checkout. macOS uses
 an owned launchd job in the current GUI login, with bounded crash restart. It
-continues after ordinary CLI/browser closure. It does not install login/reboot
-startup, wake sleep, or start PostgreSQL/SearXNG. On other platforms native
-supervision reports unavailable; `daily run` remains a bounded foreground command,
-with optional `--watch` for repeating cycles.
+continues after ordinary CLI/browser closure. It registers an owned login LaunchAgent and restarts after a crash. It cannot
+work while the computer sleeps; PostgreSQL/SearXNG must be available. On other platforms native
+supervision reports unavailable; `engine run` repeats in the foreground. The older
+`daily` command remains a compatibility alias.
 
-A cycle first revalidates and publishes ready prospects. It stops network work
-at three current entries, waits for active stage owners, and otherwise runs
+A cycle first revalidates and publishes ready prospects. It waits for active stage owners and otherwise runs
 bounded acquisition/research/audit/publication. Defaults are two batches of at
 most twelve identities and a five-minute interval. It checks configured storage
 and available memory before new stages. Per-phase admission allows retained

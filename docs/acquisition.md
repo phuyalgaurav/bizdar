@@ -113,5 +113,5 @@ themselves. Incomplete coverage triggers unknowns/abstention rather than a fabri
 service need.
 
 Customer-path measurement and daily publication are described in
-[daily repair delivery](operations/daily-repair-delivery.md). Queue, artifact,
+[daily repair delivery](operations/continuous-research.md). Queue, artifact,
 and spending invariants are in [runtime contracts](runtime-contracts.md).

@@ -20,6 +20,9 @@ def service(tmp_path, monkeypatch):
     runtime.mkdir()
     state = {"loaded": None, "calls": [], "pid": 9999999}
     monkeypatch.setattr(
+        native, "autostart_path", lambda *args: tmp_path / "LaunchAgents/research.plist"
+    )
+    monkeypatch.setattr(
         native, "sys", SimpleNamespace(platform="darwin", executable=sys.executable)
     )
     monkeypatch.setattr(native.importlib.util, "find_spec", lambda _: object())
@@ -72,6 +75,8 @@ def test_owned_lifecycle_is_idempotent_and_does_not_claim_ready_before_receipt(s
     assert state["path"].stat().st_mode & 0o777 == 0o600
     definition = plistlib.loads(state["path"].read_bytes())
     assert definition["KeepAlive"] is True and definition["StandardErrorPath"] == os.devnull
+    assert state["path"] == native.autostart_path(root, runtime)
+    assert state["path"].exists()
     assert not any("DATABASE" in k for k in definition["EnvironmentVariables"])
     receipt()
     assert native.daily_service(root, runtime, "start")["running"]
@@ -79,6 +84,7 @@ def test_owned_lifecycle_is_idempotent_and_does_not_claim_ready_before_receipt(s
     native.daily_service(root, runtime, "restart")
     assert any(c[:2] == ("kickstart", "-k") for c in state["calls"])
     assert native.daily_service(root, runtime, "stop")["managed"] is False
+    assert not native.autostart_path(root, runtime).exists()
     assert native.daily_service(root, runtime, "stop")["state"] == "stopped"
 
 
@@ -125,3 +131,26 @@ def test_changed_options_or_unowned_definition_cannot_be_signalled(service):
         with pytest.raises(ValueError, match="differs"):
             native.daily_service(root, runtime, action)
     assert not any(c[0] in {"bootout", "kickstart"} for c in state["calls"])
+
+
+def test_start_reuses_owned_startup_definition_after_login_session_ends(service):
+    root, runtime, state, _, receipt = service
+    native.daily_service(root, runtime, "start")
+    before = state["path"].read_bytes()
+    receipt()
+    state["loaded"] = None
+    native.daily_service(root, runtime, "start")
+    assert state["path"].read_bytes() == before
+    assert native.daily_service(root, runtime, "status")["starts_at_login"]
+
+
+def test_stop_refuses_to_delete_an_unowned_startup_definition(service):
+    root, runtime, state, _, _ = service
+    native.daily_service(root, runtime, "start")
+    path = state["path"]
+    value = plistlib.loads(path.read_bytes())
+    value["WorkingDirectory"] = "/unrelated"
+    path.write_bytes(plistlib.dumps(value))
+    with pytest.raises(ValueError, match="differs"):
+        native.daily_service(root, runtime, "stop")
+    assert path.exists()

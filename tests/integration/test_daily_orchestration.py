@@ -36,20 +36,28 @@ def cycle(monkeypatch, database, tmp_path):
     return run, calls
 
 
-def test_filled_current_daily_ledger_stops_network_on_every_restart(
-    database, runtime_roles, repair_prospects, cycle
+def test_three_existing_prospects_do_not_stop_continuous_research(
+    database, runtime_roles, repair_prospects, cycle, monkeypatch
 ):
     _, entries = repair_prospects
     with runtime_roles.connect("worker") as conn:
         for entry in entries[:3]:
             assert publish(conn, entry)["new_delivery"]
+    calls = []
+    monkeypatch.setattr(daily, "acquire", lambda *args, **kwargs: None)
+    monkeypatch.setattr(daily, "audit_sites", lambda *args, **kwargs: {"processed": 0})
+
+    def research(*args, **kwargs):
+        calls.append("research")
+        return {"processed": 0, "enqueued": 0}
+
+    monkeypatch.setattr(daily, "research", research)
     run, _ = cycle
     for _ in range(2):
         result = run()
-        assert result["state"] == "daily_target_filled"
+        assert result["state"] == "waiting_for_research_inputs"
         assert result["qualified_today"] == 3
-    with database.connect() as conn:
-        assert conn.execute("SELECT count(*) AS n FROM daily_deliveries").fetchone()["n"] == 3
+    assert calls == ["research", "research"]
 
 
 @pytest.mark.parametrize(

@@ -40,7 +40,7 @@ async function api(path, {method = "GET", body, blob = false} = {}) {
   if (!response.ok) {
     let message = "The request could not be confirmed. Retry with the same request ID.";
     try { const data = await response.json(); if (typeof data.detail === "string") message = data.detail; } catch (_) { /* bounded fallback */ }
-    if (response.status === 401) { state.csrf = null; $("workspace").hidden = true; $("login-panel").hidden = false; }
+    if (response.status === 401) { state.csrf = null; $("workspace").hidden = true; $("app-nav").hidden = true; $("login-panel").hidden = false; }
     const error = new Error(message); error.status = response.status; throw error;
   }
   return blob ? response.blob() : response.json();
@@ -102,8 +102,8 @@ async function login() {
 async function openWorkspace() {
   state.generation++; state.selected = state.draft = state.review = null;
   state.exportReviews.clear(); updateExportCount();
-  $("detail").replaceChildren(el("p", "Choose a lead from this saved list."));
-  $("login-panel").hidden = true; $("workspace").hidden = false; $("logout").hidden = false;
+  $("detail").replaceChildren(el("p", "Select a business."));
+  $("login-panel").hidden = true; $("app-nav").hidden = false; $("workspace").hidden = false; setView("opportunities"); $("logout").hidden = false;
   renderPending();
   state.campaigns = await api("/api/campaigns");
   $("campaign").replaceChildren(option("", "Choose a saved list"));
@@ -123,76 +123,95 @@ async function openWorkspace() {
   }
   initial = initial || state.campaigns.find(c => c.run_id);
   await loadDiscovery();
-  if (!initial) { $("leads").replaceChildren(el("p", state.discovery?.qualified_today ? "Current repair prospects are in Daily research above. No campaign-specific saved rank has been published." : "No qualified shortlist yet. Acquisition progress is shown above; imported records still need identity and evidence checks.", "panel")); return; }
+  if (!initial) { $("leads").replaceChildren(el("p", "No saved lists.", "muted")); return; }
   $("campaign").value = initial.run_id; state.run = initial;
   await loadLeads(true);
+  if (params.get("run") || location.pathname.startsWith("/leads/")) setView("saved");
   const direct = location.pathname.match(/^\/leads\/([a-f0-9-]{36})$/);
   if (direct) {
     const candidate = {business_id: direct[1], prediction_id: params.get("prediction"), opportunity_id: params.get("opportunity")};
     await openLead(candidate, false);
   }
 }
-async function loadDiscovery() {
-  const generation = ++state.discoveryGeneration;
-  const progress = await api("/api/discovery"), root = $("discovery-content");
-  if (generation !== state.discoveryGeneration) return;
-  const expanded = Array.from(root.querySelectorAll("details[open][id]"), node => node.id);
-  state.discovery = progress;
-  root.replaceChildren(el("strong", `${progress.qualified_today} / ${progress.daily_target} qualified leads today`));
-  root.append(el("p", `${progress.counts.business_records} imported business records · ${progress.counts.sources} ${progress.counts.sources === 1 ? "source" : "sources"} · ${progress.counts.captured_artifacts} captured ${progress.counts.captured_artifacts === 1 ? "artifact" : "artifacts"}`, "muted"));
-  root.append(el("p", `${progress.corroborated_sites} official sites corroborated with registry names and phone numbers. A site match does not establish a service need.`));
-  root.append(el("p", "Imported records need verified identity and current service evidence before they count as qualified leads."));
-  const controller = progress.controller || {available: false, running: false, state: "not_configured"};
-  const controllerStates = {stopped: "Daily research is stopped.", starting: "Daily research is starting.", restart_pending: "The controller is restarting. Inspect Operations if this persists.",
-    checking: "Checking current delivery and resource limits.", publishing_ready_evidence: "Checking retained evidence for delivery.",
-    waiting_for_existing_work: "Waiting for existing acquisition or research to finish.", waiting_for_controller: "Another daily controller owns the current cycle.",
-    acquiring_sources: "Acquiring permitted business sources.", auditing_sites: "Checking current customer paths.",
-    publishing_current_prospects: "Publishing current repair prospects.", researching_identities: "Researching business identity.",
-    daily_target_filled: "Today's three current prospects are available. The controller will check again automatically.",
-    batch_limit_reached: "A bounded batch finished; more research is scheduled.", budget_held: "Research is paused at its daily resource limit.",
-    waiting_for_research_inputs: "Current research inputs are exhausted or waiting for retry.", held: "Daily research needs attention in Operations.",
-    code_changed_restart_required: "The controller is restarting for updated code.", heartbeat_unverified: "Waiting for a verified controller heartbeat.",
-    process_identity_unverified: "Controller process identity could not be verified.", unavailable: "Controller status is unavailable.",
-    native_supervision_unavailable: "Native daily supervision is unavailable on this system.", not_configured: "Daily control is not configured for this workspace."};
-  root.append(el("p", controllerStates[controller.state] || "Daily controller status is being checked.", "muted"));
+function setView(view) {
+  state.view = view;
+  const views = {opportunities: "opportunities-view", saved: "saved-view", campaigns: "campaigns-panel", system: "operations"};
+  for (const [name, id] of Object.entries(views)) $(id).hidden = name !== view;
+  $("page-title").textContent = {opportunities: "Opportunities", saved: "Saved lists", campaigns: "Campaigns", system: "System"}[view];
+  $("preview-export").hidden = view !== "saved" || !state.run;
+  $("filters").hidden = !state.campaigns.some(c => c.run_id);
+  $("detail").hidden = !state.run;
+  document.querySelector(".pagination").hidden = !state.run;
+  for (const [name, id] of Object.entries({opportunities:"opportunities-button", saved:"saved-button", campaigns:"campaigns-button", system:"monitor-button"})) {
+    if (name === view) $(id).setAttribute("aria-current", "page"); else $(id).removeAttribute("aria-current");
+  }
+}
+function renderResearchStatus(progress) {
+  const controller = progress.controller || {state: "not_configured"}, root = $("engine-summary");
+  const labels = {stopped:"Research paused", starting:"Research starting", restart_pending:"Research restarting", held:"Research retrying", budget_held:"Transfer limit reached", waiting_for_research_inputs:"Waiting for sources", unavailable:"Research unavailable", not_configured:"Research not configured", heartbeat_unverified:"Checking research", code_changed_restart_required:"Research restarting"};
+  const active = controller.running && !["held", "budget_held"].includes(controller.state);
+  root.replaceChildren(el("span", labels[controller.state] || (active ? "Research running" : "Checking research"), `engine-state ${active ? "running" : "waiting"}`));
+  root.append(el("span", `${progress.counts.business_records.toLocaleString()} businesses`), el("span", `${progress.audited_sites.toLocaleString()} sites checked`));
+  if (controller.state === "budget_held" && controller.budget?.window_end) root.append(el("span", `Resumes ${new Date(controller.budget.window_end).toLocaleString(undefined, {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}`));
+  const controls = $("engine-controls"); controls.replaceChildren();
   if (controller.available) {
-    const control = actionButton(controller.managed ? "Stop daily research" : "Start daily research", async () => {
-      control.disabled = true;
-      try { await api("/api/discovery/controller", {method: "POST", body: {action: controller.managed ? "stop" : "start"}}); await loadDiscovery(); }
-      finally { control.disabled = false; }
-    });
-    control.disabled = controller.state === "unavailable"; root.append(control);
+    const button = actionButton(controller.managed ? "Pause research" : "Resume research", async () => {
+      button.disabled = true;
+      try { await api("/api/discovery/controller", {method:"POST",body:{action:controller.managed ? "stop" : "start"}}); await loadDiscovery(); }
+      finally { button.disabled = false; }
+    }); controls.append(button);
   }
-  if (progress.daily_deliveries?.length) {
-    const delivered = details(root, `${progress.daily_deliveries.length} current repair ${progress.daily_deliveries.length === 1 ? "prospect" : "prospects"} · ${progress.delivery_timezone}`, "daily-delivery-results");
-    delivered.append(el("p", "Ordered by affected customer actions, distinct missing endpoints, then observation freshness. Buying intent and business impact are unknown; contact permission requires a separate review.", "muted"));
-    for (const lead of progress.daily_deliveries) {
-      const card = el("section", null, "identity-check"); delivered.append(card);
-      card.append(el("strong", `${lead.rank_position}. ${lead.canonical_name}`));
-      card.append(el("p", `${lead.summary.distinct_failed_endpoints} distinct missing ${lead.summary.distinct_failed_endpoints === 1 ? "endpoint" : "endpoints"} · affected actions: ${lead.summary.failed_categories.join(", ")} · ${lead.country}`));
-      if (lead.same_measured_indicators) card.append(el("p", "Another prospect has the same measured counts. Freshness sets their display order.", "muted"));
-      for (const reason of lead.summary.sort_reasons) card.append(el("p", reason, "muted"));
+}
+function renderProspects() {
+  const root = $("discovery-content"), query = $("prospect-search").value.trim().toLowerCase();
+  const all = state.discovery?.prospects || [], leads = all.filter(lead => `${lead.canonical_name} ${lead.domain} ${lead.country}`.toLowerCase().includes(query));
+  $("result-count").textContent = `${leads.length} ${leads.length === 1 ? "opportunity" : "opportunities"}`;
+  root.replaceChildren();
+  if (!leads.length) {
+    const empty = el("div", null, "results-empty");
+    empty.append(el("h2", query ? "No matches" : "No opportunities yet"), el("p", query ? "Try another business name." : state.discovery?.controller?.managed ? "New results appear here automatically." : "Resume research in System.", "muted")); root.append(empty); return;
+  }
+  for (const lead of leads.slice(0, state.prospectLimit || 25)) {
+    const article = el("article", null, "prospect-row");
+    const name = el("div", null, "prospect-name"); name.append(el("strong", lead.canonical_name.split(/\s+(?:o\s*\/\s*a|t\s*\/\s*a|operating as|trading as)\s+/i).at(-1)), endpointLink(`https://${lead.domain}`, lead.domain));
+    const issue = el("span", `${lead.summary.distinct_failed_endpoints} broken ${lead.summary.distinct_failed_endpoints === 1 ? "link" : "links"}`, "issue-tag");
+    const button = actionButton(state.prospect === lead.business_id ? "Close" : "View details", () => { state.prospect = state.prospect === lead.business_id ? null : lead.business_id; renderProspects(); });
+    button.setAttribute("aria-expanded", state.prospect === lead.business_id ? "true" : "false");
+    const row = el("div", null, "prospect-heading"); row.append(name, el("span", lead.country, "muted"), issue, button); article.append(row);
+    if (state.prospect === lead.business_id) {
+      const detail = el("div", null, "prospect-evidence");
+      detail.append(el("h3", "Website checks"));
       for (const path of lead.paths) {
-        const row = el("p"); row.append(endpointLink(path.target_url, path.label), document.createTextNode(` · ${path.state === "confirmed_not_found" ? "Repeated 404/410" : path.state === "http_reachable" ? "HTTP 200 observed" : "Inconclusive"}`)); card.append(row);
+        const line = el("div", null, "path-row");
+        line.append(el("span", [...new Set(path.observations.map(o => o.http_status).filter(Boolean))].join(" / ") || "Unknown", path.state === "confirmed_not_found" ? "http-status fault" : "http-status"), endpointLink(path.target_url, path.label));
+        detail.append(line);
       }
-      const sourceId = lead.paths.find(p => p.state === "confirmed_not_found" && p.source_artifact_id)?.source_artifact_id;
-      if (/^[a-f0-9-]{36}$/i.test(sourceId || "")) card.append(actionButton("Read captured link source", () => showCapturedSource(sourceId)));
-      card.append(el("p", `Evidence expires ${date(lead.valid_until)}`, "muted"));
+      const sourceId = lead.paths.find(path => path.state === "confirmed_not_found" && path.source_artifact_id)?.source_artifact_id;
+      if (/^[a-f0-9-]{36}$/i.test(sourceId || "")) detail.append(actionButton("View evidence", () => showCapturedSource(sourceId)));
+      detail.append(el("small", `Last checked ${date(lead.summary.last_fault_observed_at)}`)); article.append(detail);
     }
+    root.append(article);
   }
-  if (progress.held_deliveries_today) root.append(el("p", `${progress.held_deliveries_today} earlier deliveries are held for changed or expired evidence.`, "muted"));
+  if (leads.length > (state.prospectLimit || 25)) root.append(actionButton("Load more", () => {state.prospectLimit = (state.prospectLimit || 25) + 25; renderProspects();}));
+}
+async function loadDiscovery() {
+  const generation = ++state.discoveryGeneration, progress = await api("/api/discovery");
+  if (generation !== state.discoveryGeneration) return;
+  state.discovery = progress; renderResearchStatus(progress); renderProspects();
+  if (state.view !== "system") return;
+  const root = $("research-diagnostics"), expanded = Array.from(root.querySelectorAll("details[open][id]"), node => node.id);
+  root.replaceChildren();
   const latest = progress.latest_acquisition;
   if (latest) {
     const names = {acquiring: "Acquiring sources", identity_research_pending: "Identity and evidence research pending", failed: "Acquisition needs attention", held: "Acquisition held by resource limits"};
     root.append(el("p", `${names[latest.payload.state] || "Acquisition recorded"} · ${date(latest.recorded_at)}`, "muted"));
   }
   if (progress.research_sample.length) {
-    const sample = details(root, `Inspect ${progress.research_sample.length} recent imported records`, "recent-imported-records");
-    sample.append(el("p", "Research records, awaiting identity and need verification."));
+    const sample = details(root, `Recent imports`, "recent-imported-records");
     for (const row of progress.research_sample) sample.append(el("p", `${row.canonical_name} · ${row.country} · ${row.operating_state}`));
   }
   if (progress.identity_checks.length) {
-    const reviewed = details(root, "Inspect recent website identity checks", "recent-identity-checks");
+    const reviewed = details(root, "Identity checks", "recent-identity-checks");
     const outcomes = {verified: "Site corroborated", unresolved: "Site identity unresolved", needs_refresh: "Check needs renewal"};
     const reasons = {no_first_party_registry_phone_and_owned_name_match: "The site did not corroborate both the registered business name and phone number.", registry_name_not_searchable: "The source record needs a clearer business name before website research."};
     for (const check of progress.identity_checks) {
@@ -210,7 +229,6 @@ async function loadDiscovery() {
   }
   if (progress.site_audits?.length) {
     const audited = details(root, `${progress.audited_sites} sites checked · ${progress.confirmed_site_faults} confirmed customer-path ${progress.confirmed_site_faults === 1 ? "fault" : "faults"}`, "recent-site-audits");
-    audited.append(el("p", "Checks cover HTTP endpoints. A 200 response does not verify forms or the rendered experience. Fault counts are technical observations; buying intent is unknown.", "muted"));
     const states = {confirmed_not_found: "Repeated 404/410", http_reachable: "HTTP 200 observed", inconclusive: "Inconclusive"};
     const outcomes = {confirmed_fault: "Customer-path fault confirmed", no_confirmed_fault: "No fault confirmed in checked paths", inconclusive: "Some checks were inconclusive"};
     for (const audit of progress.site_audits) {
@@ -362,7 +380,7 @@ function renderOutcome(root) {
       opportunity_id: state.selected.opportunity_id, attempt_id: field(form, "attempt") || null, event_type: type,
       event_at: now, recorded_at: now, amount: ["payment", "refund"].includes(type) ? field(form, "amount") : null,
       currency: ["payment", "refund"].includes(type) ? field(form, "currency").toUpperCase() : null,
-      evidence_ref: field(form, "evidence"), extensions: {"bizdar.sales": metadata}}, "Outcome recorded in the append-only history."); await refreshLead(); })); section.append(form);
+      evidence_ref: field(form, "evidence"), extensions: {"bizdar.sales": metadata}}, "Outcome saved."); await refreshLead(); })); section.append(form);
 }
 function renderCost(root) {
   const section = details(root, "Record cost or operator time"); const form = el("form", null, "form-grid");
@@ -378,7 +396,7 @@ function renderCost(root) {
       opportunity_id: state.selected.opportunity_id, campaign_id: state.run.id, cost_type: field(form, "type"), basis: field(form, "basis"),
       event_at: now, recorded_at: now, amount: field(form, "amount") || null, currency: field(form, "amount") ? field(form, "currency").toUpperCase() : null,
       operator_minutes: field(form, "minutes") || null, reason: field(form, "reason"), evidence_ref: field(form, "evidence"),
-      extensions: field(form, "type") === "operator_time" && field(form, "activity") ? {"bizdar.effort": {activity: field(form, "activity")}} : {}}, "Cost or time recorded. Unpriced time remains unpriced."); await refreshLead(); })); section.append(form);
+      extensions: field(form, "type") === "operator_time" && field(form, "activity") ? {"bizdar.effort": {activity: field(form, "activity")}} : {}}, "Cost saved."); await refreshLead(); })); section.append(form);
 }
 function renderSuppression(root) {
   const section = details(root, "Opt-out scope and reason", "optout-details"); const form = el("form", null, "form-grid");
@@ -490,45 +508,34 @@ async function downloadExport() {
   } catch (error) { $("export-error").textContent = error.message; $("export-ack").checked = false; $("download-export").disabled = true; }
 }
 async function monitor() {
-  const data = await api("/api/monitor"); $("operations").hidden = false; const root = $("monitor-content"); root.replaceChildren();
-  $("operations-capabilities").textContent = data.discovery_available
-    ? "Daily research controls are available above. Domain correction is not available yet."
-    : "Daily research and domain correction are not configured for this workspace.";
-  if (data.daily_controller) root.append(el("p", data.daily_controller.running
-    ? "The daily controller is running. See Daily research for current progress."
-    : data.daily_controller.managed ? "The daily controller is starting or held. Check Daily research for its current state." : "Daily research is stopped."));
-  for (const job of data.jobs) root.append(el("p", `${job.job_type}: ${job.count} ${job.status} · oldest age ${job.oldest_age_seconds} seconds · ${job.retries} recorded retries · ${job.expired_leases} expired leases`));
-  if (!data.jobs.length) root.append(el("p", "No queue jobs recorded."));
-  for (const budget of data.budgets) root.append(el("p", `${budget.scope_key}: ${budget.requests_remaining} requests and ${budget.bytes_remaining} bytes remaining; ${budget.held_reservations} unsettled reservations. Window ends ${date(budget.window_end)}. Held allowances already consume the remaining balance.`));
-  for (const failure of data.failures) root.append(el("p", `${failure.job_type} · ${failure.status} · ${failure.kind || "unclassified"}: ${failure.count}`, "muted"));
-  for (const source of data.sources) root.append(el("span", `Sources ${source.policy_status}: ${source.count} · ${source.expired_policy_count} policy expirations`, "metric"));
-  root.append(el("p", `Retained evidence: ${data.evidence.captures} captures · ${data.evidence.expired_captures} expired · oldest capture ${date(data.evidence.oldest_capture_at)}`));
-  for (const prediction of data.stored_prediction_states) root.append(el("span", `${prediction.maturity}: ${prediction.predictions} stored predictions · ${prediction.unknown_severity} with unknown severity`, "metric"));
-  for (const business of data.operating_states) root.append(el("span", `${business.operating_state}: ${business.count} businesses`, "metric"));
-  root.append(el("small", "Prediction counts include retained historical versions; unknowns do not imply a neutral score. Failure classes are recorded queue state, not a complete transport event log."));
-  const resources = data.resources;
-  if (resources.available) {
-    const disk = resources.artifact_filesystem, memory = resources.host_memory, gib = value => (value / 1024 ** 3).toFixed(2);
-    const memoryText = memory.available === false ? "Host memory measurement unavailable"
-      : `Host memory ${memory.used_percent}% used · ${gib(memory.available_bytes)} GiB available`;
-    const processText = typeof resources.api_process_rss_bytes === "number"
-      ? `this API process ${gib(resources.api_process_rss_bytes)} GiB resident` : "API process memory measurement unavailable";
-    root.append(el("h3", disk.new_artifact_writes_held ? "New artifact writes paused by disk pressure" : "Artifact storage has current headroom"),
-      el("p", `${gib(disk.available_bytes)} GiB available · ${disk.free_percent}% free · required floor ${gib(disk.minimum_free_bytes)} GiB. Existing stored evidence remains readable.`),
-      el("p", `${memoryText} · ${typeof memory.swap_used_bytes === "number" ? `${gib(memory.swap_used_bytes)} GiB swap used` : "swap measurement unavailable"} · ${processText}.`),
-      el("small", "Memory figures include other work on this computer. Daily research checks available memory before new stages; admission for all producers and the database container's disk measurements remain unavailable."));
-  } else root.append(el("p", "Resource pressure could not be measured. Check local storage before starting new work.", "muted"));
-  if (data.readiness.services_probed) {
-    root.append(el("h3", "Private service readiness"), el("small", `Checked ${date(data.readiness.checked_at)} · cached up to ${data.readiness.cache_seconds} seconds. This check does not run model inference or an upstream search query.`));
-    for (const [name, service] of Object.entries(data.readiness.services)) root.append(el("p", `${name}: ${service.ready ? "ready" : "unavailable"} · ${service.reason}`));
-  } else root.append(el("p", "Private service probes are not configured for this runtime."));
-  $("operations").scrollIntoView({behavior: "smooth", block: "start"});
+  const data = await api("/api/monitor"), root = $("monitor-content"); root.replaceChildren();
+  $("operations-capabilities").textContent = "System health";
+  const health = el("div", null, "health-grid"); root.append(health);
+  if (data.readiness.services_probed) for (const [name, service] of Object.entries(data.readiness.services)) {
+    const item = el("div", null, "health-item"); item.append(el("span", {postgres:"Database",search:"Search",model:"Model"}[name] || name), el("strong", service.ready ? "Ready" : "Unavailable", service.ready ? "healthy" : "issue-tag")); health.append(item);
+  }
+  const gib = value => !Number.isFinite(value) ? "Unknown" : value < 1024 ** 3 ? `${(value / 1024 ** 2).toFixed(1)} MiB` : `${(value / 1024 ** 3).toFixed(1)} GiB`;
+  if (data.resources.available) {
+    const disk = data.resources.artifact_filesystem, memory = data.resources.host_memory;
+    for (const [name, value] of [["Storage free", gib(disk.available_bytes)], ["Memory free", memory.available === false ? "Unknown" : gib(memory.available_bytes)]]) {
+      const item = el("div", null, "health-item"); item.append(el("span", name), el("strong", value)); health.append(item);
+    }
+    if (disk.new_artifact_writes_held) root.append(el("p", "Storage limit reached.", "issue-tag"));
+  }
+  for (const budget of data.budgets) root.append(el("p", `${budget.requests_remaining.toLocaleString()} requests · ${gib(budget.bytes_remaining)} transfer remaining · resets ${date(budget.window_end)}`, "muted"));
+  root.append(el("h3", "Jobs"));
+  const groups = new Map();
+  for (const job of data.jobs) { if (!groups.has(job.job_type)) groups.set(job.job_type, {}); groups.get(job.job_type)[job.status] = job.count; }
+  const table = el("table"), head = el("tr"); for (const label of ["Type", "Pending", "Running", "Finished", "Closed"]) head.append(el("th", label)); table.append(head);
+  for (const [type, jobs] of groups) { const row = el("tr"); for (const value of [type.replaceAll("_", " "), jobs.pending || 0, jobs.running || 0, jobs.succeeded || 0, jobs.dead || 0]) row.append(el("td", value)); table.append(row); } root.append(table);
+  const history = details(root, "Retry history");
+  for (const failure of data.failures) history.append(el("p", `${failure.job_type.replaceAll("_", " ")} · ${failure.kind || "Unknown"} · ${failure.count}`, "muted"));
+  if (!data.failures.length) history.append(el("p", "No retries recorded.", "muted"));
 }
 async function manageCampaigns() {
   const [campaigns, offers] = await Promise.all([api("/api/campaigns"), api("/api/offers")]);
   state.campaigns = campaigns;
   const root = $("campaigns-content"); root.replaceChildren(); $("campaigns-panel").hidden = false;
-  root.append(el("p", "Offer versions retain quoted price and delivery commitments. Creating a campaign does not approve a contact policy or send anything. New campaigns appear in saved leads after a rank is published."));
   const choices = [...new Map(campaigns.map(c => [c.id, c])).values()];
   const campaign = select("report_campaign", [["", "Choose a campaign"], ...choices.map(c => [c.id, c.name])]);
   campaign.id = "report-campaign"; campaign.value = state.run?.id || "";
@@ -556,7 +563,7 @@ async function manageCampaigns() {
     report.append(el("p", "Full contribution and delivery capacity remain unknown. Unpriced or unrecorded labor, delivery commitments, taxes and other costs can change the result. Estimates are separate from actual costs; currencies are never converted or combined.", "muted"));
   };
   campaign.addEventListener("change", guarded(load)); root.append(labeled("Campaign report", campaign), report);
-  const offerSection = details(root, "Create an immutable offer version"), offerForm = el("form", null, "form-grid");
+  const offerSection = details(root, "Create offer"), offerForm = el("form", null, "form-grid");
   offerForm.append(labeled("Offer label", input("label", "Versioned offer label", true)), labeled("Offer service", select("service", Object.entries(labels))),
     labeled("Quote currency", input("currency", "USD / NPR / …", true)), labeled("Quoted amount", input("amount", "Exact decimal amount", true)),
     labeled("Delivery commitment", input("commitment", "Scope, acceptance and exclusions", true), true));
@@ -570,7 +577,7 @@ async function manageCampaigns() {
       currency: field(offerForm, "currency").toUpperCase(), quoted_amount: field(offerForm, "amount"), delivery_commitment: field(offerForm, "commitment"),
       extensions: offerFields.checked ? {"bizdar.offer_economics": {delivery_hours_low: field(offerForm, "hours_low"), delivery_hours_base: field(offerForm, "hours_base"), delivery_hours_high: field(offerForm, "hours_high"),
         internal_hourly_cost: field(offerForm, "hourly"), third_party_cost: field(offerForm, "third_party"), refund_rework_allowance: field(offerForm, "allowance"), payment_schedule: field(offerForm, "schedule"),
-        maximum_concurrent_projects: Number(field(offerForm, "projects")), minimum_contribution: field(offerForm, "minimum")}} : {}}, "Offer version recorded."); await manageCampaigns();
+        maximum_concurrent_projects: Number(field(offerForm, "projects")), minimum_contribution: field(offerForm, "minimum")}} : {}}, "Offer saved."); await manageCampaigns();
   })); offerSection.append(offerForm);
   const campaignSection = details(root, "Create a campaign"), campaignForm = el("form", null, "form-grid");
   campaignForm.append(labeled("Campaign name", input("name", "Campaign name", true)),
@@ -583,7 +590,7 @@ async function manageCampaigns() {
   campaignForm.addEventListener("submit", guarded(async event => { event.preventDefault();
     await save("/api/workflow/campaign", {schema_version: "1.0", id: crypto.randomUUID(), name: field(campaignForm, "name"), offer_id: field(campaignForm, "offer"), channel: field(campaignForm, "channel"),
       extensions: capacityFields.checked ? {"bizdar.campaign_capacity": {period_start: field(campaignForm, "start"), period_end: field(campaignForm, "end"), sales_hours: field(campaignForm, "sales_hours"),
-        delivery_hours: field(campaignForm, "delivery_hours"), reviewed_backlog_limit: Number(field(campaignForm, "backlog"))}} : {}}, "Campaign recorded. A current contact policy and published rank are still required for reviewed actions."); await manageCampaigns();
+        delivery_hours: field(campaignForm, "delivery_hours"), reviewed_backlog_limit: Number(field(campaignForm, "backlog"))}} : {}}, "Campaign saved."); await manageCampaigns();
   })); campaignSection.append(campaignForm);
   await load(); $("campaigns-panel").scrollIntoView({behavior: "smooth", block: "start"});
 }
@@ -600,15 +607,18 @@ $("retry-pending").addEventListener("click", guarded(async () => { await sendPen
 $("refresh-discovery").addEventListener("click", guarded(loadDiscovery));
 $("logout").addEventListener("click", guarded(async () => { await api("/api/logout", {method: "POST"}); location.assign("/"); }));
 $("filters").addEventListener("submit", guarded(async event => { event.preventDefault(); await loadLeads(true); }));
-$("campaign").addEventListener("change", guarded(async () => { state.exportReviews.clear(); updateExportCount(); state.generation++; state.selected = state.draft = state.review = null; $("detail").replaceChildren(el("p", "Choose a lead from this saved list.")); await loadLeads(true); }));
+$("campaign").addEventListener("change", guarded(async () => { state.exportReviews.clear(); updateExportCount(); state.generation++; state.selected = state.draft = state.review = null; $("detail").replaceChildren(el("p", "Select a business.")); await loadLeads(true); }));
 $("next-page").addEventListener("click", guarded(async () => { if (state.next !== null) { state.cursor = state.next; await loadLeads(); } }));
 $("first-page").addEventListener("click", guarded(() => loadLeads(true)));
 $("preview-export").addEventListener("click", guarded(previewExport)); $("download-export").addEventListener("click", guarded(downloadExport));
 $("export-ack").addEventListener("change", () => { $("download-export").disabled = !$("export-ack").checked; });
 $("close-export").addEventListener("click", () => $("export-dialog").close()); $("close-source").addEventListener("click", () => $("source-dialog").close());
 $("close-ledger").addEventListener("click", () => $("ledger-dialog").close());
-$("monitor-button").addEventListener("click", guarded(monitor)); $("close-monitor").addEventListener("click", () => { $("operations").hidden = true; });
-$("campaigns-button").addEventListener("click", guarded(manageCampaigns)); $("close-campaigns").addEventListener("click", () => { $("campaigns-panel").hidden = true; });
+$("monitor-button").addEventListener("click", guarded(async () => {setView("system"); await Promise.all([loadDiscovery(), monitor()]);})); $("close-monitor").addEventListener("click", () => { setView("opportunities"); });
+$("campaigns-button").addEventListener("click", guarded(async () => {setView("campaigns"); await manageCampaigns();})); $("close-campaigns").addEventListener("click", () => { setView("opportunities"); });
+$("opportunities-button").addEventListener("click", () => setView("opportunities"));
+$("saved-button").addEventListener("click", () => setView("saved"));
+$("prospect-search").addEventListener("input", () => {state.prospectLimit = 25; renderProspects();});
 window.addEventListener("popstate", guarded(openWorkspace));
 window.setInterval(() => {
   if (!state.csrf || $("workspace").hidden || document.visibilityState !== "visible" || document.querySelector("dialog[open]") || $("discovery-content").contains(document.activeElement)) return;

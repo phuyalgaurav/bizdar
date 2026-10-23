@@ -227,9 +227,7 @@ def run_cycle(conn, root, runtime, config, options, report, *, expected_signatur
         delivered = deliver_current(root, runtime)
         result["new_deliveries"] = delivered["new_deliveries"]
         result["qualified_today"] = daily_count(conn)
-        if result["qualified_today"] >= 3:
-            result["state"] = "daily_target_filled"
-        elif active := external_stage(conn):
+        if active := external_stage(conn):
             result.update(state="waiting_for_existing_work", waiting_for=active)
         else:
             admit_resources(runtime, config)
@@ -273,9 +271,6 @@ def run_cycle(conn, root, runtime, config, options, report, *, expected_signatur
                     delivered = deliver_current(root, runtime)
                     result["new_deliveries"] += delivered["new_deliveries"]
                     result["qualified_today"] = daily_count(conn)
-                    if result["qualified_today"] >= 3:
-                        result["state"] = "daily_target_filled"
-                        break
                     if audited.get("budget_held") or result.get("research_budget_held"):
                         result.update(state="budget_held", budget=budget_status(conn, config))
                         break
@@ -368,6 +363,11 @@ def run_daily(root: Path, runtime: Path, options: DailyOptions, *, watch=False):
                     return result
                 if code_signature(root) != frozen:
                     raise RuntimeError("daily source changed; restart required")
+                progress.update(
+                    next_check_at=(
+                        datetime.now(UTC) + timedelta(seconds=options.interval)
+                    ).isoformat()
+                )
                 deadline = time.monotonic() + options.interval
                 while time.monotonic() < deadline:
                     time.sleep(min(15, max(0, deadline - time.monotonic())))

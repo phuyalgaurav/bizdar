@@ -9,8 +9,7 @@ The intended services are website creation, website repair, local search, and
 digital marketing. The commercial objective is collected contribution after costs
 and operator time. The current automated delivery path is narrower: it finds
 corroborated businesses with repeatable faults in offered website contact, quote,
-booking, or home paths. The target is three useful new businesses per day; this
-is a target, not a demonstrated daily yield.
+booking, or home paths. Research runs continuously, adding opportunities as current evidence qualifies them.
 
 This guide describes the implemented repository. Read [current status](status.md)
 for the dated verification and remaining gaps.
@@ -49,7 +48,7 @@ different probabilities for businesses with equal evidence.
 
 ```mermaid
 flowchart TD
-    Config[Mission, source policies and resource limits] --> Controller[Python daily controller]
+    Config[Mission, source policies and resource limits] --> Controller[Continuous research engine]
     Controller --> Acquire[Go catalog search and bounded downloads]
     Acquire --> Ingest[Python mapping and ingestion]
     Ingest --> Businesses[(PostgreSQL business and source records)]
@@ -83,7 +82,7 @@ There are two result paths. The daily repair path runs acquisition → identity 
 HTTP audit → qualification → delivery. It uses literal measurements rather than
 K2 predictions. The intelligence path consumes explicit score-job packets,
 executes K2, builds service assessments, and publishes saved ranks. Its interfaces
-and integration tests exist, but the daily controller does not automatically turn
+and integration tests exist, but the research engine does not automatically turn
 every imported business into a K2-scored, sales-ready shortlist.
 
 ### 1. Configuration and orchestration
@@ -97,9 +96,8 @@ and language support are bounded by the actual adapters and evidence.
 [daily.py](../src/bizdar/discovery/daily.py) revalidates retained prospects,
 checks the current delivery count, respects active workers and resource holds,
 and runs bounded stages. On macOS an owned launchd job can keep this loop running
-through terminal closure and restart a crashed controller. It requires an active
-GUI login and already running infrastructure; login/reboot installation and
-waking a sleeping computer are not implemented.
+through terminal closure and restart a crashed controller. It restarts at login and after a crash. Infrastructure must be available, and
+the computer must be awake.
 
 ### 2. Source discovery, mapping, and ingestion
 
@@ -134,7 +132,7 @@ or prove that a form submits successfully.
 current source, identity, freshness, and suppression state before publishing a
 repair prospect. Daily accounting uses Nepal time and deduplicates known business,
 account, domain, and phone contexts. Refreshing the same business does not make it
-a new daily delivery. See [daily delivery](operations/daily-repair-delivery.md).
+a new daily delivery. See [daily delivery](operations/continuous-research.md).
 
 ### 4. Evidence interpretation, K2, and ranking
 
@@ -235,5 +233,5 @@ acquisition permissions or contact actions. [Evaluation](evaluation.md) explains
 what tests prove and what still needs independent quality or live acceptance.
 
 The current system has real acquisition, evidence, model, persistence, and operator
-flows. Reliable three-per-day useful yield, independent model/ranking quality,
+flows. Sustained useful yield, independent model/ranking quality,
 broader market coverage, and production deployment acceptance remain open.

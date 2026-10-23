@@ -152,14 +152,16 @@ class WorkbenchData:
             site_audits.sort(key=lambda a: (-a["confirmed_faults"], a["canonical_name"]))
             deliveries = conn.execute(
                 "SELECT d.id,d.business_id,d.opportunity_id,d.delivery_day,"
-                "d.ordinal,d.delivered_at,"
+                "d.ordinal,d.delivered_at,d.delivery_day="
+                "(clock_timestamp() AT TIME ZONE 'Asia/Kathmandu')::date AS first_seen_today,"
                 "h.summary,h.context->>'canonical_name' AS canonical_name,"
                 "h.context->>'country' AS country,h.context->>'domain' AS domain,"
                 "h.context->>'valid_until' AS valid_until,a.payload->'paths' AS paths,"
                 "bizdar_daily_delivery_current(d.id) AS current "
                 "FROM daily_deliveries d JOIN daily_delivery_heads h ON h.delivery_id=d.id "
-                "JOIN audit_events a ON a.id=h.proof_id WHERE d.delivery_day="
-                "(clock_timestamp() AT TIME ZONE 'Asia/Kathmandu')::date ORDER BY d.ordinal"
+                "JOIN audit_events a ON a.id=h.proof_id "
+                "WHERE (h.context->>'valid_until')::timestamptz>clock_timestamp() "
+                "ORDER BY d.delivered_at DESC,d.id"
             ).fetchall()
             current_deliveries = [d for d in deliveries if d["current"]]
             current_deliveries.sort(
@@ -188,11 +190,12 @@ class WorkbenchData:
                     > 1
                 )
             return {
-                "daily_target": 3,
-                "qualified_today": len(current_deliveries),
-                "qualification_state": "daily_target_filled"
-                if len(current_deliveries) >= 3
-                else "qualified_results_available"
+                "mode": "continuous",
+                "daily_target": None,
+                "qualified_count": len(current_deliveries),
+                "prospects": current_deliveries,
+                "qualified_today": sum(d["first_seen_today"] for d in current_deliveries),
+                "qualification_state": "qualified_results_available"
                 if current_deliveries
                 else "identity_and_evidence_pending",
                 "automatic_daily_delivery_active": controller.get("running", False),

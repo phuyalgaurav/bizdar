@@ -1,25 +1,26 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bizdar · private workbench</title><link rel="stylesheet" href="/static/app.css"><script type="module" src="/static/app.js"></script></head>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bizdar</title><link rel="stylesheet" href="/static/app.css"><script type="module" src="/static/app.js"></script></head>
 <body>
-<header><a href="/" class="brand">bizdar<span class="brand-dot">●</span></a><span class="subtitle">Private lead workbench</span><button id="logout" class="quiet" hidden>Sign out</button></header>
+<header><a href="/" class="brand">bizdar<span class="brand-dot">●</span></a>
+<nav id="app-nav" aria-label="Workspace" hidden><button id="opportunities-button" class="nav-button" aria-current="page">Opportunities</button><button id="saved-button" class="nav-button">Saved lists</button><button id="campaigns-button" class="nav-button">Campaigns</button><button id="monitor-button" class="nav-button">System</button></nav>
+<button id="logout" class="quiet" hidden>Sign out</button></header>
 <main>
-<section id="login-panel" class="login panel"><p class="eyebrow">YOUR LOCAL WORKSPACE</p><h1>Evidence before outreach.</h1><p>Inspect saved leads, review their evidence, and keep a clear record of what happens next.</p>
-<form id="login-form"><label for="token">Workbench token</label><input id="token" type="password" autocomplete="current-password" required><small>Use the private token in <code>data/runtime/workbench-token</code> on this computer.</small><button type="submit">Open workbench</button></form></section>
+<section id="login-panel" class="login panel"><h1>Sign in</h1><form id="login-form"><label for="token">Access token</label><input id="token" type="password" autocomplete="current-password" required><small>Token: <code>data/runtime/workbench-token</code></small><button type="submit">Sign in</button></form></section>
 <p id="notice" role="status" aria-live="polite"></p>
 <section id="workspace" hidden>
 <section id="pending-save" class="panel" hidden><h2>Pending save</h2><p id="pending-description"></p><button id="retry-pending" type="button">Retry pending save</button></section>
-<div class="page-heading"><div><p class="eyebrow">RESEARCH → REVIEW → RECORD</p><h1>Saved leads</h1><p class="muted">Provisional service needs, with evidence you can inspect.</p></div><div class="actions"><button id="campaigns-button" class="quiet">Campaigns &amp; offers</button><button id="monitor-button" class="quiet">Operations</button><button id="preview-export" disabled>Review export <span id="export-count">0</span></button></div></div>
-<section id="discovery-progress" class="panel"><div class="section-heading"><h2>Daily research</h2><button id="refresh-discovery" class="quiet" type="button">Refresh progress</button></div><div id="discovery-content" aria-live="polite"></div></section>
+<div class="page-heading"><h1 id="page-title">Opportunities</h1><div class="actions"><button id="refresh-discovery" class="quiet" type="button">Refresh</button><button id="preview-export" hidden disabled>Export <span id="export-count">0</span></button></div></div>
+<div id="engine-summary" class="status-strip" aria-live="polite"></div>
+<section id="opportunities-view"><div class="list-toolbar"><span id="result-count"></span><input id="prospect-search" type="search" placeholder="Search businesses" aria-label="Search opportunities"></div><div id="discovery-content" aria-live="polite"></div></section>
+<section id="saved-view" hidden>
+<form id="filters" class="filters panel"><label>Saved list<select id="campaign"><option value="">Choose a list</option></select></label><label>Service<select id="service"><option value="">All services</option><option value="website_repair">Website repair</option><option value="website_creation">Website creation</option><option value="local_search">Local search</option><option value="digital_marketing">Digital marketing</option></select></label><label>Country<input id="country" maxlength="2" placeholder="All" aria-label="Country code"></label><button class="quiet" type="submit">Apply</button></form>
+<p id="list-note" class="muted"></p><div class="workbench"><section aria-label="Ranked leads"><div id="leads" class="lead-list"></div><div class="pagination"><button id="first-page" class="quiet">First page</button><button id="next-page" class="quiet" disabled>Next</button></div></section><section id="detail" class="panel detail"><p class="muted">Select a business.</p></section></div></section>
 <section id="campaigns-panel" class="panel" hidden><div class="section-heading"><h2>Campaigns &amp; offers</h2><button id="close-campaigns" class="quiet">Close</button></div><div id="campaigns-content"></div></section>
-<form id="filters" class="filters panel"><label>Campaign / saved list<select id="campaign"><option value="">Choose a saved list</option></select></label><label>Service<select id="service"><option value="">All services</option><option value="website_repair">Website repair</option><option value="website_creation">Website creation</option><option value="local_search">Local search</option><option value="digital_marketing">Digital marketing</option></select></label><label>Country<input id="country" maxlength="2" placeholder="All" aria-label="Country code"></label><button class="quiet" type="submit">Apply filters</button></form>
-<p id="list-note" class="muted"></p>
-<div class="workbench"><section aria-label="Ranked leads"><div id="leads" class="lead-list"></div><div class="pagination"><button id="first-page" class="quiet">Start of list</button><button id="next-page" class="quiet" disabled>Next leads</button></div></section>
-<section id="detail" class="panel detail"><div class="empty"><h2>Choose a lead</h2><p>Compare its stored service needs and inspect the source evidence.</p></div></section></div>
-<section id="operations" class="panel" hidden><div class="section-heading"><h2>Operations</h2><button id="close-monitor" class="quiet">Close</button></div><p id="operations-capabilities"></p><div id="monitor-content"></div></section>
-</section>
-</main>
+<section id="operations" hidden><div class="panel"><div class="section-heading"><h2>Research</h2><div id="engine-controls"></div><button id="close-monitor" class="quiet">Close</button></div><div id="research-diagnostics"></div></div><div class="panel"><p id="operations-capabilities"></p><div id="monitor-content"></div></div></section>
+</section></main>
 <dialog id="export-dialog"><div class="section-heading"><h2>Review this export</h2><button id="close-export" class="quiet">Close</button></div><p>Only currently eligible reviewed rows are included. An export does not send a message.</p><div id="export-preview"></div><label class="check"><input id="export-ack" type="checkbox"> I reviewed the included rows and exclusions.</label><button id="download-export" disabled>Download reviewed CSV</button><p id="export-error" role="status"></p></dialog>
 <dialog id="source-dialog"><div class="section-heading"><h2>Captured source text</h2><button id="close-source" class="quiet">Close</button></div><p id="source-meta" class="muted"></p><pre id="source-text"></pre></dialog>
-<dialog id="ledger-dialog"><div class="section-heading"><h2>Retained ledger record</h2><button id="close-ledger" class="quiet">Close</button></div><div id="ledger-content"></div><p id="ledger-error" role="status"></p></dialog>
+<dialog id="ledger-dialog"><div class="section-heading"><h2>Record details</h2><button id="close-ledger" class="quiet">Close</button></div><div id="ledger-content"></div><p id="ledger-error" role="status"></p></dialog>
 </body></html>

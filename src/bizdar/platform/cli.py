@@ -50,7 +50,9 @@ def main() -> None:
         "deliver", help="publish current evidence-qualified daily repair prospects"
     )
     delivery.add_argument("--runtime-root", type=Path)
-    daily = sub.add_parser("daily", help="run or supervise bounded daily research and delivery")
+    daily = sub.add_parser(
+        "engine", aliases=["daily"], help="run or supervise continuous automatic research"
+    )
     daily.add_argument("action", choices=["run", "start", "stop", "restart", "status"])
     daily.add_argument("--runtime-root", type=Path)
     daily.add_argument("--businesses", type=int, default=12)
@@ -77,7 +79,7 @@ def main() -> None:
     add_parser(sub)
     args = parser.parse_args()
     root = args.root.resolve()
-    if args.command == "daily":
+    if args.command in {"engine", "daily"}:
         from bizdar.discovery.daily import DailyOptions, run_daily
         from bizdar.platform.daily_service import daily_service
 
@@ -87,13 +89,13 @@ def main() -> None:
             )
             runtime = (args.runtime_root or root).resolve()
             result = (
-                run_daily(root, runtime, options, watch=args.watch)
+                run_daily(root, runtime, options, watch=args.watch or args.command == "engine")
                 if args.action == "run"
                 else daily_service(root, runtime, args.action, options)
             )
         except Exception:
             raise SystemExit(
-                "Daily controller operation failed; inspect its private runtime and Operations. "
+                "Research engine operation failed; inspect its private runtime and Operations. "
                 "Credentials withheld."
             ) from None
         print(json.dumps(result, indent=2))
