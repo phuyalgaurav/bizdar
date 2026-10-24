@@ -2,12 +2,12 @@
 
 The FastAPI workbench serves a plain HTML/CSS/JavaScript app, saved research,
 current repair prospects, evidence, operator workflow, and Operations state.
-It records manual activity; it sends no outreach. Its authenticated start/stop
+It records manual activity; it sends no outreach. Its local start/stop
 control can manage the local research engine, which performs bounded acquisition
 separately from ordinary UI reads. Correction adapters for arbitrary identity or
 source claims are not fully implemented.
 
-## Start and authenticate
+## Start
 
 Follow [local runtime](local-runtime.md), then from the source checkout:
 
@@ -16,15 +16,15 @@ uv run --extra intelligence --extra workbench --extra recovery bizdar serve --ac
 ```
 
 Append `--runtime-root /path/to/existing/runtime` for separate private data.
-Open `http://127.0.0.1:8765/` and enter its local `data/runtime/workbench-token`.
+Open `http://127.0.0.1:8765/`. The dashboard opens directly without a token or sign-in step.
 The server fixes the audit actor; clients cannot override it. `--port` changes the
 loopback port. Stop the foreground process with Ctrl-C.
 
 The server uses one worker, a concurrency cap of 16, separate reader/operator
 credentials, host/origin checks, bounded requests, and no forwarded-proxy trust.
-Browser sessions are memory-only, expire after eight hours, and end at server
-restart. Cookies are HttpOnly/SameSite Strict; mutations also require CSRF.
-Failed logins are rate-limited. This is a trusted-local-machine operator tool,
+Local browser sessions are created and renewed automatically. They are memory-only
+and end at server restart. Cookies are HttpOnly/SameSite Strict; mutations also require CSRF.
+This is a trusted-local-machine operator tool,
 not a public multi-user deployment.
 
 ## Research and saved lists

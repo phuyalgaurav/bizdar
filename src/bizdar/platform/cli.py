@@ -20,9 +20,7 @@ def main() -> None:
     export = sub.add_parser("contracts", help="export/check schemas and validate fixture manifest")
     export.add_argument("--check", action="store_true")
     sub.add_parser("migrate", help="apply migrations to explicit BIZDAR_DATABASE_URL")
-    serve = sub.add_parser(
-        "serve", help="start the authenticated private workbench (workbench extra)"
-    )
+    serve = sub.add_parser("serve", help="start the local dashboard (workbench extra)")
     serve.add_argument("--port", type=int, default=8765)
     serve.add_argument("--actor", default="local_operator")
     serve.add_argument(
