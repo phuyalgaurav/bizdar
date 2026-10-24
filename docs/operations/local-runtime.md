@@ -38,8 +38,7 @@ verification and native supervision. Start the workbench in a further terminal:
 uv run --extra intelligence --extra workbench --extra recovery bizdar serve
 ```
 
-Open `http://127.0.0.1:8765/` and enter the private token from
-`data/runtime/workbench-token` locally. Do not paste it into a chat or shared logs.
+Open `http://127.0.0.1:8765/`. The dashboard opens directly; no access token is needed.
 
 | Service | Default host endpoint |
 |---|---|

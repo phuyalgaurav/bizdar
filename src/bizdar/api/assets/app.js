@@ -32,7 +32,7 @@ function el(tag, text, className) {
 function notice(text, error = false) { $("notice").textContent = text; $("notice").classList.toggle("error", error); }
 function date(value) { return value ? new Date(value).toLocaleString() : "Unknown"; }
 function jsonBody(value) { return JSON.stringify(value); }
-async function api(path, {method = "GET", body, blob = false} = {}) {
+async function api(path, {method = "GET", body, blob = false} = {}, retry = true) {
   const headers = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (method !== "GET" && state.csrf) headers["X-CSRF-Token"] = state.csrf;
@@ -40,7 +40,12 @@ async function api(path, {method = "GET", body, blob = false} = {}) {
   if (!response.ok) {
     let message = "The request could not be confirmed. Retry with the same request ID.";
     try { const data = await response.json(); if (typeof data.detail === "string") message = data.detail; } catch (_) { /* bounded fallback */ }
-    if (response.status === 401) { state.csrf = null; $("workspace").hidden = true; $("app-nav").hidden = true; $("login-panel").hidden = false; }
+    if (response.status === 401 && retry && path !== "/api/session") {
+      const workspace = state.workspace;
+      await localSession();
+      if (workspace && workspace !== state.workspace) throw new Error("Workspace changed. Reload before saving.");
+      return api(path, {method, body, blob}, false);
+    }
     const error = new Error(message); error.status = response.status; throw error;
   }
   return blob ? response.blob() : response.json();
@@ -77,7 +82,7 @@ function renderPending() {
   else if (pending) {
     const body = pending.body, id = body.event_id || body.suppression_id || body.id;
     const summary = [body.event_type || body.cost_type || pending.path.split("/").pop(), body.amount, body.currency].filter(Boolean).join(" · ");
-    $("pending-description").textContent = `${summary} · request ${id}. Retry sends the original values, even after reloading or signing in again. Other saves are held until it is confirmed.${pending.workspace !== state.workspace ? " Return to the original workspace and operator to retry." : ""}`;
+    $("pending-description").textContent = `${summary} · request ${id}. Retry sends the original values, even after reloading. Other saves are held until it is confirmed.${pending.workspace !== state.workspace ? " Return to the original workspace and operator to retry." : ""}`;
   }
 }
 async function sendPending(firstAttempt = false) {
@@ -91,19 +96,23 @@ async function sendPending(firstAttempt = false) {
     pendingSave.confirmed(); notice(pending.message); return result;
   } catch (error) {
     pendingSave.rejected(error, firstAttempt);
-    if (pendingSave.value) error.message += " The original save remains pending. Use Retry pending save after signing in if needed.";
+    if (pendingSave.value) error.message += " The original save remains pending. Use Retry pending save after refreshing if needed.";
     throw error;
   } finally { state.saving = false; renderPending(); }
 }
-async function login() {
-  const result = await api("/api/login", {method: "POST", body: {token: $("token").value}});
-  state.csrf = result.csrf; state.workspace = result.workspace; $("token").value = ""; await openWorkspace();
+let sessionRequest = null;
+async function localSession() {
+  if (!sessionRequest) sessionRequest = (async () => {
+    const session = await api("/api/session");
+    state.csrf = session.csrf; state.workspace = session.workspace;
+  })().finally(() => { sessionRequest = null; });
+  return sessionRequest;
 }
 async function openWorkspace() {
   state.generation++; state.selected = state.draft = state.review = null;
   state.exportReviews.clear(); updateExportCount();
   $("detail").replaceChildren(el("p", "Select a business."));
-  $("login-panel").hidden = true; $("app-nav").hidden = false; $("workspace").hidden = false; setView("opportunities"); $("logout").hidden = false;
+  $("app-nav").hidden = false; $("workspace").hidden = false; setView("opportunities");
   renderPending();
   state.campaigns = await api("/api/campaigns");
   $("campaign").replaceChildren(option("", "Choose a saved list"));
@@ -602,10 +611,8 @@ function planningFields(form, name, label, fields) {
   include.addEventListener("change", () => { controls.hidden = !include.checked; for (const node of inputs) node.required = include.checked; });
   form.append(checkbox, controls); return include;
 }
-$("login-form").addEventListener("submit", guarded(async event => { event.preventDefault(); await login(); }));
 $("retry-pending").addEventListener("click", guarded(async () => { await sendPending(); if (state.selected) await refreshLead(); }));
 $("refresh-discovery").addEventListener("click", guarded(loadDiscovery));
-$("logout").addEventListener("click", guarded(async () => { await api("/api/logout", {method: "POST"}); location.assign("/"); }));
 $("filters").addEventListener("submit", guarded(async event => { event.preventDefault(); await loadLeads(true); }));
 $("campaign").addEventListener("change", guarded(async () => { state.exportReviews.clear(); updateExportCount(); state.generation++; state.selected = state.draft = state.review = null; $("detail").replaceChildren(el("p", "Select a business.")); await loadLeads(true); }));
 $("next-page").addEventListener("click", guarded(async () => { if (state.next !== null) { state.cursor = state.next; await loadLeads(); } }));
@@ -624,4 +631,4 @@ window.setInterval(() => {
   if (!state.csrf || $("workspace").hidden || document.visibilityState !== "visible" || document.querySelector("dialog[open]") || $("discovery-content").contains(document.activeElement)) return;
   guarded(loadDiscovery)();
 }, 30000);
-(async () => { try { const session = await api("/api/session"); state.csrf = session.csrf; state.workspace = session.workspace; await openWorkspace(); } catch (error) { if (error.status !== 401) notice(error.message, true); } })();
+(async () => { try { await localSession(); await openWorkspace(); } catch (error) { notice(error.message, true); } })();

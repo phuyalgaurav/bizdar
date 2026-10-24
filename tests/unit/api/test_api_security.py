@@ -17,9 +17,8 @@ def client(tmp_path):
 
 def test_authentication_csrf_origin_host_and_logout(client):
     test, token = client
-    assert test.get("/api/session").status_code == 401
     assert test.get("/api/discovery").status_code == 401
-    result = test.post("/api/login", json={"token": token})
+    result = test.get("/api/session")
     assert result.status_code == 200 and "HttpOnly" in result.headers["set-cookie"]
     csrf = result.json()["csrf"]
     workspace = result.json()["workspace"]
@@ -41,7 +40,40 @@ def test_authentication_csrf_origin_host_and_logout(client):
         ).status_code
         == 200
     )
-    assert test.get("/api/session").status_code == 401
+    renewed = test.get("/api/session")
+    assert renewed.status_code == 200
+    assert renewed.json()["csrf"] != csrf
+    assert renewed.json()["workspace"] == workspace
+
+
+def test_local_session_reuses_cookie_and_renews_after_expiry(client, monkeypatch):
+    from types import SimpleNamespace
+
+    from bizdar.api import server
+
+    now = [100.0]
+    monkeypatch.setattr(server, "time", SimpleNamespace(monotonic=lambda: now[0]))
+    test, _ = client
+    first = test.get("/api/session").json()
+    for _ in range(34):
+        assert test.get("/api/session").json() == first
+    now[0] += 8 * 3600 + 1
+    renewed = test.get("/api/session").json()
+    assert renewed["csrf"] != first["csrf"]
+    assert renewed["workspace"] == first["workspace"]
+
+
+def test_cross_site_cannot_bootstrap_local_session(client):
+    test, _ = client
+    for headers in (
+        {"Origin": "http://external.invalid"},
+        {"Sec-Fetch-Site": "cross-site"},
+        {"Host": "external.invalid"},
+    ):
+        result = test.get("/api/session", headers=headers)
+        assert result.status_code in {400, 403}
+        assert "set-cookie" not in result.headers
+    assert not test.cookies
 
 
 @pytest.mark.parametrize("value", ["incorrect", "\u00e9" * 32, "\U0001f431" * 16])
@@ -84,7 +116,7 @@ def test_server_does_not_leak_database_credentials_on_connection_failure(client)
 
 def test_rejections_remain_private_and_login_attempts_are_bounded(client):
     test, token = client
-    for path, headers in (("/api/session", {}), ("/", {"Origin": "http://external.invalid"})):
+    for path, headers in (("/api/discovery", {}), ("/", {"Origin": "http://external.invalid"})):
         result = test.get(path, headers=headers)
         assert result.status_code in {401, 403}
         assert result.headers["cache-control"] == "no-store"
@@ -107,7 +139,7 @@ def test_daily_control_requires_auth_csrf_and_an_explicit_bounded_action(tmp_pat
     with TestClient(app, base_url="http://127.0.0.1") as test:
         path = "/api/discovery/controller"
         assert test.post(path, json={"action": "start"}).status_code == 401
-        csrf = test.post("/api/login", json={"token": token}).json()["csrf"]
+        csrf = test.get("/api/session").json()["csrf"]
         assert test.post(path, json={"action": "start"}).status_code == 403
         headers = {"X-CSRF-Token": csrf, "Origin": "http://127.0.0.1"}
         for value in ({"action": "restart"}, {"action": "start", "businesses": 500}):

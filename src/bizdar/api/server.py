@@ -120,6 +120,7 @@ def create_app(settings: WorkbenchSettings):
         expected = str(request.base_url).rstrip("/")
         if origin and origin != expected or request.headers.get("sec-fetch-site") == "cross-site":
             return secure(response({"detail": "Cross-origin access is disabled"}, 403))
+        bootstrap = request.method == "GET" and request.url.path == "/api/session"
         if request.url.path.startswith("/api/") and request.url.path != "/api/login":
             bearer = request.headers.get("authorization", "")
             token = bearer.removeprefix("Bearer ") if bearer.startswith("Bearer ") else ""
@@ -129,8 +130,8 @@ def create_app(settings: WorkbenchSettings):
             if session and session["expires"] <= time.monotonic():
                 sessions.pop(session_id, None)
                 session = None
-            if not api_authenticated and session is None:
-                return secure(response({"detail": "Sign in to the private workbench"}, 401))
+            if not api_authenticated and session is None and not bootstrap:
+                return secure(response({"detail": "Refresh the local session"}, 401))
             if request.method not in {"GET", "HEAD"} and not api_authenticated:
                 if not origin or not _same(
                     request.headers.get("x-csrf-token", ""), session["csrf"]
@@ -174,17 +175,8 @@ def create_app(settings: WorkbenchSettings):
         except (psycopg.Error, OSError):
             raise HTTPException(503, "Stored data is temporarily unavailable") from None
 
-    @app.post("/api/login")
-    async def login(request: Request):
+    def new_session(request):
         now = time.monotonic()
-        while login_failures and login_failures[0] < now - 60:
-            login_failures.popleft()
-        if len(login_failures) >= 10:
-            raise HTTPException(429, "Too many login attempts. Retry in one minute.")
-        body = await read(request, Login)
-        if not _same(body.token, settings.token):
-            login_failures.append(now)
-            raise HTTPException(401, "Private workbench token is incorrect")
         for identifier in list(sessions):
             if sessions[identifier]["expires"] <= now:
                 sessions.pop(identifier)
@@ -204,8 +196,24 @@ def create_app(settings: WorkbenchSettings):
         )
         return result
 
+    @app.post("/api/login")
+    async def login(request: Request):
+        # Compatibility for existing scripted clients; the local UI needs no login.
+        now = time.monotonic()
+        while login_failures and login_failures[0] < now - 60:
+            login_failures.popleft()
+        if len(login_failures) >= 10:
+            raise HTTPException(429, "Too many login attempts. Retry in one minute.")
+        body = await read(request, Login)
+        if not _same(body.token, settings.token):
+            login_failures.append(now)
+            raise HTTPException(401, "Private workbench token is incorrect")
+        return new_session(request)
+
     @app.get("/api/session")
     async def session(request: Request):
+        if request.state.csrf is None:
+            return new_session(request)
         return {"csrf": request.state.csrf, "actor": settings.actor, "workspace": workspace}
 
     @app.post("/api/logout")
