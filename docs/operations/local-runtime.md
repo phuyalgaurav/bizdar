@@ -55,22 +55,22 @@ Containers have no automatic Docker-start restart policy.
 
 ## Reuse an existing runtime
 
-Source code and private data may live in different checkouts. On the current
-development machine, source `main` is in `bizdar-main` and the existing private
-runtime is its sibling `bizdar`. From `bizdar-main`:
+The development checkout, private runtime, and verified model now share the
+single `bizdar` directory. From that directory:
 
 ```sh
-uv run bizdar services status --runtime-root ../bizdar
-uv run bizdar health --local --runtime-root ../bizdar
-uv run --extra intelligence --extra workbench --extra recovery bizdar serve --runtime-root ../bizdar
+uv run bizdar services status
+uv run bizdar health --local
+uv run --extra intelligence --extra workbench --extra recovery bizdar serve
 ```
 
-Use `services up` or `services migrate` with the same explicit runtime root when
-required. The latter changes the existing database and roles to match the source
-migration set. Do not initialize a second stack or copy secrets just to run newer
-source. If the model is already listening, reuse it. Otherwise foreground serving
-can use `--model-directory ../bizdar/models/k2-type-0.9b` for that verified copy.
-Do not run both model launchers on the same port.
+Use `services up` or `services migrate` when required. The latter changes the
+existing database and roles to match the source migration set. Existing data,
+credentials, model weights, and Docker volumes stay in place; updating source
+does not require another stack. If the model is already listening, reuse it.
+Otherwise foreground serving uses `--model-directory models/k2-type-0.9b`.
+Do not run both model launchers on the same port. A separately located runtime
+is still supported with an explicit `--runtime-root /path/to/runtime`.
 
 ## Readiness and shutdown
 
