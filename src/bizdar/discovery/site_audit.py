@@ -28,7 +28,7 @@ from bizdar.platform.database import connect
 from bizdar.platform.resources import StoragePolicy
 from bizdar.platform.services import service_environment
 
-POLICY = "customer-path-audit-v1"
+POLICY = "customer-path-audit-v2"
 MAX_REPORT = 64 << 10
 UNSAFE_PATH = re.compile(
     r"logout|signout|delete|remove|unsubscribe|checkout|payment|reset|admin|wp-login", re.I
@@ -113,6 +113,88 @@ def customer_paths(artifact, body, website):
             "source_artifact_id": str(artifact.artifact_id),
         }
     return list(found.values())
+
+
+def direct_contact_options(body):
+    """Offered phone/email links are counterevidence, not verified deliverability."""
+    from bs4 import BeautifulSoup
+
+    options = set()
+    for anchor in BeautifulSoup(body, "html.parser").find_all("a", href=True, limit=1000):
+        if any(
+            p.has_attr("hidden") or str(p.get("aria-hidden", "")).lower() == "true"
+            for p in [anchor, *anchor.parents]
+            if getattr(p, "attrs", None) is not None
+        ):
+            continue
+        value = str(anchor["href"]).strip()
+        if value.lower().startswith("mailto:"):
+            address = unquote(value[7:].split("?", 1)[0])
+            if re.fullmatch(r"[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+", address):
+                options.add("mailto:" + address.lower())
+        elif value.lower().startswith("tel:"):
+            number = re.sub(r"[\s().+-]", "", unquote(value[4:]))
+            if re.fullmatch(r"[0-9]{7,15}", number):
+                options.add("tel:" + number)
+    return options
+
+
+def unverified_customer_options(body, website):
+    """Unvisited external/interactive routes and forms cannot be declared broken."""
+    from bs4 import BeautifulSoup
+
+    soup = BeautifulSoup(body, "html.parser")
+    options = set()
+    for number, form in enumerate(soup.find_all("form", limit=100)):
+        if not form.has_attr("hidden") and form.get("role") != "search":
+            options.add(f"form:{number}")
+    for anchor in soup.find_all("a", href=True, limit=1000):
+        if not ACTION.search(anchor.get_text(" ", strip=True)) or anchor.has_attr("download"):
+            continue
+        href = str(anchor["href"])
+        if href.lower().startswith(("mailto:", "tel:")):
+            continue
+        try:
+            target = urljoin(website, href)
+        except ValueError:
+            target = href
+        if target == website or not safe_target(target, website):
+            options.add(target)
+    return options
+
+
+def assess_customer_journey(paths, offered, contact_options, unverified_options=()):
+    """A minor HTTP fault is not a prospect when alternatives work or are unknown."""
+    offered = {link["target_url"] for link in offered}
+    checked = {p["target_url"]: p for p in paths if p["source_artifact_id"] is not None}
+    working = sum(checked[url]["state"] == "http_reachable" for url in offered & checked.keys())
+    unchecked = len(offered - checked.keys())
+    blocked = (
+        bool(offered)
+        and not unchecked
+        and all(checked[url]["state"] == "confirmed_not_found" for url in offered)
+    )
+    state = (
+        "working_alternative"
+        if working
+        else "contact_alternative_offered"
+        if contact_options
+        else "incomplete_checks"
+        if unchecked or unverified_options
+        else "blocked_customer_journey"
+        if blocked
+        else "no_supported_blockage"
+    )
+    return {
+        "policy_version": "customer-journey-v1",
+        "state": state,
+        "offered_paths": len(offered),
+        "checked_paths": len(offered & checked.keys()),
+        "unchecked_paths": unchecked,
+        "working_paths": working,
+        "direct_contact_options": len(contact_options),
+        "unverified_alternatives": len(unverified_options),
+    }
 
 
 @dataclass(frozen=True)
@@ -253,7 +335,7 @@ def entry_link(identity, version):
     parts = urlsplit(website)
     home = urlunsplit((parts.scheme, parts.netloc, "/", "", ""))
     label = "Website home"
-    if version == "customer-path-measurements-v2":
+    if version in {"customer-path-measurements-v2", "customer-path-measurements-v3"}:
         # A Wix account's / endpoint is not the tenant's website. Its retained
         # verified entry may be /site-name or a page beneath it. Check that exact
         # offered page instead of inventing an unrelated account-root failure.
@@ -288,6 +370,9 @@ def evaluate_measurements(store, identity, measurements, *, now=None, allow_reta
         [],
         [entry],
     )
+    offered = []
+    contact_options = direct_contact_options(identity.body)
+    unverified_options = unverified_customer_options(identity.body, home)
     for number, page in enumerate(measurements["pages"]):
         if number >= len(expected) or page.get("link") != expected[number]:
             raise ValueError("measured path was not offered by the retained site")
@@ -305,6 +390,9 @@ def evaluate_measurements(store, identity, measurements, *, now=None, allow_reta
                 if number == 0 and len(observations) == 1:
                     links = customer_paths(artifact, body, home)
                     links += customer_paths(identity.artifact, identity.body, home)
+                    offered = links
+                    contact_options |= direct_contact_options(body)
+                    unverified_options |= unverified_customer_options(body, home)
                     seen = {home}
                     for link in links:
                         if link["target_url"] not in seen:
@@ -338,8 +426,10 @@ def evaluate_measurements(store, identity, measurements, *, now=None, allow_reta
         for o in p["observations"]
         if o.get("captured_at")
     )
-    return {
-        "version": POLICY,
+    result = {
+        "version": POLICY
+        if measurements["version"] == "customer-path-measurements-v3"
+        else "customer-path-audit-v1",
         "business_id": str(identity.business_id),
         "canonical_name": identity.row["canonical_name"],
         "identity_ref": identity.payload["result_ref"],
@@ -358,12 +448,17 @@ def evaluate_measurements(store, identity, measurements, *, now=None, allow_reta
         "valid_until": min(expires).isoformat(),
         "scope": "HTTP endpoint checks only; forms, rendering, business impact "
         "and buying intent untested",
-    }, captures
+    }
+    if measurements["version"] == "customer-path-measurements-v3":
+        result["target_assessment"] = assess_customer_journey(
+            pages, offered, contact_options, unverified_options
+        )
+    return result, captures
 
 
 def collect_measurements(store, identity, capture, *, cached=None):
     website = identity.payload["identity"]["website_url"]
-    entry = entry_link(identity, "customer-path-measurements-v2")
+    entry = entry_link(identity, "customer-path-measurements-v3")
     home = entry["target_url"]
     pending = [entry]
     cached_pages = (
@@ -422,7 +517,7 @@ def collect_measurements(store, identity, capture, *, cached=None):
                     seen.add(candidate["target_url"])
             del pending[3:]
     return {
-        "version": "customer-path-measurements-v2",
+        "version": "customer-path-measurements-v3",
         "business_id": str(identity.business_id),
         "identity_ref": identity.payload["result_ref"],
         "checked_at": datetime.now(UTC).isoformat(),

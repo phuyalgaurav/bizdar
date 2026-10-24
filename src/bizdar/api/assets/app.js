@@ -243,6 +243,9 @@ async function loadDiscovery() {
     for (const audit of progress.site_audits) {
       const card = el("section", null, "identity-check"); audited.append(card);
       card.append(el("strong", audit.canonical_name), el("p", `${outcomes[audit.outcome] || "Check recorded"} · ${date(audit.checked_at)}`));
+      const exclusions = {working_alternative:"Working customer route", contact_alternative_offered:"Phone or email offered", incomplete_checks:"Alternatives need checking", no_supported_blockage:"No supported customer blockage"};
+      const exclusion = exclusions[audit.target_assessment?.state];
+      if (exclusion) card.append(el("p", `Not a target · ${exclusion}`, "muted"));
       for (const path of audit.paths) {
         const row = el("p"); row.append(endpointLink(path.target_url, path.label), document.createTextNode(` · ${states[path.state] || "Inconclusive"}`)); card.append(row);
         for (const observed of path.observations) {

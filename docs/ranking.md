@@ -7,8 +7,12 @@ their outputs have different meanings.
 ## Measured repair prospects
 
 [delivery.py](../src/bizdar/discovery/delivery.py) qualifies a corroborated
-business only when current replay establishes a repeated 404/410 on an offered
-customer path, reconciled accounting, and at least one reachable checked path.
+business only when current replay establishes repeated 404/410 responses on all
+known offered customer-action paths, reconciled accounting, and a reachable entry
+page for context. A working customer path, offered phone/email link, or unchecked
+alternative prevents automatic target qualification. Offered forms and external
+contact routes remain unverified alternatives, not evidence of blockage. An isolated broken link stays
+a diagnostic finding in System.
 Source policy, identity revision, evidence freshness, and suppression must remain
 valid. Caller-provided fault counts cannot replace the immutable observations.
 
@@ -22,7 +26,9 @@ Order is lexicographic:
 Categories are home, contact, quote, and booking. The stable tie-break has no
 commercial meaning. Working alternatives and uncertainty remain visible. A failed
 footer link with a working header route supports a specific repair finding, not
-a conclusion that the business has no contact method. Buying intent is `unknown`
+a conclusion that the business has no contact method, and does not qualify it as
+an automatic target. Policy v2 invalidates old target heads until stronger proof
+is available. Buying intent is `unknown`
 and purchase probability is null.
 
 ## Model-based provisional ranks

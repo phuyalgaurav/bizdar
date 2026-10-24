@@ -40,6 +40,11 @@ A current repair prospect requires:
 - Shared-ledger reconciliation for every contributing fault hop and at least one
   reachable checked path retained as context.
 - Exact replay of the immutable audit and measurements.
+- All known offered customer-action paths checked and repeatedly missing. A
+  reachable customer path, offered phone/email link, or unchecked alternative
+  prevents automatic target qualification. Forms and external contact routes also
+  remain unverified alternatives. Technical faults remain inspectable
+  even when the business is excluded from Opportunities.
 
 Aliases reaching the same missing endpoint count once. Transport failures,
 rate limits, access denials, and incomplete transfers remain inconclusive.

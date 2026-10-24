@@ -52,8 +52,9 @@ def audit_source(tmp_path):
 class Transport:
     """Synthetic Go report shapes; no network and no business-quality assertions."""
 
-    def __init__(self, store, responses=None):
+    def __init__(self, store, responses=None, *, body=HTML):
         self.store, self.responses = store, responses or {}
+        self.body = body
         self.calls = defaultdict(int)
         self.number = 0
 
@@ -74,7 +75,7 @@ class Transport:
                     "url": url,
                     "status": status,
                     "reservation_id": str(uuid4()),
-                    "body_bytes": len(HTML),
+                    "body_bytes": len(self.body),
                     "policy_rule": "synthetic-test",
                 }
             ],
@@ -86,7 +87,7 @@ class Transport:
             "capture": {"capture": capture},
         }
         if status == 200:
-            body = self.store.put(io.BytesIO(HTML), max_bytes=4096)
+            body = self.store.put(io.BytesIO(self.body), max_bytes=4096)
             capture.update(
                 mime_type="text/html",
                 artifact={
@@ -114,10 +115,114 @@ def test_repeated_not_found_qualifies_a_measured_fault_with_working_counterevide
     ]
     assert len(result["paths"][1]["observations"]) == 2
     assert transport.calls == {HOME: 1, CONTACT: 2, QUOTE: 1}
+    assert result["target_assessment"]["state"] == "working_alternative"
     # A working alternative cannot be silently dropped from the report.
     measurements["pages"].pop()
     with pytest.raises(ValueError, match="omit selected paths or counterevidence"):
         evaluate_measurements(store, identity, measurements)
+
+
+def with_source_html(store, identity, body):
+    saved = store.put(io.BytesIO(body), max_bytes=4096)
+    return replace(
+        identity,
+        artifact=identity.artifact.model_copy(
+            update={"sha256": saved.sha256, "path": saved.path, "byte_count": len(body)}
+        ),
+        body=body,
+    )
+
+
+def test_working_main_contact_and_broken_footer_are_not_a_target(audit_source):
+    store, identity = audit_source
+    # Same structure as the reported live false positive. URL spelling is not
+    # evidence of page purpose: the navigation label identifies the Contact route.
+    body = (
+        b'<nav><a href="/waste-water-systems-1">Contact</a></nav>'
+        b'<footer><a href="/contact/">Contact</a></footer>'
+    )
+    identity = with_source_html(store, identity, body)
+    transport = Transport(store, {CONTACT: [404]}, body=body)
+    measurements = collect_measurements(store, identity, transport)
+    result, _ = evaluate_measurements(store, identity, measurements)
+    assert result["outcome"] == "confirmed_fault"  # Keep the literal diagnostic.
+    assert result["target_assessment"] == {
+        "policy_version": "customer-journey-v1",
+        "state": "working_alternative",
+        "offered_paths": 2,
+        "checked_paths": 2,
+        "unchecked_paths": 0,
+        "working_paths": 1,
+        "direct_contact_options": 0,
+        "unverified_alternatives": 0,
+    }
+
+
+def test_all_offered_customer_paths_must_be_missing_to_qualify(audit_source):
+    store, identity = audit_source
+    transport = Transport(store, {CONTACT: [404], QUOTE: [410]})
+    result, _ = evaluate_measurements(
+        store, identity, collect_measurements(store, identity, transport)
+    )
+    assert result["target_assessment"]["state"] == "blocked_customer_journey"
+    assert result["target_assessment"]["offered_paths"] == 2
+    assert result["target_assessment"]["unchecked_paths"] == 0
+
+
+def test_unchecked_alternative_outside_capture_limit_holds_target(audit_source):
+    store, identity = audit_source
+    identity = with_source_html(
+        store, identity, HTML + b'<a href="/other-contact">Contact the office</a>'
+    )
+    transport = Transport(store, {CONTACT: [404], QUOTE: [404]})
+    result, _ = evaluate_measurements(
+        store, identity, collect_measurements(store, identity, transport)
+    )
+    assert result["confirmed_faults"] == 2
+    assert result["target_assessment"]["state"] == "incomplete_checks"
+    assert result["target_assessment"]["unchecked_paths"] == 1
+
+
+@pytest.mark.parametrize("href", ["tel:+1-519-217-2380", "mailto:office@example.com?subject=Hi"])
+def test_offered_phone_or_email_is_counterevidence_to_automatic_target(audit_source, href):
+    store, identity = audit_source
+    identity = with_source_html(
+        store, identity, HTML + f'<a href="{href}">Contact our office</a>'.encode()
+    )
+    transport = Transport(store, {CONTACT: [404], QUOTE: [404]})
+    result, _ = evaluate_measurements(
+        store, identity, collect_measurements(store, identity, transport)
+    )
+    assert result["target_assessment"]["state"] == "contact_alternative_offered"
+    assert result["target_assessment"]["direct_contact_options"] == 1
+
+
+def test_legacy_audit_replays_without_retroactive_qualification(audit_source):
+    store, identity = audit_source
+    measurements = collect_measurements(store, identity, Transport(store, {CONTACT: [404]}))
+    measurements["version"] = "customer-path-measurements-v2"
+    result, _ = evaluate_measurements(store, identity, measurements)
+    assert result["version"] == "customer-path-audit-v1"
+    assert "target_assessment" not in result
+
+
+@pytest.mark.parametrize(
+    "alternative",
+    [
+        b'<form><textarea name="message"></textarea></form>',
+        b'<a href="https://appointments.example.net/">Book an appointment</a>',
+        b'<a href="/contact?branch=main">Contact the office</a>',
+    ],
+)
+def test_unverified_forms_and_unvisited_routes_hold_target(audit_source, alternative):
+    store, identity = audit_source
+    identity = with_source_html(store, identity, HTML + alternative)
+    transport = Transport(store, {CONTACT: [404], QUOTE: [404]})
+    result, _ = evaluate_measurements(
+        store, identity, collect_measurements(store, identity, transport)
+    )
+    assert result["target_assessment"]["state"] == "incomplete_checks"
+    assert result["target_assessment"]["unverified_alternatives"] == 1
 
 
 def test_hosted_wix_site_checks_verified_path_without_inventing_an_account_root_fault(audit_source):
@@ -131,7 +236,7 @@ def test_hosted_wix_site_checks_verified_path_without_inventing_an_account_root_
     transport = Transport(store, {"https://synthetic.wixsite.com/": [404]})
     measurements = collect_measurements(store, identity, transport)
     result, _ = evaluate_measurements(store, identity, measurements)
-    assert measurements["version"] == "customer-path-measurements-v2"
+    assert measurements["version"] == "customer-path-measurements-v3"
     assert result["paths"][0]["target_url"] == website
     assert result["paths"][0]["label"] == "Verified site page"
     assert result["outcome"] == "no_confirmed_fault"
