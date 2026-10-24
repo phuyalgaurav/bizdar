@@ -1,0 +1,123 @@
+# Pipeline benchmarks
+
+Each entry records the checkout actually measured. Results are from a live,
+already-populated runtime with warm services and caches, unless stated otherwise.
+The 100-second limit covers baseline collection, stage processes, and the final
+database snapshot. Preparation, reporting, and restoring background research are
+outside that window. No test fixtures or invented prospects enter the live run.
+
+## 2026-10-25 01:39:12 NPT, IFM/K2-Type-0.9B, 500ef7934781bd3dc72d9bf149e36364c219e57a
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no independent labelled holdout; 0 businesses independently judged | 61.459 seconds within a 100-second cap; 0 new businesses/s; 1 completed identity job; 5 audit events | N/A — 0 ranked entries produced and no independent relevance labels |
+
+**Result: incomplete end-to-end pipeline.** Acquisition and identity research
+reached their stage time limits. Scoring and ranking had no queued inputs. The
+discovery-to-K2-to-ranked-list handoff is not connected in this application
+version. This run does not establish model accuracy or ranking quality.
+
+Configured model revision: `0648c43e30d20d85b621e3604c397f8af4d5b1de`.
+Benchmark-triggered K2 decisions: **0**. The model was available but not exercised.
+Runtime profile: `deep`; checkout was clean at the start. Existing resource
+allowances and storage guards were retained.
+
+| Count | Before | After | Net change |
+|---|---:|---:|---:|
+| Distinct businesses | 1,390 | 1,390 | 0 |
+| Source records | 2,648 | 2,648 | 0 |
+| Policy-qualified “worth-it” candidates | 0 | 0 | 0 |
+| Published ranking runs | 0 | 0 | 0 |
+| Ranked entries | 0 | 0 | 0 |
+| Model predictions | 0 | 0 | 0 |
+| Registered evidence artifacts | 2,683 | 2,686 | +3 |
+
+“Worth-it” here is only the system's current repair-qualification proxy. Actual
+commercial worth and independently verified good rankings remain unmeasured.
+Zero output is not 0% accuracy. The 1,390 existing businesses are not credited as
+new results from this run. Five audit events can include reused retained evidence;
+they do not establish five fresh website inspections.
+
+| Stage | Time | Result |
+|---|---:|---|
+| Acquisition and ingestion | 25.013 s | Interrupted at its 25 s allocation; no new business/source records |
+| Identity research | 30.017 s | Interrupted at its 30 s allocation; 1 job succeeded with a verified outcome |
+| Customer-path audits | 5.213 s | Completed; 5 audit events, all `no_confirmed_fault` |
+| Repair qualification | 0.514 s | Completed; 0 qualified candidates; the former Pump Shop target remained excluded |
+| K2 score worker | 0.293 s | No score job available; no inference |
+| Rank publication | 0.298 s | No rank-publication input; no published list |
+
+The remaining time covers snapshots and process overhead. The run stopped after
+all six stage attempts; it did not idle until 100 seconds. Allocations were
+25/30/25/5/3/3 seconds, leaving 9 seconds for snapshots and cleanup. Interrupted
+process groups were stopped; uncertain budget reservations were not refunded.
+Background research was paused for attribution and restored afterward, with a
+fresh matching heartbeat and login startup enabled.
+
+Private raw snapshots, stage logs, and the driver are retained under
+`data/benchmarks/2026-10-25-first-100s/`. They remain excluded from Git. See
+[evaluation](docs/evaluation.md) for the independent quality requirements.
+
+## Prompt for the next benchmark
+
+Copy this prompt into the next benchmark request:
+
+```text
+Benchmark the current Bizdar application and append a dated entry to benchmark.md.
+
+Use a maximum of 100 seconds of monotonic wall time for the measured pipeline.
+Keep existing entries. Record Nepal date/time, full tested Git commit, dirty-tree
+status, model ID/revision, runtime profile, and warm/cold/cache conditions.
+
+Before timing, check service readiness and save the research controller's state.
+Pause its owned background job and wait for active stages to finish or stop, so
+other workers cannot inflate this run's counts. Restore it in a finally block and
+verify a fresh running heartbeat afterward. Do not restart healthy services just
+to manufacture a cold run.
+
+Inside the timer, snapshot business/qualified-candidate/ranking IDs and counts,
+source records, artifacts, predictions, and queue status. Attempt the real stages:
+1. discover --pages 24 --previews 8 --jobs 8 (25 s maximum)
+2. research --businesses 12 (30 s maximum)
+3. audit-sites --businesses 12 (25 s maximum)
+4. deliver (5 s maximum)
+5. the existing K2 score worker --once (3 s maximum)
+6. the existing fenced rank-publication worker (3 s maximum).
+Use the repository's configured local runtime and restricted roles. Reserve the
+remaining 9 seconds for snapshots/cleanup. Stop only owned benchmark process
+groups when their time expires. Keep every stage inside the overall deadline;
+record a timeout or unvisited stage instead of silently extending it.
+
+Do not seed synthetic businesses, invent model inputs, bypass permissions, reset
+budgets, refund uncertain requests, weaken storage guards, contact businesses,
+or count existing records as newly found. Do not replace a missing production
+handoff with a mock. Missing score/rank inputs mean end-to-end coverage is not
+demonstrated. Report model calls separately from model availability.
+
+Take the final snapshot before the deadline. Report distinct new businesses,
+new/lost/current qualified candidates, completed identity jobs, audit events,
+new predictions, published ranking runs/entries, elapsed time, and stage results.
+Disclose retained evidence/cache reuse. Do not call newly recorded audits fresh
+network measurements without checking their original capture times.
+
+For accuracy, use a frozen independently human-labelled holdout with both good
+targets and legitimate non-targets, fixed before inspecting this run's outputs.
+Report sample size, TP/FP/TN/FN, accuracy, precision, and recall. For ranking
+accuracy, use independent relevance/actionability labels for the same frozen pool
+and report NDCG@10 and precision@10 with the evaluated list size. Never use the
+model's own output, rule compliance, or passing unit tests as ground truth.
+If labels or ranked outputs are absent, write N/A and the reason; do not invent a
+percentage or turn an empty output into 100% accuracy. Keep development regression
+examples separate from held-out quality measurements.
+
+Use this entry format:
+DATE/TIME NPT, Model, full tested commit hash
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| measured value or N/A with reason | elapsed time and new-result throughput | measured value or N/A with reason |
+
+Below it include before/after counts, worth-it/good-ranking definitions, per-stage
+times and failures, coverage gaps, and an ignored private raw-artifact location.
+Publish only the aggregate report. Use the tested commit, not the later commit
+that adds the benchmark results. Do not claim success if the pipeline is partial.
+```

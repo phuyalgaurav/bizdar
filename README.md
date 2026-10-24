@@ -37,6 +37,7 @@ and acceptance outputs stay ignored and private.
 
 ## Essential references
 
+- [Pipeline benchmark results and repeat prompt](benchmark.md)
 - [Acquisition and identity](docs/acquisition.md)
 - [Ranking and qualification](docs/ranking.md)
 - [Database](docs/database.md) and [shared runtime contracts](docs/runtime-contracts.md)
