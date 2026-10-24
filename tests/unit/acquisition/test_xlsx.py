@@ -61,7 +61,8 @@ def package(rows=None, *, sheet_xml=None, extra=None, override=None):
     result = io.BytesIO()
     with zipfile.ZipFile(result, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         for name, body in files.items():
-            archive.writestr(name, body)
+            # Hash-based sampling needs fixture bytes independent of wall-clock ZIP timestamps.
+            archive.writestr(zipfile.ZipInfo(name), body, compress_type=zipfile.ZIP_DEFLATED)
     return result.getvalue()
 
 

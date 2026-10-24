@@ -6,7 +6,7 @@ documents live in the private content-addressed filesystem store. PostgreSQL row
 retain their references and provenance. Valkey is only search cache.
 
 The source of truth is the append-only [migrations](../db/migrations) directory,
-currently `0001`–`0021`. Apply new migrations; never rewrite an applied file.
+currently `0001`–`0022`. Apply new migrations; never rewrite an applied file.
 [database.py](../src/bizdar/platform/database.py) checks migration hashes.
 
 ## Data groups
@@ -47,7 +47,9 @@ recalculating ranks.
 Daily delivery has a separate SQL entrypoint and current-proof predicate. It
 serializes publication and keeps immutable first-discovery history distinct from
 current evidence. There is no daily result cap, and proof can refresh across days. Suppression or changed evidence can hold
-a historical entry immediately without deleting its history.
+a historical entry immediately without deleting its history. Migration `0022`
+also holds legacy single-link targets and rejects working, offered direct-contact,
+or unchecked alternatives at the SQL publication/current-read boundary.
 
 ## Runtime permissions
 

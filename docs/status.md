@@ -1,6 +1,6 @@
 # Current implementation and open work
 
-Snapshot: 24 October 2026. This is a dated engineering record, not a live dashboard.
+Snapshot: 25 October 2026. This is a dated engineering record, not a live dashboard.
 Use the workbench and `bizdar engine status` for current runtime state.
 
 ## Verified scope
@@ -14,10 +14,12 @@ Use the workbench and `bizdar engine status` for current runtime state.
   current qualified repair prospect. A later controller check still showed one
   current opportunity and a shared transfer-budget hold. Continuous operation
   now replaces the former three-result daily quota.
-- The qualified sample was The Pump Shop: repeated missing footer Contact endpoint,
-  with reachable alternatives. A separate browser inspection confirmed that
-  specific path. Buying intent remains unknown. This is one sample, not an
-  independent cohort-quality estimate.
+- The former Pump Shop target was a false positive for sales qualification: its
+  footer Contact endpoint was missing, but its main Contact page, phone and email
+  were available. The HTTP observation was real; promoting it to a target was too
+  weak. The corrected policy retains the diagnostic and holds automatic targeting
+  when working, direct-contact, or unchecked alternatives exist. Legacy targets
+  require fresh policy-v2 proof; this is a precision correction, not new yield.
 - K2 serving, evidence scoring, provisional ranking, fenced persistence,
   authenticated operator flows, suppression, reviewed export, and encrypted
   isolated recovery have executable implementations and integration tests.
@@ -26,28 +28,30 @@ Use the workbench and `bizdar engine status` for current runtime state.
 
 ## Latest combined checks
 
-After the repository-layout change, the standard checks passed 555 unit tests,
-Go tests/race/vet/format, 29 shared contract fixtures, lint/format, documentation
-links, locked dependencies, and source/wheel builds. A second `make check` passed
-in a fresh Python environment. Seven actual pinned-K2 tests also passed.
+The repair-target precision update passed `make check`: 568 unit tests, lint and
+format checks, documentation links, 29 shared contracts, and Go tests/vet. Source
+and wheel builds and JavaScript syntax also passed.
 
-The disposable PostgreSQL suite passed 269 tests with 14 explicit opt-in skips in
-195.71 seconds, with actual K2 and an independent recovery peer enabled. Its private
-sparse APFS fixture and both test clusters were removed afterward. The original 20 migration SQL files retain their exact bytes. Migration `0021`
-removes the result cap and permits cross-day evidence refresh without duplicating
-first discovery.
+The disposable PostgreSQL suite passed 274 tests with 14 explicit opt-in skips in
+204.42 seconds, with actual pinned K2 and an independent recovery peer enabled.
+The suite ran on a private sparse APFS test volume to retain the ordinary storage
+headroom guard. The first host-temp run hit that guard; it was not a passing run.
+The production guard and resource budgets were not reduced.
 
-The built wheel imported and ran its configuration CLI from a fresh environment
-outside the checkout, with browser assets present. The source distribution included
-the new source/database/infrastructure paths and excluded private data, model
-weights, and environments. The restarted authenticated workbench rendered its
-existing evidence and current prospect, and its owned controller resumed the
-existing budget hold. These checks did not create another useful delivery.
+Regression coverage includes a working main Contact route beside a broken footer
+link, offered phone/email, unchecked and external alternatives, forms, legacy
+proof exclusion, and restricted SQL publication. Fully checked missing customer
+paths still qualify in synthetic fixtures. These checks establish this exclusion
+behavior, not population lead quality or new useful-business yield.
 
-The skipped public-network recovery, browser harnesses, native supervision,
-disk-exhaustion, and declared API-load drills were not rerun by that database suite.
-The direct workbench observation above is separate from those synthetic browser
-harnesses. Raw outputs remain private under ignored `data/acceptance/`.
+The earlier repository integration also verified migration immutability, locked
+packaging in a fresh environment, Go race checks, and actual-model tests. Applied
+migration files remain unchanged; `0022` adds the stricter target predicate.
+Raw outputs remain private under ignored `data/acceptance/`.
+
+The live Pump Shop evidence replays as a working alternative with two offered
+phone/email options. The local UI shows it as “Not a target”; Opportunities
+excludes it. The stricter migration is applied and automatic research is resumed.
 
 ## Remaining product and deployment work
 
@@ -66,9 +70,3 @@ harnesses. Raw outputs remain private under ignored `data/acceptance/`.
 
 These gaps are separate from software integration. Passing tests or reusing
 cached evidence does not create additional qualified prospects.
-
-The continuous-research/UI update passed 557 unit tests and 269 PostgreSQL tests
-with 14 explicit skips. It also passed lint, contracts, and Go checks. Real browser
-inspection verified opportunity details, captured evidence, navigation, and owned
-engine pause/resume. The login LaunchAgent is installed; a physical reboot and
-post-login infrastructure availability have not been tested.

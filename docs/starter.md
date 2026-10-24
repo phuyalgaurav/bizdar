@@ -23,9 +23,10 @@ export a reviewed selection, and record manual sales activity, payments, refunds
 costs, and opt-outs. The app does not send outreach.
 
 A typical supported finding is: “This corroborated company's footer Contact link
-returned 404 twice, while its header Contact route worked.” That supports
-researching a specific repair. It does not establish lost revenue, willingness
-to buy, or a need to rebuild the entire site.
+returned 404 twice, while its header Contact route worked.” That is a diagnostic
+finding, not an automatic sales target: the working Contact route is
+counterevidence. It does not establish lost revenue, willingness to buy,
+or a need to rebuild the entire site.
 
 ## The important distinctions
 
@@ -34,7 +35,7 @@ to buy, or a need to rebuild the entire site.
 | Imported business | A permitted source contains a business record. |
 | Corroborated identity | Captured first-party website evidence matches the registry business under the identity policy. |
 | Captured evidence | Retained bytes, source, time, and checksums that can be inspected and replayed. |
-| Qualified repair prospect | Current identity plus a repeated measured customer-path fault and reachable context. |
+| Qualified repair prospect | Current identity plus all known offered customer paths repeatedly missing, without working, direct-contact, or unchecked alternatives. |
 | Provisional model rank | A reproducible ordering of supported assessments under a declared policy. |
 | Sales eligibility | Current identity, evidence, route, policy, review, and suppression checks permit the proposed action. |
 | Payment outcome | An operator-recorded, attributable monetary event. A score or quote is not a payment. |
@@ -130,7 +131,9 @@ or prove that a form submits successfully.
 
 [delivery.py](../src/bizdar/discovery/delivery.py) replays that evidence against
 current source, identity, freshness, and suppression state before publishing a
-repair prospect. Daily accounting uses Nepal time and deduplicates known business,
+repair prospect. A single broken link with a working contact alternative does not
+qualify. All known offered customer paths must be checked and repeatedly missing;
+offered phone/email links and unchecked alternatives also hold qualification. Daily accounting uses Nepal time and deduplicates known business,
 account, domain, and phone contexts. Refreshing the same business does not make it
 a new daily delivery. See [daily delivery](operations/continuous-research.md).
 

@@ -37,6 +37,7 @@ pytestmark = pytest.mark.integration
 @pytest.fixture
 def repair_prospects(database, ingest_snapshot, tmp_path, request):
     run, policy, store = ingest_snapshot
+    counterevidence = getattr(request, "param", {}).get("counterevidence")
     shared_phone = getattr(request, "param", {}).get("shared_phone", False)
     raw = b"business_name,business_id,country_code,business_phone\n" + b"".join(
         f"Synthetic Demo Alpha{i},{i:03d},CA,519-217-238{0 if shared_phone else i}\n".encode()
@@ -78,6 +79,17 @@ def repair_prospects(database, ingest_snapshot, tmp_path, request):
                 f"<p>{row['fields']['normalized']['business_phone']}</p>"
                 '<a href="/contact/">Contact us</a>'
             ).encode()
+            if counterevidence == "working_contact":
+                body += b'<a href="/real-contact/">Contact our office</a>'
+            elif counterevidence == "direct_contact":
+                body += b'<a href="mailto:office@example.com">Email us</a>'
+            elif counterevidence == "unchecked_contact":
+                body += (
+                    b'<a href="/contact-two/">Contact the office</a>'
+                    b'<a href="/contact-three/">Contact our team</a>'
+                )
+            elif counterevidence == "unverified_contact":
+                body += b'<a href="https://contact.example.net/">Contact us</a>'
             saved = store.put(io.BytesIO(body), max_bytes=4096)
             artifact = EvidenceArtifact(
                 artifact_id=uuid4(),
@@ -114,7 +126,7 @@ def repair_prospects(database, ingest_snapshot, tmp_path, request):
         def capture(url, website=website, body=body):
             nonlocal number
             number += 1
-            status = 200 if url == website else 404
+            status = 200 if url == website or url.endswith("/real-contact/") else 404
             data = body if status == 200 else b"Not found"
             reservation = uuid4()
             with database.connect() as conn:
@@ -165,7 +177,14 @@ def repair_prospects(database, ingest_snapshot, tmp_path, request):
                 "AND entity_id=%s ORDER BY recorded_at DESC,id DESC LIMIT 1",
                 (packet.business_id,),
             ).fetchone()
-            qualification, context = qualify_repair(conn, store, event)
+            if counterevidence:
+                qualification = None
+                context = conn.execute(
+                    "SELECT bizdar_repair_proof_context(%s) AS context", (event["id"],)
+                ).fetchone()["context"]
+                assert context is None
+            else:
+                qualification, context = qualify_repair(conn, store, event)
         entries.append(
             {
                 "qualification": qualification,
@@ -173,9 +192,86 @@ def repair_prospects(database, ingest_snapshot, tmp_path, request):
                 "identity": identity,
                 "measurements": measurements,
                 "proof_id": event["id"],
+                "event": event,
             }
         )
     return store, entries
+
+
+@pytest.mark.parametrize(
+    "repair_prospects",
+    [
+        {"counterevidence": value}
+        for value in (
+            "working_contact",
+            "direct_contact",
+            "unchecked_contact",
+            "unverified_contact",
+        )
+    ],
+    indirect=True,
+)
+def test_alternatives_block_python_and_sql_target_publication(
+    database, runtime_roles, repair_prospects, tmp_path
+):
+    store, entries = repair_prospects
+    entry = entries[0]
+    with database.connect() as conn:
+        with pytest.raises(ValueError, match="not a target"):
+            qualify_repair(conn, store, entry["event"])
+    # A caller cannot relabel the fault as a blocked journey at the SQL boundary.
+    identity, event = entry["identity"], entry["event"]
+    context = {
+        "business_id": str(identity.business_id),
+        "source_record_id": str(identity.row["source_record_id"]),
+        "proof_ref": event["payload"]["result_ref"],
+    }
+    summary = {
+        "policy_version": "measured-repair-qualification-v2",
+        "basis": "blocked_customer_journey",
+        "service": "website_repair",
+        "intent": "unknown",
+        "purchase_probability": None,
+        "proof_ref": context["proof_ref"],
+        "proof_id": str(event["id"]),
+        "business_id": context["business_id"],
+        "sort_reasons": ["Synthetic claim"],
+    }
+    with runtime_roles.connect("worker") as conn:
+        with pytest.raises(psycopg.errors.InvalidParameterValue, match="no longer current"):
+            conn.execute(
+                "SELECT bizdar_publish_daily_delivery(%s,%s,%s,%s)",
+                (uuid4(), event["id"], Jsonb(context), Jsonb(summary)),
+            )
+    assert (
+        WorkbenchData(database.dsn, database.dsn, tmp_path / "artifacts").discovery()[
+            "qualified_count"
+        ]
+        == 0
+    )
+
+
+def test_legacy_link_fault_proof_is_held_without_erasing_history(
+    database, runtime_roles, repair_prospects, tmp_path
+):
+    store, entries = repair_prospects
+    entry = entries[0]
+    with runtime_roles.connect("worker") as conn:
+        publish(conn, entry)
+    legacy = {**entry["measurements"], "version": "customer-path-measurements-v2"}
+    with database.connect() as conn:
+        result = publish_audit(conn, store, entry["identity"], legacy, "c" * 64)
+        assert result["version"] == "customer-path-audit-v1"
+        assert conn.execute("SELECT count(*) AS n FROM daily_deliveries").fetchone()["n"] == 1
+        assert not conn.execute(
+            "SELECT bizdar_daily_delivery_current(id) AS current FROM daily_deliveries"
+        ).fetchone()["current"]
+    assert (
+        WorkbenchData(database.dsn, database.dsn, tmp_path / "artifacts").discovery()[
+            "qualified_count"
+        ]
+        == 0
+    )
 
 
 def publish(conn, entry, *, summary=None):
