@@ -154,3 +154,27 @@ def test_stop_refuses_to_delete_an_unowned_startup_definition(service):
     with pytest.raises(ValueError, match="differs"):
         native.daily_service(root, runtime, "stop")
     assert path.exists()
+
+
+def test_ram_and_thread_limits_persist_across_login_and_restart(service):
+    root, runtime, state, _, receipt = service
+    options = DailyOptions(ram_gb=16, workers=3)
+    native.daily_service(root, runtime, "start", options)
+    definition = plistlib.loads(state["path"].read_bytes())
+    assert definition["ProgramArguments"][-5:] == ["--ram-gb", "16", "--workers", "3", "--watch"]
+    receipt(ram_gb=16, worker_limit=3, parallel={"workers": 2})
+    assert native.daily_service(root, runtime, "status")["ram_gb"] == 16
+    native.daily_service(root, runtime, "restart")
+    assert plistlib.loads(state["path"].read_bytes()) == definition
+
+
+def test_previous_owned_service_definition_can_still_be_stopped(service):
+    root, runtime, state, _, _ = service
+    definition, _ = native._definition(root, runtime, DailyOptions(), "a" * 64, legacy=True)
+    path = native.autostart_path(root, runtime)
+    path.parent.mkdir()
+    path.write_bytes(plistlib.dumps(definition))
+    path.chmod(0o600)
+    state["path"] = path
+    state["loaded"] = f"path = {path}\npid = {state['pid']}\n"
+    assert native.daily_service(root, runtime, "stop")["state"] == "stopped"

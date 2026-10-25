@@ -45,8 +45,8 @@ status or contact permission.
 From a configured source checkout with the private infrastructure already running:
 
 ```sh
-uv run --extra intelligence bizdar research --businesses 6
-uv run --extra intelligence bizdar audit-sites --businesses 6
+uv run --extra intelligence bizdar research --businesses 6 --ram-gb 16
+uv run --extra intelligence bizdar audit-sites --businesses 6 --ram-gb 16
 uv run --extra intelligence bizdar deliver
 uv run --extra intelligence bizdar score-sites --businesses 2
 ```
@@ -130,7 +130,7 @@ days, not a daily quota. Old internal delivery-table names remain for compatibil
 ## Supervised controller
 
 ```sh
-uv run --extra intelligence --extra workbench --extra recovery bizdar engine start
+uv run --extra intelligence --extra workbench --extra recovery bizdar engine start --ram-gb 16
 uv run --extra intelligence --extra workbench --extra recovery bizdar engine status
 uv run --extra intelligence --extra workbench --extra recovery bizdar engine restart
 uv run --extra intelligence --extra workbench --extra recovery bizdar engine stop
@@ -165,3 +165,32 @@ The web control supports authenticated, origin/CSRF-checked start/stop.
 
 Inspect [current status](../status.md) and Operations for useful yield and holds.
 Readiness or a recovered process does not establish a new useful business.
+
+## Parallel work and RAM
+
+`engine`, `research`, `audit-sites`, and `serve` accept `--ram-gb 16` (the default)
+and `--workers 8`. The engine passes these settings to its research and audit
+stages. Within each engine batch, research overlaps auditing, delivery and serial
+K2 scoring; the admitted I/O allowance is split between the two stages rather
+than giving each a full pool. Dashboard-started engines use the settings supplied to `serve`; launchd
+retains the engine settings across login and restart. To change an already running
+engine, stop it and start it with the new flags.
+
+Identity jobs and site audits run in bounded Python thread pools across businesses.
+Each worker owns its database connection and artifact-store handle. Job claims
+still use the shared SQL queue and lease fences. Only one coordinator can run each
+stage, so another CLI invocation cannot silently create a second pool.
+
+The planner allows 4 GiB for the model/runtime and 512 MiB per I/O worker, clamps
+the requested budget to physical RAM, and leaves at least 1 GiB of currently
+available host memory outside the worker allowance. It recalculates admission
+before each window, with at most eight I/O workers. Insufficient memory holds new
+work. These are conservative concurrency allowances, not an OS-enforced RSS cap
+or an instruction to allocate all 16 GiB. Docker, PostgreSQL and native K2 remain
+separate processes. K2 assessment stays at one worker.
+
+Stage JSON and engine status expose `parallel` with the effective budget, admitted
+workers and actual submitted window counts. `--workers 1` permits serial runs for
+comparison. Shared search cooldowns, per-host admission, robots rules and SQL
+budgets remain authoritative across all threads. More threads overlap independent
+work; they cannot shorten a provider's enforced cooldown.

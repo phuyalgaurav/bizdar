@@ -138,7 +138,7 @@ def test_catalog_failure_does_not_starve_retained_site_work(database, cycle, mon
     result = run()
     assert result["state"] == "waiting_for_research_inputs"
     assert result["acquisition_held"] == {"error_type": "OSError"}
-    assert stages == ["audit", "research"]
+    assert sorted(stages) == ["audit", "research"]
     assert "private upstream detail" not in str(result)
 
 

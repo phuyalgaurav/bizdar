@@ -25,6 +25,7 @@ from bizdar.discovery.research import capture_artifact, capture_site, registry_r
 from bizdar.platform.artifacts import ArtifactStore
 from bizdar.platform.config import load_config
 from bizdar.platform.database import connect
+from bizdar.platform.parallel import BoundedPool, parallel_plan
 from bizdar.platform.resources import StoragePolicy
 from bizdar.platform.services import service_environment
 
@@ -607,9 +608,86 @@ def publish_audit(conn, store, identity, measurements, recipe_sha256):
     return result
 
 
-def audit_sites(root: Path, runtime_root: Path, *, businesses=6):
+def _audit_candidate(
+    candidate, root, environment, artifacts, policy, binary, budget, recipe_sha256
+):
+    with (
+        connect(environment["BIZDAR_DATABASE_URL"]) as conn,
+        ArtifactStore(artifacts, storage_policy=policy) as store,
+    ):
+        try:
+            identity = current_identity(conn, store, candidate["entity_id"])
+        except ValueError:
+            return {"business_id": str(candidate["entity_id"]), "outcome": "identity_held"}
+        folder = artifacts.parent / "site-audits" / str(uuid4())
+        folder.mkdir(parents=True, mode=0o700)
+        count = 0
+
+        def capture(url, folder=folder, policy_url=identity.row["base_url"]):
+            nonlocal count
+            require_acquisition_budget(
+                conn, budget, kind="html", requests=1, byte_allowance=(2 << 20) + 1
+            )
+            count += 1
+            report = capture_site(
+                binary,
+                root,
+                environment,
+                folder,
+                url,
+                budget,
+                store,
+                policy_url,
+                count,
+            )[0]
+            if not report.get("capture", {}).get("capture", {}).get("hops"):
+                raise AuditNotDispatched("No admitted transport observation")
+            return report
+
+        previous = conn.execute(
+            "SELECT payload->>'measurements_ref' AS ref FROM audit_events "
+            "WHERE action='discovery.site_audited' AND entity_id=%s "
+            "ORDER BY recorded_at DESC,id DESC LIMIT 1",
+            (identity.business_id,),
+        ).fetchone()
+        cached = None
+        if previous and previous["ref"]:
+            try:
+                cached = strict_json(
+                    store.read(previous["ref"][11:], max_bytes=MAX_REPORT).decode()
+                )
+            except (ValueError, OSError):
+                pass
+        try:
+            measurements = collect_measurements(store, identity, capture, cached=cached)
+        except AcquisitionBudgetHeld as hold:
+            _audit(
+                conn,
+                identity.business_id,
+                "discovery.site_audit_held",
+                {"state": "budget_held", "available_at": hold.available_at.isoformat()},
+                reason="Unfunded capture held before dispatch; no new site observation",
+            )
+            return {
+                "outcome": "budget_held",
+                "budget_held": True,
+            }
+        except AuditNotDispatched:
+            _audit(
+                conn,
+                identity.business_id,
+                "discovery.site_audit_held",
+                {"state": "transport_not_dispatched"},
+                reason="No admitted observation; previous evidence was not replaced",
+            )
+            return None
+        return publish_audit(conn, store, identity, measurements, recipe_sha256)
+
+
+def audit_sites(root: Path, runtime_root: Path, *, businesses=6, ram_gb=16, workers=8):
     if not 1 <= businesses <= 50:
         raise ValueError("site audit batch must contain 1..50 businesses")
+    parallel_plan(ram_gb, workers)
     root, runtime_root = root.resolve(), runtime_root.resolve()
     config = load_config(root / "config/runtime.toml")
     artifacts = runtime_root / config.data_directory / "artifacts"
@@ -634,10 +712,7 @@ def audit_sites(root: Path, runtime_root: Path, *, businesses=6):
     ).hexdigest()
     results = []
     policy = StoragePolicy(config.storage.min_free_bytes, config.storage.min_free_ratio)
-    with (
-        connect(environment["BIZDAR_DATABASE_URL"]) as conn,
-        ArtifactStore(artifacts, storage_policy=policy) as store,
-    ):
+    with connect(environment["BIZDAR_DATABASE_URL"]) as conn:
         if not conn.execute(
             "SELECT pg_try_advisory_lock(hashtext('bizdar.customer_path_audit'),"
             "hashtext(current_database())) AS acquired"
@@ -656,81 +731,28 @@ def audit_sites(root: Path, runtime_root: Path, *, businesses=6):
             "ORDER BY recorded_at,entity_id LIMIT %s",
             (recipe_sha256, businesses),
         ).fetchall()
-        for candidate in candidates:
-            try:
-                identity = current_identity(conn, store, candidate["entity_id"])
-            except ValueError:
-                results.append(
-                    {"business_id": str(candidate["entity_id"]), "outcome": "identity_held"}
-                )
-                continue
-            folder = artifacts.parent / "site-audits" / str(uuid4())
-            folder.mkdir(parents=True, mode=0o700)
-            count = 0
 
-            def capture(url, folder=folder, policy_url=identity.row["base_url"]):
-                nonlocal count
-                require_acquisition_budget(
-                    conn, budget, kind="html", requests=1, byte_allowance=(2 << 20) + 1
-                )
-                count += 1
-                report = capture_site(
-                    binary,
-                    root,
-                    environment,
-                    folder,
-                    url,
-                    budget,
-                    store,
-                    policy_url,
-                    count,
-                )[0]
-                if not report.get("capture", {}).get("capture", {}).get("hops"):
-                    raise AuditNotDispatched("No admitted transport observation")
-                return report
+        def work(candidate):
+            return _audit_candidate(
+                candidate, root, environment, artifacts, policy, binary, budget, recipe_sha256
+            )
 
-            previous = conn.execute(
-                "SELECT payload->>'measurements_ref' AS ref FROM audit_events "
-                "WHERE action='discovery.site_audited' AND entity_id=%s "
-                "ORDER BY recorded_at DESC,id DESC LIMIT 1",
-                (identity.business_id,),
-            ).fetchone()
-            cached = None
-            if previous and previous["ref"]:
-                try:
-                    cached = strict_json(
-                        store.read(previous["ref"][11:], max_bytes=MAX_REPORT).decode()
-                    )
-                except (ValueError, OSError):
-                    pass
-            try:
-                measurements = collect_measurements(store, identity, capture, cached=cached)
-            except AcquisitionBudgetHeld as hold:
-                _audit(
-                    conn,
-                    identity.business_id,
-                    "discovery.site_audit_held",
-                    {"state": "budget_held", "available_at": hold.available_at.isoformat()},
-                    reason="Unfunded capture held before dispatch; no new site observation",
-                )
-                return {
-                    "processed": len(results),
-                    "results": results,
-                    "budget_held": True,
-                    "confirmed_faults": sum(r.get("confirmed_faults", 0) for r in results),
-                    "qualified_leads": 0,
-                }
-            except AuditNotDispatched:
-                _audit(
-                    conn,
-                    identity.business_id,
-                    "discovery.site_audit_held",
-                    {"state": "transport_not_dispatched"},
-                    reason="No admitted observation; previous evidence was not replaced",
-                )
-                continue
-            results.append(publish_audit(conn, store, identity, measurements, recipe_sha256))
+        held = False
+        with BoundedPool(ram_gb, workers) as pool:
+            offset = 0
+            while offset < len(candidates):
+                admitted = parallel_plan(ram_gb, pool.plan.workers)
+                window = candidates[offset : offset + admitted.workers]
+                outcomes = pool.window(work, window)
+                offset += len(window)
+                results.extend(r for r in outcomes if r and r.get("outcome") != "budget_held")
+                held = any(r and r.get("budget_held") for r in outcomes)
+                if held:
+                    break
+            resource_plan = pool.report()
     return {
+        "parallel": resource_plan,
+        "budget_held": held,
         "processed": len(results),
         "results": results,
         "confirmed_faults": sum(r.get("confirmed_faults", 0) for r in results),

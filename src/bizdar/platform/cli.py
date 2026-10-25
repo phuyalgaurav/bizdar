@@ -66,6 +66,22 @@ def main() -> None:
     daily.add_argument("--batches", type=int, default=2)
     daily.add_argument("--interval", type=int, default=300)
     daily.add_argument("--watch", action="store_true")
+    for command in (serve, identity, audits, daily):
+        command.add_argument(
+            "--ram-gb",
+            type=int,
+            choices=range(5, 257),
+            default=16,
+            metavar="GiB",
+            help="RAM budget for I/O concurrency (default: 16 GiB)",
+        )
+        command.add_argument(
+            "--workers",
+            type=int,
+            choices=range(1, 9),
+            default=8,
+            help="maximum I/O threads; RAM admission may reduce this",
+        )
     services = sub.add_parser("services", help="manage this checkout's private infrastructure")
     services.add_argument("action", choices=["init", "up", "stop", "status", "migrate"])
     services.add_argument("--runtime-root", type=Path)
@@ -92,7 +108,11 @@ def main() -> None:
 
         try:
             options = DailyOptions(
-                businesses=args.businesses, batches=args.batches, interval=args.interval
+                businesses=args.businesses,
+                batches=args.batches,
+                interval=args.interval,
+                ram_gb=args.ram_gb,
+                workers=args.workers,
             )
             runtime = (args.runtime_root or root).resolve()
             result = (
@@ -121,7 +141,13 @@ def main() -> None:
         from bizdar.discovery.site_audit import audit_sites
 
         try:
-            result = audit_sites(root, args.runtime_root or root, businesses=args.businesses)
+            result = audit_sites(
+                root,
+                args.runtime_root or root,
+                businesses=args.businesses,
+                ram_gb=args.ram_gb,
+                workers=args.workers,
+            )
         except Exception:
             raise SystemExit(
                 "Site auditing held or failed; inspect private site-audit reports and Operations. "
@@ -144,7 +170,12 @@ def main() -> None:
 
         try:
             result = research(
-                root, args.runtime_root or root, businesses=args.businesses, wait=not args.no_wait
+                root,
+                args.runtime_root or root,
+                businesses=args.businesses,
+                wait=not args.no_wait,
+                ram_gb=args.ram_gb,
+                workers=args.workers,
             )
         except Exception:
             raise SystemExit(
@@ -187,6 +218,7 @@ def main() -> None:
 
         from bizdar.api.data import WorkbenchData
         from bizdar.api.server import WorkbenchSettings, create_app
+        from bizdar.discovery.daily import DailyOptions
         from bizdar.platform.daily_service import daily_service
         from bizdar.platform.health import CachedServiceProbe
         from bizdar.platform.services import _private_file, service_environment
@@ -217,7 +249,12 @@ def main() -> None:
                     data,
                     _private_file(runtime_root / "data/runtime/workbench-token"),
                     args.actor,
-                    lambda action: daily_service(root, runtime_root, action),
+                    lambda action: daily_service(
+                        root,
+                        runtime_root,
+                        action,
+                        DailyOptions(ram_gb=args.ram_gb, workers=args.workers),
+                    ),
                 )
             )
         except (OSError, ValueError):

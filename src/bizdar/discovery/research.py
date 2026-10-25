@@ -35,6 +35,7 @@ from bizdar.platform.config import load_config
 from bizdar.platform.database import connect
 from bizdar.platform.fingerprints import job_fingerprint
 from bizdar.platform.jobs import JobQueue, StaleLeaseError
+from bizdar.platform.parallel import BoundedPool, parallel_plan
 from bizdar.platform.resources import StoragePolicy
 from bizdar.platform.services import service_environment
 
@@ -892,9 +893,10 @@ def research_once(dsn, root, binary, environment, store, budget, recipe_sha256):
             }
 
 
-def research(root: Path, runtime_root: Path, *, businesses=6, wait=True):
+def research(root: Path, runtime_root: Path, *, businesses=6, wait=True, ram_gb=16, workers=8):
     if not 1 <= businesses <= 50:
         raise ValueError("research batch must contain 1..50 businesses")
+    parallel_plan(ram_gb, workers)
     root, runtime_root = root.resolve(), runtime_root.resolve()
     config = load_config(root / "config/runtime.toml")
     artifacts = runtime_root / config.data_directory / "artifacts"
@@ -930,47 +932,66 @@ def research(root: Path, runtime_root: Path, *, businesses=6, wait=True):
         superseded = 0
         budget_hold = None
         next_search_at = None
-        while len(results) < businesses:
-            outcome = research_once(
-                environment["BIZDAR_DATABASE_URL"],
-                root,
-                binary,
-                environment,
-                store,
-                budget,
-                recipe_sha256,
-            )
-            if outcome is None:
-                break
-            if outcome["outcome"] == "budget_held":
-                budget_hold = outcome["available_at"]
-                break
-            if outcome["outcome"] == "superseded":
-                superseded += 1
-                if superseded >= 100:
-                    break
-                continue
-            if outcome["outcome"] == "deferred":
-                deferred += 1
-                until = datetime.fromisoformat(outcome["available_at"])
-                next_search_at = min(next_search_at, until) if next_search_at else until
-                if not wait or deferred > businesses * 3:
-                    break
-                delay = max(0, min(35, (until - datetime.now(UTC)).total_seconds() + 0.2))
-                print(
-                    f"Research: shared search cooldown, waiting {delay:.1f}s",
-                    file=sys.stderr,
-                    flush=True,
+
+        def work(_):
+            # Each thread owns its artifact handle and research_once DB connection.
+            with ArtifactStore(artifacts, storage_policy=policy) as worker_store:
+                return research_once(
+                    environment["BIZDAR_DATABASE_URL"],
+                    root,
+                    binary,
+                    environment,
+                    worker_store,
+                    budget,
+                    recipe_sha256,
                 )
-                time.sleep(delay)
-                continue
-            results.append(outcome)
-            print(
-                f"Research: {len(results)}/{businesses} {outcome['outcome']}",
-                file=sys.stderr,
-                flush=True,
-            )
+
+        with BoundedPool(ram_gb, workers) as pool:
+            while len(results) < businesses:
+                admitted = parallel_plan(ram_gb, pool.plan.workers)
+                outcomes = pool.window(
+                    work, range(min(admitted.workers, businesses - len(results)))
+                )
+                if not any(outcome is not None for outcome in outcomes):
+                    break
+                window_deferred = False
+                for outcome in outcomes:
+                    if outcome is None:
+                        continue
+                    if outcome["outcome"] == "budget_held":
+                        budget_hold = outcome["available_at"]
+                    elif outcome["outcome"] == "superseded":
+                        superseded += 1
+                    elif outcome["outcome"] == "deferred":
+                        deferred += 1
+                        window_deferred = True
+                        until = datetime.fromisoformat(outcome["available_at"])
+                        next_search_at = min(next_search_at, until) if next_search_at else until
+                    else:
+                        results.append(outcome)
+                        print(
+                            f"Research: {len(results)}/{businesses} {outcome['outcome']}",
+                            file=sys.stderr,
+                            flush=True,
+                        )
+                if budget_hold or superseded >= 100:
+                    break
+                if window_deferred:
+                    if not wait or deferred > businesses * 3:
+                        break
+                    delay = max(
+                        0, min(35, (next_search_at - datetime.now(UTC)).total_seconds() + 0.2)
+                    )
+                    print(
+                        f"Research: shared search cooldown, waiting {delay:.1f}s",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+                    time.sleep(delay)
+                    next_search_at = None
+            resource_plan = pool.report()
         return {
+            "parallel": resource_plan,
             "enqueued": len(ids),
             "processed": len(results),
             "superseded_jobs": superseded,
