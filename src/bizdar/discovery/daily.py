@@ -7,6 +7,7 @@ import secrets
 import signal
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated
@@ -23,11 +24,14 @@ from bizdar.discovery.research import research
 from bizdar.discovery.site_audit import audit_sites
 from bizdar.platform.config import load_config
 from bizdar.platform.database import connect
+from bizdar.platform.parallel import memory_snapshot, parallel_plan
 from bizdar.platform.resources import StoragePressure, require_storage
 from bizdar.platform.services import _directory, _private_file, service_environment
 
 
 class DailyOptions(Record):
+    ram_gb: Annotated[int, Field(strict=True, ge=5, le=256)] = 16
+    workers: Annotated[int, Field(strict=True, ge=1, le=8)] = 8
     businesses: Annotated[int, Field(strict=True, ge=1, le=50)] = 12
     batches: Annotated[int, Field(strict=True, ge=1, le=8)] = 2
     interval: Annotated[int, Field(strict=True, ge=60, le=3600)] = 300
@@ -39,7 +43,14 @@ class ControllerStopped(BaseException):
 
 def cycle_delay(options, result, *, now=None):
     """Wake for a real shared-search deadline without turning idle work into a spin loop."""
-    if result.get("state") == "budget_held" or not result.get("research_pending_jobs"):
+    if result.get("state") in {"budget_held", "held"}:
+        return options.interval
+    if not result.get("research_pending_jobs"):
+        # A full useful-work window is a scheduling boundary, not an idle period.
+        if result.get("state") == "batch_limit_reached" and result.get(
+            "last_researched_businesses"
+        ):
+            return 1
         return options.interval
     try:
         retry = datetime.fromisoformat(result["research_next_at"])
@@ -48,7 +59,7 @@ def cycle_delay(options, result, *, now=None):
         remaining = (retry - (now or datetime.now(UTC))).total_seconds()
     except (KeyError, ValueError, TypeError):
         return options.interval
-    return min(options.interval, max(15, remaining))
+    return min(options.interval, max(1, remaining))
 
 
 def code_signature(root):
@@ -204,11 +215,61 @@ def external_stage(conn):
 
 
 def admit_resources(runtime, config):
-    import psutil
-
     require_storage(runtime, expected_bytes=64 << 20, policy=config.storage)
-    if psutil.virtual_memory().available < 512 << 20:
+    if memory_snapshot()[1] < 512 << 20:
         raise StoragePressure("Daily work held for available memory")
+
+
+def run_batch(root, runtime, options, *, research_size, audit_size):
+    """Overlap identity I/O with retained-site auditing and serial model work.
+
+    Divide one admitted I/O allowance between both stages; do not create two
+    full-size pools. Each stage continues to own its advisory lock and DB handles.
+    """
+    plan = parallel_plan(options.ram_gb, options.workers)
+    research_workers = max(1, plan.workers // 2)
+    audit_workers = plan.workers - research_workers if research_size else plan.workers
+
+    def identities():
+        return research(
+            root,
+            runtime,
+            businesses=research_size,
+            wait=False,
+            ram_gb=options.ram_gb,
+            workers=research_workers,
+        )
+
+    def sites():
+        audited = audit_sites(
+            root,
+            runtime,
+            businesses=audit_size,
+            ram_gb=options.ram_gb,
+            workers=max(1, audit_workers),
+        )
+        delivered = deliver_current(root, runtime)
+        intelligence = score_sites(root, runtime, businesses=2)
+        return {"audit": audited, "delivery": delivered, "intelligence": intelligence}
+
+    if research_size and plan.workers > 1:
+        with ThreadPoolExecutor(max_workers=1, thread_name_prefix="bizdar-research") as pool:
+            future = pool.submit(identities)
+            result = sites()
+            result["research"] = future.result()
+    else:
+        result = sites()
+        if research_size:
+            result["research"] = identities()
+    return {
+        **result,
+        "parallel": {
+            **plan.report(),
+            "research_workers": research_workers if research_size else 0,
+            "audit_workers": max(1, audit_workers),
+            "stages_overlap": bool(research_size and plan.workers > 1),
+        },
+    }
 
 
 def run_cycle(conn, root, runtime, config, options, report, *, expected_signature=None):
@@ -226,6 +287,8 @@ def run_cycle(conn, root, runtime, config, options, report, *, expected_signatur
         "run_id": str(run_id),
         "state": "checking",
         "batches_completed": 0,
+        "ram_gb": options.ram_gb,
+        "worker_limit": options.workers,
     }
 
     def stage(state, **values):
@@ -251,6 +314,7 @@ def run_cycle(conn, root, runtime, config, options, report, *, expected_signatur
             result.update(state="waiting_for_existing_work", waiting_for=active)
         else:
             admit_resources(runtime, config)
+            result["parallel"] = parallel_plan(options.ram_gb, options.workers).report()
             # Retained evidence must keep progressing even while discovery waits
             # on slow upstream catalogs or the shared search cooldown.
             stage("scoring_sites")
@@ -300,43 +364,52 @@ def run_cycle(conn, root, runtime, config, options, report, *, expected_signatur
                     ):
                         result.update(state="budget_held", budget=budget)
                         break
-                    stage("auditing_sites")
-                    audited = audit_sites(
-                        root,
-                        runtime,
-                        businesses=min(50, max(1, budget["kind_remaining"]["html"] // 20)),
+                    size = (
+                        0
+                        if number == options.batches
+                        else min(
+                            options.businesses,
+                            budget["kind_remaining"].get("html", 0),
+                            budget["requests_remaining"],
+                            budget["bytes_remaining"] // ((2 << 20) + 1),
+                        )
                     )
-                    result["last_audited_sites"] = audited["processed"]
-                    stage("publishing_current_prospects")
-                    delivered = deliver_current(root, runtime)
-                    result["new_deliveries"] += delivered["new_deliveries"]
-                    result["qualified_today"] = daily_count(conn)
-                    stage("scoring_sites")
-                    result["intelligence"] = score_sites(root, runtime, businesses=2)
-                    if audited.get("budget_held") or result.get("research_budget_held"):
-                        result.update(state="budget_held", budget=budget_status(conn, config))
-                        break
-                    if number == options.batches:
-                        result["state"] = "batch_limit_reached"
-                        break
-                    budget = budget_status(conn, config)
-                    size = min(
-                        options.businesses,
-                        budget["kind_remaining"].get("html", 0),
-                        budget["requests_remaining"],
-                        budget["bytes_remaining"] // ((2 << 20) + 1),
-                    )
-                    if size < 1:
+                    if not size and number != options.batches:
                         result.update(state="budget_held", budget=budget)
                         break
                     admit_resources(runtime, config)
-                    stage("researching_identities", batch=number + 1)
-                    researched = research(root, runtime, businesses=size, wait=False)
+                    stage(
+                        "researching_and_auditing" if size else "auditing_sites", batch=number + 1
+                    )
+                    batch = run_batch(
+                        root,
+                        runtime,
+                        options,
+                        research_size=size,
+                        audit_size=min(50, max(1, budget["kind_remaining"]["html"] // 20)),
+                    )
+                    audited = batch["audit"]
+                    result["last_audited_sites"] = audited["processed"]
+                    result["new_deliveries"] += batch["delivery"]["new_deliveries"]
+                    result["qualified_today"] = daily_count(conn)
+                    result["intelligence"] = batch["intelligence"]
+                    result["parallel"] = batch["parallel"]
+                    if not size:
+                        result["state"] = (
+                            "budget_held" if audited.get("budget_held") else "batch_limit_reached"
+                        )
+                        break
+                    researched = batch["research"]
                     result["batches_completed"] += 1
                     result["last_researched_businesses"] = researched["processed"]
                     result["research_budget_held"] = researched.get("budget_held", False)
                     result["research_pending_jobs"] = researched.get("pending_jobs", 0)
-                    result["research_next_at"] = researched.get("next_search_at")
+                    result["research_next_at"] = researched.get("next_work_at") or researched.get(
+                        "next_search_at"
+                    )
+                    if audited.get("budget_held") or result["research_budget_held"]:
+                        result.update(state="budget_held", budget=budget_status(conn, config))
+                        break
                     if (
                         not researched["processed"]
                         and not researched["enqueued"]

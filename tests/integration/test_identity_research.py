@@ -22,6 +22,7 @@ from bizdar.discovery.research import (
     reuse_identity,
 )
 from bizdar.ingest.worker import run_once
+from bizdar.platform.artifacts import ArtifactStore
 from bizdar.platform.jobs import JobQueue
 from bizdar.platform.suppressions import suppress
 from tests.support.paths import ROOT
@@ -281,7 +282,11 @@ def test_obsolete_recipe_job_is_fenced_and_retired_before_current_work_without_t
     )
     monkeypatch.setattr(module, "crawler_binary", lambda *args: Path("unused"))
     monkeypatch.setattr(module, "recipe", lambda *args: "c" * 64)
-    monkeypatch.setattr(module, "ArtifactStore", lambda *args, **kwargs: store)
+    monkeypatch.setattr(
+        module,
+        "ArtifactStore",
+        lambda *args, **kwargs: ArtifactStore(tmp_path / "artifacts", **kwargs),
+    )
     batch = module.research(ROOT, tmp_path, businesses=1)
     assert batch["processed"] == 1 and batch["superseded_jobs"] == 1
     assert batch["reused_sites"] == 1 and batch["newly_corroborated_sites"] == 0

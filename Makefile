@@ -3,6 +3,8 @@
 export GO111MODULE=on
 
 UV_APP = uv run --extra intelligence --extra workbench --extra recovery
+RAM_GB ?= 16
+IO_WORKERS ?= 8
 RUNTIME_ROOT ?= .
 MODEL_DIR ?= $(RUNTIME_ROOT)/models/k2-type-0.9b
 
@@ -60,7 +62,7 @@ doctor: ## Validate configuration only; no service or upstream probes.
 	uv run bizdar doctor
 
 serve: ## Start the private workbench against RUNTIME_ROOT.
-	$(UV_APP) bizdar serve --runtime-root "$(RUNTIME_ROOT)"
+	$(UV_APP) bizdar serve --runtime-root "$(RUNTIME_ROOT)" --ram-gb "$(RAM_GB)" --workers "$(IO_WORKERS)"
 
 health: ## Probe the existing runtime without an upstream search/inference request.
 	$(UV_APP) bizdar health --local --runtime-root "$(RUNTIME_ROOT)"

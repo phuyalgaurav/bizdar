@@ -285,3 +285,21 @@ what tests prove and what still needs independent quality or live acceptance.
 The current system has real acquisition, evidence, model, persistence, and operator
 flows. Sustained useful yield, independent model/ranking quality,
 broader market coverage, and production deployment acceptance remain open.
+
+## Choosing RAM and parallel workers
+
+Start continuous research with a 16 GiB concurrency budget:
+
+```sh
+uv run --extra intelligence --extra workbench --extra recovery bizdar engine start --ram-gb 16
+uv run --extra intelligence --extra workbench --extra recovery bizdar engine status
+```
+
+Research and site audits now process independent businesses in parallel, up to
+eight I/O threads. The engine also overlaps research with auditing and scoring,
+splitting that allowance across both I/O stages. Each worker owns its database
+connection and evidence handle. Available
+RAM can lower that number. `--ram-gb` sizes admission; it does not reserve memory
+or enforce an operating-system memory limit. `--workers 1` selects serial work.
+K2 inference remains serial. Search cooldowns and website limits still apply to
+all workers together. See [the resource rules](operations/continuous-research.md#parallel-work-and-ram).

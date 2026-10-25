@@ -48,7 +48,7 @@ def _launch(*args, missing_ok=False):
     return result.stdout
 
 
-def _definition(root, runtime, options, instance):
+def _definition(root, runtime, options, instance, *, legacy=False):
     args = [
         sys.executable,
         "-c",
@@ -67,6 +67,8 @@ def _definition(root, runtime, options, instance):
         str(options.interval),
         "--watch",
     ]
+    if not legacy:
+        args[-1:-1] = ["--ram-gb", str(options.ram_gb), "--workers", str(options.workers)]
     definition = {
         "Label": label(root, runtime),
         "ProgramArguments": args,
@@ -134,14 +136,20 @@ def _owned(root, runtime, text):
     instance = environment.get("BIZDAR_DAILY_INSTANCE", "") if isinstance(environment, dict) else ""
     if (
         not isinstance(args, list)
-        or len(args) != 16
+        or len(args) not in {16, 20}
         or not all(isinstance(value, str) for value in args)
         or not isinstance(instance, str)
         or not re.fullmatch(r"[a-f0-9]{64}", instance)
     ):
         raise ValueError("invalid daily service definition")
-    options = DailyOptions(businesses=int(args[10]), batches=int(args[12]), interval=int(args[14]))
-    expected, expected_path = _definition(root, runtime, options, instance)
+    options = DailyOptions(
+        businesses=int(args[10]),
+        batches=int(args[12]),
+        interval=int(args[14]),
+        ram_gb=int(args[16]) if len(args) == 20 else 16,
+        workers=int(args[18]) if len(args) == 20 else 8,
+    )
+    expected, expected_path = _definition(root, runtime, options, instance, legacy=len(args) == 16)
     if definition != expected or path not in {expected_path, startup}:
         raise ValueError("daily service definition differs from its managed scope")
     return definition, path
@@ -214,6 +222,9 @@ def _status(root, runtime, text):
                     "last_audited_sites",
                     "last_researched_businesses",
                     "budget",
+                    "ram_gb",
+                    "worker_limit",
+                    "parallel",
                     "next_check_at",
                 }
             },

@@ -395,6 +395,69 @@ was restored and its heartbeat verified after timing. Raw evidence, the driver
 and post-run source check remain private under
 `data/benchmarks/2026-10-25-explicit-directory-100s/`.
 
+## 2026-10-25 13:40:24 / 13:42:02 NPT, IFM/K2-Type-0.9B, 09bc8a4236e59b4b48ac01d6189d2f96cab9aec8
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no frozen independent labels; 0 newly judged businesses | Warm v4: **13.472 s**; overlapped v5: **21.171 s**; both within 100 s; **0 new useful leads** | N/A — 0 new ranked entries and no relevance labels |
+
+Both clean-checkout runs completed their bounded stage commands with `--ram-gb 16
+--workers 8`. The v4 run used the existing 20/40/10/3/22-second allocations and
+two-business stages: two retained-search identity results and two audits. It
+retired 11 obsolete recipe jobs. The v5 run used 20 seconds for acquisition and
+75 seconds for one production `run_batch`, overlapping a 12-business research
+window with eight audits, delivery and scoring. The research and audit pools each
+admitted four workers. Eight audits completed; research completed one unresolved
+business, deferred three searches and left 11 jobs pending. Ten evidence artifacts
+were registered; registration does not establish ten fresh network measurements.
+
+Each run left 1,390 businesses and three current problem-review leads unchanged.
+No new model calls, predictions or ranks were produced. Neither run passes the
+new-useful-lead yield gate. These are different warm cohorts, with different
+amounts of model/cache work from earlier entries; elapsed time alone does not
+establish a paired speedup. The first v5 attempt collided with a still-running
+background audit because the stop had not completed. It was excluded, retained
+privately, and repeated only after the engine's stopped state was confirmed.
+
+Private evidence: `data/benchmarks/2026-10-25-parallel-16gb-100s/`,
+`data/benchmarks/2026-10-25-parallel-batch-100s/` (excluded collision), and
+`data/benchmarks/2026-10-25-parallel-batch-100s-r2/`.
+
+## 2026-10-25 13:45:46 NPT, IFM/K2-Type-0.9B, 5328bf0b8ad4d220821b9f7e932b4eef43f63b76
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no frozen independent labels | **23.453 s** within 100 s; 3 completed identity results and 8 audits; **0 new useful leads/s** | N/A — 0 new ranked entries and no independent relevance labels |
+
+Clean source; pinned model revision
+`0648c43e30d20d85b621e3604c397f8af4d5b1de`; same v5 overlap protocol as above.
+The 16 GiB concurrency budget admitted eight I/O workers, divided four/four across
+research and audits. Acquisition completed in 1.292 seconds and the overlapping
+batch in 21.500 seconds; the remainder covers snapshots/overhead. All bounded
+stage commands returned successfully. Research enqueued 12 current-recipe jobs,
+completed three (two retained-search hits), deferred two searches and left nine
+pending. The queue's actual next deadline was reported. Scoring had no new model
+input: **0 K2 calls, 0 new predictions and 0 new ranks**.
+
+| Count | Before | After | Change |
+|---|---:|---:|---:|
+| Distinct businesses | 1,390 | 1,390 | 0 |
+| Source records | 3,906 | 3,906 | 0 |
+| Current concrete-problem reviews | 3 | 3 | 0 |
+| New distinct useful leads | — | 0 | 0 |
+| Registered evidence artifacts | — | — | +5 |
+| Ranked entries | 0 | 0 | 0 |
+
+The larger window did not process 12 completed businesses: nine remained pending.
+Audits can reuse retained transport evidence. No new imported cohort completed the
+full discovery-to-model-to-ranking path. Commercial worth and ranking quality
+remain unmeasured, and **new lead yield is still unacceptable**. This run measures
+one batch; the new one-second continuation cadence is covered by controller/queue
+tests and subsequent engine status, not by pretending a single batch measured an
+all-day rate. Shared budgets, cooldowns and exclusion rules were unchanged.
+
+Private evidence: `data/benchmarks/2026-10-25-parallel-continuous-100s/`.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
@@ -452,6 +515,15 @@ discovery shortlist cannot establish absence. Keep these findings separate from
 first-party site identity, model ranks and independently labelled accuracy. Snapshot historical lead business IDs as well as current IDs so
 policy changes, expiry and requalification cannot turn an old business into a
 new discovery. Zero current leads fails the primary lead-yield bar.
+
+For parallel runs, record `--ram-gb`, the worker limit, actual admitted worker
+counts, submitted windows, and whether stages overlap. Do not describe the RAM
+budget as an OS-enforced memory cap. Freeze the protocol and cohort before a
+paired serial/parallel comparison; warm-cache differences and absent model work
+must not be reported as a concurrency speedup. Wait for the owned engine stop to
+finish and verify stopped status before taking the baseline. Keep failed attempts
+and actual completed/pending counts. Test continuous cadence separately from one
+batch's elapsed time.
 
 Take the final snapshot before the deadline. Report distinct new businesses,
 new/lost/current qualified candidates, completed identity jobs, audit events,
