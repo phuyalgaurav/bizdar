@@ -79,6 +79,8 @@ def repair_prospects(database, ingest_snapshot, tmp_path, request):
                 f"<p>{row['fields']['normalized']['business_phone']}</p>"
                 '<a href="/contact/">Contact us</a>'
             ).encode()
+            if language := getattr(request, "param", {}).get("html_language"):
+                body = f'<html lang="{language}">'.encode() + body + b"</html>"
             if counterevidence == "working_contact":
                 body += b'<a href="/real-contact/">Contact our office</a>'
             elif counterevidence == "direct_contact":

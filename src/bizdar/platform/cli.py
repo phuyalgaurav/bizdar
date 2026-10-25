@@ -33,6 +33,12 @@ def main() -> None:
     discover.add_argument("--pages", type=int, default=24)
     discover.add_argument("--previews", type=int, default=8)
     discover.add_argument("--jobs", type=int, default=8)
+    discover.add_argument(
+        "--catalog-jobs",
+        type=int,
+        default=1,
+        help="durable catalog probes per invocation; 0 runs the whole frontier",
+    )
     identity = sub.add_parser(
         "research", help="corroborate imported businesses against captured official sites"
     )
@@ -44,6 +50,9 @@ def main() -> None:
     )
     audits.add_argument("--runtime-root", type=Path)
     audits.add_argument("--businesses", type=int, default=6)
+    scores = sub.add_parser("score-sites", help="assess retained sites and publish repair research")
+    scores.add_argument("--runtime-root", type=Path)
+    scores.add_argument("--businesses", type=int, default=2)
     delivery = sub.add_parser(
         "deliver", help="publish current evidence-qualified daily repair prospects"
     )
@@ -119,6 +128,17 @@ def main() -> None:
                 "Credentials withheld."
             ) from None
         print(json.dumps(result, indent=2))
+    elif args.command == "score-sites":
+        from bizdar.discovery.intelligence import score_sites
+
+        try:
+            result = score_sites(root, args.runtime_root or root, businesses=args.businesses)
+        except Exception:
+            raise SystemExit(
+                "Site scoring held or failed; inspect private job results and Operations. "
+                "Credentials withheld."
+            ) from None
+        print(json.dumps(result, indent=2))
     elif args.command == "research":
         from bizdar.discovery.research import research
 
@@ -142,6 +162,7 @@ def main() -> None:
                 pages=args.pages,
                 previews=args.previews,
                 jobs=args.jobs,
+                catalog_jobs=args.catalog_jobs,
             )
         except Exception:
             raise SystemExit(

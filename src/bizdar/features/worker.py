@@ -70,14 +70,20 @@ def _admitted(conn, business_id, source_id):
 
 
 def run_once(
-    dsn: str, artifacts: Path, backend, *, worker_id="intelligence-score", lease_seconds=120
+    dsn: str,
+    artifacts: Path,
+    backend,
+    *,
+    worker_id="intelligence-score",
+    lease_seconds=120,
+    storage_policy=None,
 ):
     """Finish with an immutable assessment artifact reference, for C's validated ingestion.
 
     Current source admission and business/account suppression are checked before and
     after inference. Every export/action still needs C's current full-context gate.
     """
-    with connect(dsn) as conn, ArtifactStore(artifacts) as store:
+    with connect(dsn) as conn, ArtifactStore(artifacts, storage_policy=storage_policy) as store:
         conn.execute("SET statement_timeout = '10s'")
         conn.execute("SET lock_timeout = '5s'")
         try:

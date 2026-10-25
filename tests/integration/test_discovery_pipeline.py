@@ -1,18 +1,78 @@
 """Real shared-budget and operator-read boundaries of automatic acquisition."""
 
+import io
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
 
 from bizdar.api.data import WorkbenchData
-from bizdar.contracts.jobs import BudgetReservation
+from bizdar.contracts.jobs import BudgetReservation, JobEnvelope
+from bizdar.discovery import pipeline
 from bizdar.discovery.pipeline import _audit, daily_budget
+from bizdar.discovery.preview import canonical
+from bizdar.ingest.worker import register_mission
+from bizdar.platform.artifacts import ArtifactStore
 from bizdar.platform.budgets import BudgetLedger
 from bizdar.platform.database import connect
+from bizdar.platform.jobs import JobQueue
+from tests.support.paths import ROOT
 
 pytestmark = pytest.mark.integration
+
+
+def test_completed_catalog_probe_survives_interruption_before_preview(
+    database, tmp_path, monkeypatch
+):
+    mission = uuid4()
+    event = {"error": "synthetic outage", "page": {"candidates": []}}
+    state = {
+        "parser_version": "catalog-parser-v4",
+        "mission_id": str(mission),
+        "bootstrap_sha256": "a" * 64,
+        "started_at": datetime.now(UTC).isoformat(),
+    }
+    stages = []
+
+    def stage(*args):
+        stages.append(args[4])
+        return {}, None, 0
+
+    monkeypatch.setattr(pipeline, "_stage", stage)
+    with database.connect() as conn, ArtifactStore(tmp_path / "artifacts") as store:
+        register_mission(conn, mission, (ROOT / "config/discovery/mission.v1.json").read_bytes())
+
+        def save(value):
+            return store.put(io.BytesIO(canonical(value)), max_bytes=4096)
+
+        payload = save(state)
+        result = save(
+            {"committed_frontier_ref": payload.ref, "event_ref": save(event).ref, "pending": 4}
+        )
+        job = JobQueue(conn).enqueue(
+            JobEnvelope(
+                schema_version="1.0",
+                job_id=uuid4(),
+                job_type="catalog_search",
+                payload_ref=payload.ref,
+                input_fingerprint=payload.sha256,
+                mission_id=mission,
+                available_at=datetime.now(UTC),
+            )
+        )
+        claim = JobQueue(conn).claim("test-catalog", job_types=["catalog_search"])
+        JobQueue(conn).finish(claim.job_id, claim.lease_token, result_ref=result.ref)
+        args = (None, ROOT, {}, tmp_path, [], mission, 24, 1, store, conn)
+        # A fresh coordinator recovers the committed output without redoing I/O.
+        for _ in range(2):
+            report, _, _, rows = pipeline.catalog_checkpoints(*args)
+            assert report["events"] == [event] and rows[0]["id"] == job
+        assert stages == ["catalog-enqueue", "catalog-enqueue"]
+        _audit(conn, job, "discovery.catalog_preview_enqueued", {"ingestion_jobs": []})
+        assert pipeline.catalog_checkpoints(*args)[0] is None
+        assert stages[-1] == "catalog-work"
 
 
 def test_daily_discovery_restart_does_not_refund_or_enlarge_allowance(database):

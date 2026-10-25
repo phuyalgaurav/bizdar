@@ -97,4 +97,23 @@ func TestPreviewPlanningAndAcquisitionAreBoundedAndFailureIsolated(t *testing.T)
 	if calls != 2 || acquired.Results[0].Status != "fetch_failed" || acquired.Results[1].Status != "captured" || acquired.Results[2].Status != "pending" || acquired.StopReason != "preview_probe_limit" {
 		t.Fatalf("preview failure isolation: %+v", acquired)
 	}
+	// A later bounded batch advances past an admitted capture without spending
+	// another request on it. The remaining candidate is still explicitly pending.
+	skipped, err := previewSkips(planned, []string{"one"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls = 0
+	resumed := acquirePreviews(context.Background(), planned, 1, previewFunc(func(context.Context, string, fetch.PreviewApproval) (fetch.Capture, error) {
+		calls++
+		return fetch.Capture{MIMEType: "text/csv"}, nil
+	}), skipped)
+	if calls != 1 || resumed.Results[0].Status != "pending" || resumed.Results[1].Status != "captured" || resumed.Results[2].Status != "pending" {
+		t.Fatalf("preview resume repeated or lost a candidate: %+v", resumed)
+	}
+	for _, ids := range [][]string{{"unknown"}, {"one", "one"}} {
+		if _, err := previewSkips(planned, ids); err == nil {
+			t.Fatal("invalid preview skip accepted")
+		}
+	}
 }

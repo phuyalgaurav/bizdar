@@ -138,8 +138,82 @@ def _stage(binary, root, environment, folder, name, arguments):
     return report, path, result.returncode
 
 
-def acquire(root: Path, runtime_root: Path, *, pages=24, previews=8, jobs=8):
-    if not 1 <= pages <= 100 or not 1 <= previews <= 20 or not 1 <= jobs <= 100:
+def catalog_checkpoints(
+    binary, root, environment, folder, common, mission_id, pages, count, store, conn
+):
+    """Commit each probe and preview its output without waiting for the full frontier."""
+    _stage(
+        binary,
+        root,
+        environment,
+        folder,
+        "catalog-enqueue",
+        [
+            *common,
+            "--mission-id",
+            str(mission_id),
+            "--pages",
+            str(pages),
+            "--enqueue-catalog-cycle",
+        ],
+    )
+
+    def pending_previews():
+        return conn.execute(
+            "SELECT j.id,j.result_ref,progress.payload AS progress FROM jobs j "
+            "LEFT JOIN LATERAL (SELECT payload,recorded_at FROM audit_events "
+            "WHERE action='discovery.catalog_preview_progress' AND entity_id=j.id "
+            "ORDER BY recorded_at DESC,id DESC LIMIT 1) progress ON true "
+            "WHERE j.job_type='catalog_search' "
+            "AND j.status='succeeded' AND j.mission_id=%s AND NOT EXISTS "
+            "(SELECT 1 FROM audit_events a WHERE a.action='discovery.catalog_preview_enqueued' "
+            "AND a.entity_id=j.id) "
+            "ORDER BY progress.recorded_at NULLS FIRST,j.completed_at,j.id LIMIT %s",
+            (mission_id, count),
+        ).fetchall()
+
+    rows, code = pending_previews(), 0
+    if not rows or all(row["progress"] is not None for row in rows):
+        _, _, code = _stage(
+            binary,
+            root,
+            environment,
+            folder,
+            "catalog-work",
+            [*common, "--work-catalog-jobs", str(count)],
+        )
+        rows = pending_previews()
+    events, state = [], None
+    for row in rows:
+        result = json.loads(store.read(row["result_ref"][11:], max_bytes=1 << 20))
+        state = json.loads(store.read(result["committed_frontier_ref"][11:], max_bytes=8 << 20))
+        events.append(json.loads(store.read(result["event_ref"][11:], max_bytes=16 << 20)))
+    if state is None:
+        return None, None, code, []
+    partial = {
+        "version": "catalog-run-v1",
+        "parser_version": state["parser_version"],
+        "mission_id": state["mission_id"],
+        "bootstrap_sha256": state["bootstrap_sha256"],
+        "started_at": state["started_at"],
+        "completed_at": datetime.now(UTC).isoformat(),
+        "events": events,
+        "pending": result["pending"],
+        "stop_reason": "checkpoint_batch_complete",
+    }
+    path = folder / "catalog.json"
+    path.write_bytes(canonical(partial))
+    path.chmod(0o600)
+    return partial, path, code, rows
+
+
+def acquire(root: Path, runtime_root: Path, *, pages=24, previews=8, jobs=8, catalog_jobs=1):
+    if (
+        not 1 <= pages <= 100
+        or not 1 <= previews <= 20
+        or not 1 <= jobs <= 100
+        or not 0 <= catalog_jobs <= 100
+    ):
         raise ValueError("acquisition limits out of bounds")
     root, runtime_root = root.resolve(), runtime_root.resolve()
     config = load_config(root / "config/runtime.toml")
@@ -179,7 +253,7 @@ def acquire(root: Path, runtime_root: Path, *, pages=24, previews=8, jobs=8):
             "started_at": started.isoformat(),
             "mission_id": str(mission_id),
             "budget_id": str(budget_id),
-            "daily_target": 3,
+            "catalog_jobs": catalog_jobs,
             "qualified_businesses": 0,
             "state": "acquiring",
             "pipeline_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
@@ -190,42 +264,11 @@ def acquire(root: Path, runtime_root: Path, *, pages=24, previews=8, jobs=8):
         }
         _audit(conn, run_id, "discovery.acquisition_started", report)
         before = conn.execute("SELECT count(*) AS n FROM businesses").fetchone()["n"]
-        try:
-            binary = crawler_binary(root)
-            report["crawler_sha256"] = hashlib.sha256(binary.read_bytes()).hexdigest()
-            common = ["--artifacts", str(artifacts), "--budget-id", str(budget_id)]
-            catalog, catalog_path, catalog_exit = _stage(
-                binary,
-                root,
-                environment,
-                folder,
-                "catalog",
-                [*common, "--mission-id", str(mission_id), "--pages", str(pages)],
-            )
-            preview, _, preview_exit = _stage(
-                binary,
-                root,
-                environment,
-                folder,
-                "previews",
-                [
-                    *common,
-                    "--preview-catalog-run",
-                    str(catalog_path),
-                    "--preview-limit",
-                    str(previews),
-                ],
-            )
-            ids = enqueue_run(
-                conn,
-                store,
-                canonical(preview),
-                (root / "config/discovery/source-policy.v1.json").read_bytes(),
-                mission_config=mission_bytes,
-            )
-            print(f"Discovery: {len(ids)} ingestion jobs admitted", file=sys.stderr, flush=True)
-            completed, failed = 0, 0
-            for _ in range(jobs):
+        completed, failed = 0, 0
+
+        def ingest_pending(limit):
+            nonlocal completed, failed
+            for _ in range(limit):
                 try:
                     outcome = run_once(
                         environment["BIZDAR_DATABASE_URL"],
@@ -239,6 +282,125 @@ def acquire(root: Path, runtime_root: Path, *, pages=24, previews=8, jobs=8):
                 if outcome is None:
                     break
                 completed += 1
+
+        try:
+            # Previously admitted distributions survive a slow or unavailable catalog.
+            ingest_pending(jobs)
+            binary = crawler_binary(root)
+            report["crawler_sha256"] = hashlib.sha256(binary.read_bytes()).hexdigest()
+            common = ["--artifacts", str(artifacts), "--budget-id", str(budget_id)]
+            checkpoints = []
+            if catalog_jobs:
+                catalog, catalog_path, catalog_exit, checkpoints = catalog_checkpoints(
+                    binary,
+                    root,
+                    environment,
+                    folder,
+                    common,
+                    mission_id,
+                    pages,
+                    catalog_jobs,
+                    store,
+                    conn,
+                )
+            else:
+                catalog, catalog_path, catalog_exit = _stage(
+                    binary,
+                    root,
+                    environment,
+                    folder,
+                    "catalog",
+                    [*common, "--mission-id", str(mission_id), "--pages", str(pages)],
+                )
+            if catalog is None:
+                report.update(
+                    state="waiting_for_catalog_checkpoint",
+                    completed_ingestion_jobs=completed,
+                    failed_ingestion_calls=failed,
+                    new_business_records=conn.execute(
+                        "SELECT count(*) n FROM businesses"
+                    ).fetchone()["n"]
+                    - before,
+                )
+                return report
+            candidate_ids = {
+                candidate["candidate_id"]
+                for event in catalog["events"]
+                for candidate in event["page"]["candidates"]
+            }
+            skipped = sorted(
+                candidate_ids
+                & {
+                    id
+                    for checkpoint in checkpoints
+                    for id in (checkpoint["progress"] or {}).get("captured_candidate_ids", [])
+                }
+            )
+            skip_path = folder / "preview-skip.json"
+            skip_path.write_bytes(canonical(skipped))
+            skip_path.chmod(0o600)
+            preview, _, preview_exit = _stage(
+                binary,
+                root,
+                environment,
+                folder,
+                "previews",
+                [
+                    *common,
+                    "--preview-catalog-run",
+                    str(catalog_path),
+                    "--preview-limit",
+                    str(previews),
+                    "--preview-skip",
+                    str(skip_path),
+                ],
+            )
+            ids = enqueue_run(
+                conn,
+                store,
+                canonical(preview),
+                (root / "config/discovery/source-policy.v1.json").read_bytes(),
+                mission_config=mission_bytes,
+            )
+            # Mark only after the immutable ingestion inputs are admitted. A
+            # timeout/crash during preview leaves the committed probe resumable.
+            captured = set(skipped) | {
+                result["admission"]["candidate"]["candidate_id"]
+                for result in preview["results"]
+                if result["status"] == "captured"
+            }
+            pending = {
+                result["admission"]["candidate"]["candidate_id"]
+                for result in preview["results"]
+                if result["admission"]["status"] == "preview_allowed"
+            } - captured
+            for checkpoint in checkpoints:
+                _audit(
+                    conn,
+                    checkpoint["id"],
+                    "discovery.catalog_preview_progress",
+                    {
+                        "run_id": str(run_id),
+                        "preview_run_ref": "urn:sha256:"
+                        + hashlib.sha256(canonical(preview)).hexdigest(),
+                        "ingestion_jobs": [str(id) for id in ids],
+                        "captured_candidate_ids": sorted(captured),
+                        "pending_candidates": len(pending),
+                    },
+                )
+                if pending:
+                    continue
+                _audit(
+                    conn,
+                    checkpoint["id"],
+                    "discovery.catalog_preview_enqueued",
+                    {
+                        "run_id": str(run_id),
+                        "ingestion_jobs": [str(id) for id in ids],
+                    },
+                )
+            print(f"Discovery: {len(ids)} ingestion jobs admitted", file=sys.stderr, flush=True)
+            ingest_pending(max(0, jobs - completed - failed))
             report.update(
                 state="identity_research_pending",
                 catalog_probes=len(catalog.get("events", [])),

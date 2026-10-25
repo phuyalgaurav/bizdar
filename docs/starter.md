@@ -60,7 +60,8 @@ flowchart TD
     Identity --> Audit[Customer-path HTTP audits]
     Audit --> Delivery[Current repair qualification and daily delivery]
     Delivery --> App[FastAPI API and browser workbench]
-    Packets[Explicit score-job evidence packets] --> Worker[Python score worker]
+    Identity --> Packets[Immutable score-job evidence packets]
+    Packets --> Worker[Python score worker]
     Worker --> K2[Local K2 typed-decision server]
     Worker --> Assessments[Immutable service assessments]
     Assessments --> Rank[Provisional ranking and fenced publication]
@@ -79,12 +80,12 @@ in the separate filesystem store; search and model servers are private loopback
 HTTP services. Python invokes the Go crawler as a subprocess using immutable
 inputs and JSON reports.
 
-There are two result paths. The daily repair path runs acquisition → identity →
-HTTP audit → qualification → delivery. It uses literal measurements rather than
-K2 predictions. The intelligence path consumes explicit score-job packets,
-executes K2, builds service assessments, and publishes saved ranks. Its interfaces
-and integration tests exist, but the research engine does not automatically turn
-every imported business into a K2-scored, sales-ready shortlist.
+There are two connected result paths. The repair path runs acquisition → identity →
+HTTP audit → qualification → delivery using literal measurements. The controller
+also submits verified captures to K2, retains service assessments, and publishes
+a saved research ranking. Only candidates that pass the measured repair gate
+can enter that ranking. Healthy sites and unknown assessments do not become
+targets. Neither path establishes buying intent or permission to contact.
 
 ### 1. Configuration and orchestration
 
@@ -138,6 +139,13 @@ account, domain, and phone contexts. Refreshing the same business does not make 
 a new daily delivery. See [daily delivery](operations/continuous-research.md).
 
 ### 4. Evidence interpretation, K2, and ranking
+
+[intelligence.py](../src/bizdar/discovery/intelligence.py) connects corroborated
+captures to stable score jobs. The controller runs bounded scoring batches before
+catalog acquisition and after audits, so a slow catalog cannot starve retained
+evidence. `bizdar score-sites --businesses 2` runs this handoff directly. Regional
+English HTML tags use the English policy; missing or other language declarations
+remain held. An empty ranking means no candidates passed both checks.
 
 [Evidence extraction](../src/bizdar/evidence/extract.py) handles retained HTML,
 text, JSON, and bounded PDF extraction. Evidence packets preserve source spans,

@@ -88,11 +88,32 @@ func planPreviews(source report, policy catalogs.SourcePolicy, sourceHash, polic
 	return r, nil
 }
 
-func acquirePreviews(ctx context.Context, r previewReport, limit int, client previewFetcher) previewReport {
+func previewSkips(r previewReport, ids []string) (map[string]bool, error) {
+	if len(ids) > 1000 {
+		return nil, errors.New("preview skip capacity reached")
+	}
+	known, skipped := map[string]bool{}, map[string]bool{}
+	for _, entry := range r.Results {
+		known[entry.Admission.Candidate.CandidateID] = true
+	}
+	for _, id := range ids {
+		if !known[id] || skipped[id] {
+			return nil, errors.New("preview skip is unknown or duplicated")
+		}
+		skipped[id] = true
+	}
+	return skipped, nil
+}
+
+func acquirePreviews(ctx context.Context, r previewReport, limit int, client previewFetcher, skip ...map[string]bool) previewReport {
 	attempted := 0
 	for i := range r.Results {
 		entry := &r.Results[i]
 		if entry.Admission.Status != "preview_allowed" {
+			continue
+		}
+		if len(skip) > 0 && skip[0][entry.Admission.Candidate.CandidateID] {
+			entry.Status = "pending"
 			continue
 		}
 		if ctx.Err() != nil {

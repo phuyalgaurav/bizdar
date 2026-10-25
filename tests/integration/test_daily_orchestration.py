@@ -15,6 +15,7 @@ def cycle(monkeypatch, database, tmp_path):
     calls = []
     monkeypatch.setattr(daily, "admit_resources", lambda *args: None)
     monkeypatch.setattr(daily, "deliver_current", lambda *args: {"new_deliveries": 0})
+    monkeypatch.setattr(daily, "score_sites", lambda *args, **kwargs: {"model_calls": 0})
 
     def forbidden(*args, **kwargs):
         raise AssertionError("network stages must remain idle")
@@ -48,6 +49,7 @@ def test_three_existing_prospects_do_not_stop_continuous_research(
     monkeypatch.setattr(daily, "audit_sites", lambda *args, **kwargs: {"processed": 0})
 
     def research(*args, **kwargs):
+        assert kwargs["wait"] is False
         calls.append("research")
         return {"processed": 0, "enqueued": 0}
 
@@ -65,6 +67,7 @@ def test_three_existing_prospects_do_not_stop_continuous_research(
     [
         ("bizdar.daily_controller", "waiting_for_controller"),
         ("bizdar.identity_research", "waiting_for_existing_work"),
+        ("bizdar.site_intelligence", "waiting_for_existing_work"),
     ],
 )
 def test_controller_waits_for_a_live_database_owner_without_starting_duplicate_work(
@@ -94,7 +97,7 @@ def test_stage_failure_retains_audited_hold_and_releases_controller_lock(
     def unavailable(*args, **kwargs):
         raise OSError("private failure detail")
 
-    monkeypatch.setattr(daily, "acquire", unavailable)
+    monkeypatch.setattr(daily, "score_sites", unavailable)
     run, _ = cycle
     result = run()
     assert result["state"] == "held" and result["error_type"] == "OSError"
@@ -111,3 +114,29 @@ def test_stage_failure_retains_audited_hold_and_releases_controller_lock(
             ).fetchone()["state"]
             == "held"
         )
+
+
+def test_catalog_failure_does_not_starve_retained_site_work(database, cycle, monkeypatch):
+    stages = []
+
+    def unavailable(*args, **kwargs):
+        raise OSError("private upstream detail")
+
+    def audit(*args, **kwargs):
+        stages.append("audit")
+        return {"processed": 0}
+
+    def research(*args, **kwargs):
+        assert kwargs["wait"] is False
+        stages.append("research")
+        return {"processed": 0, "enqueued": 0}
+
+    monkeypatch.setattr(daily, "acquire", unavailable)
+    monkeypatch.setattr(daily, "audit_sites", audit)
+    monkeypatch.setattr(daily, "research", research)
+    run, _ = cycle
+    result = run()
+    assert result["state"] == "waiting_for_research_inputs"
+    assert result["acquisition_held"] == {"error_type": "OSError"}
+    assert stages == ["audit", "research"]
+    assert "private upstream detail" not in str(result)
