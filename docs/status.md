@@ -15,6 +15,11 @@ Use the workbench and `bizdar engine status` for current runtime state.
   cooldowns, and retained captures enter bounded K2 assessment batches. The
   controller publishes research rankings only after current measured repair
   qualification and model checks; empty lists remain valid empty results.
+- Website build review leads cover explicit short pre-launch homepages under
+  current corroborated identity. They have their own counts and evidence, and
+  remain separate from repair qualification and purchase-intent model ranks.
+  Registered website research no longer requires a registry phone when the
+  supplied domain and owned business name independently match.
 - The former Pump Shop target was a false positive for sales qualification: its
   footer Contact endpoint was missing, but its main Contact page, phone and email
   were available. The HTTP observation was real; promoting it to a target was too

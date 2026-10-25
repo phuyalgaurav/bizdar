@@ -181,14 +181,20 @@ function renderProspects() {
     empty.append(el("h2", query ? "No matches" : "No opportunities yet"), el("p", query ? "Try another business name." : state.discovery?.controller?.managed ? "New results appear here automatically." : "Resume research in System.", "muted")); root.append(empty); return;
   }
   for (const lead of leads.slice(0, state.prospectLimit || 25)) {
+    const buildReview = lead.kind === "website_build_review";
     const article = el("article", null, "prospect-row");
     const name = el("div", null, "prospect-name"); name.append(el("strong", lead.canonical_name.split(/\s+(?:o\s*\/\s*a|t\s*\/\s*a|operating as|trading as)\s+/i).at(-1)), endpointLink(`https://${lead.domain}`, lead.domain));
-    const issue = el("span", `${lead.summary.distinct_failed_endpoints} broken ${lead.summary.distinct_failed_endpoints === 1 ? "link" : "links"}`, "issue-tag");
+    const issue = el("span", buildReview ? "Pre-launch website · review" : `${lead.summary.distinct_failed_endpoints} broken ${lead.summary.distinct_failed_endpoints === 1 ? "link" : "links"}`, "issue-tag");
     const button = actionButton(state.prospect === lead.business_id ? "Close" : "View details", () => { state.prospect = state.prospect === lead.business_id ? null : lead.business_id; renderProspects(); });
     button.setAttribute("aria-expanded", state.prospect === lead.business_id ? "true" : "false");
     const row = el("div", null, "prospect-heading"); row.append(name, el("span", lead.country, "muted"), issue, button); article.append(row);
     if (state.prospect === lead.business_id) {
       const detail = el("div", null, "prospect-evidence");
+      if (buildReview) {
+        detail.append(el("h3", "Website build lead"), el("p", `The current homepage says: “${lead.quote}”`), el("p", "Buying intent is unknown. Review the business before outreach.", "muted"));
+        if (/^[a-f0-9-]{36}$/i.test(lead.source_artifact_id || "")) detail.append(actionButton("View evidence", () => showCapturedSource(lead.source_artifact_id)));
+        detail.append(el("small", `Captured ${date(lead.checked_at)}`)); article.append(detail); root.append(article); continue;
+      }
       detail.append(el("h3", "Website checks"));
       for (const path of lead.paths) {
         const line = el("div", null, "path-row");

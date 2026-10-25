@@ -255,6 +255,8 @@ def current_identity(conn, store, business_id, *, expected_ref=None):
         phone=row["fields"]["normalized"].get("business_phone", ""),
         artifact=artifact,
         body=body,
+        registry_website=row["fields"]["normalized"].get("website"),
+        policy_version=payload["identity"].get("version", "registry-site-identity-v1"),
     )
     if checked.outcome != "verified" or checked.model_dump(mode="json") != payload["identity"]:
         raise ValueError("identity no longer replays from captured evidence")

@@ -359,7 +359,11 @@ def score_sites(root, runtime, *, businesses=2, backend=None):
         ).fetchone()["acquired"]:
             return {"state": "waiting_for_score_worker", "model_calls": 0}
         signature = recipe(root, config)
+        from bizdar.discovery.readiness import review_sites
+
+        readiness = review_sites(conn, store)
         result = enqueue_sites(conn, store, signature, limit=businesses)
+        result["website_readiness"] = readiness
         JobQueue(worker).reap_expired()
         completed = 0
         for _ in range(businesses):

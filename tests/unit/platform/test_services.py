@@ -113,7 +113,14 @@ def test_lifecycle_is_scoped_retains_volumes_and_redacts_failures(checkout, monk
 def test_compose_private_ports_pinned_images_and_postgres_18_data_layout():
     config = yaml.safe_load((ROOT / "infra/compose.yml").read_text())
     for name, service in config["services"].items():
-        assert "@sha256:" in service["image"]
+        if name == "searxng":
+            assert service["build"] == "./searxng"
+            assert (
+                "FROM docker.io/searxng/searxng@sha256:"
+                in (ROOT / "infra/searxng/Dockerfile").read_text()
+            )
+        else:
+            assert "@sha256:" in service["image"]
         assert service["restart"] == "no"
         assert "mem_limit" in service
         for port in service.get("ports", []):
