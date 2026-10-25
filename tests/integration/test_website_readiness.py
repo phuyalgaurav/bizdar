@@ -56,6 +56,11 @@ def test_prelaunch_review_is_replayed_and_excluded_when_held(
             {"outcome": "verified", "identity": check.model_dump(mode="json")},
             [site],
         )
+        # Lead visibility replays its own identity, independent of the bounded
+        # diagnostics list used by the workbench.
+        from bizdar.discovery.readiness import current_reviews
+
+        assert len(current_reviews(conn, store)) == 1
         if held == "source":
             conn.execute(
                 "UPDATE source_registry SET policy_status='denied' WHERE id=%s", (row["source_id"],)

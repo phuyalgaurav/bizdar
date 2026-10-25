@@ -137,10 +137,9 @@ def review_sites(conn, store, *, limit=50):
     return {"processed": processed}
 
 
-def current_reviews(conn, store, checks):
+def current_reviews(conn, store):
     from bizdar.discovery.site_audit import current_identity
 
-    identities = {c["business_id"]: c["result_ref"] for c in checks if c["outcome"] == "verified"}
     rows = conn.execute(
         "SELECT DISTINCT ON (entity_id) entity_id,payload FROM audit_events "
         "WHERE action='discovery.website_readiness_checked' AND payload->>'outcome'='pre_launch' "
@@ -151,11 +150,14 @@ def current_reviews(conn, store, checks):
     for row in rows:
         try:
             proof = row["payload"]
-            if identities.get(str(row["entity_id"])) != proof["identity_ref"]:
-                continue
             if datetime.fromisoformat(proof["valid_until"]) <= datetime.now(UTC):
                 continue
-            identity = current_identity(conn, store, row["entity_id"])
+            # The workbench's identity diagnostics are a bounded sample. Replay
+            # the actual lead directly so a valid result cannot disappear when
+            # newer checks fill that sample.
+            identity = current_identity(
+                conn, store, row["entity_id"], expected_ref=proof["identity_ref"]
+            )
             replayed = evaluate(
                 identity.artifact, store.read(identity.artifact.sha256, max_bytes=2 << 20)
             )
