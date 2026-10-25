@@ -203,6 +203,34 @@ This run does not demonstrate a newly imported business completing the full
 pipeline, a validated commercial ranking, or general lead-detection accuracy.
 Private report/driver: `data/benchmarks/2026-10-25-concrete-gap-100s/`.
 
+## 2026-10-25 10:59:19 NPT, IFM/K2-Type-0.9B, ee42b93b4af64014c75d114728da7cfd5453f14a
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no independent labelled holdout | **48.472 s; 2 current website-gap leads; 0 new distinct leads; 2 fresh K2 responses** | N/A — 0 model-ranked entries |
+
+**Partial run:** the website-audit stage exceeded its 18-second allocation. The
+other four stages completed, and the driver attempted every stage within the
+100-second cap. This is not a fresh-cohort end-to-end success. Identity research
+corroborated two further sites, but neither became a new problem-backed lead.
+
+Counts: businesses 1,390→1,390; source records 3,277→3,277; artifacts 3,705→3,707;
+current website-gap leads 2→2; ranking runs 57→58, adding an empty run; ranked
+entries and predictions stayed at zero. Acquisition took 5.727 s, identity
+7.773 s, audits 18.016 s before interruption, qualification 0.527 s, and
+score/rank 15.669 s. The scoring producer held three context-limited candidates
+and admitted two scorable ones; both produced retained K2 responses. The stage's
+61 replayed assessments include earlier runs; they are not 61 new model calls.
+One score job remained pending.
+
+The measured checkout adds daily refresh admission for unchanged businesses and
+requires a new capture when placeholder evidence expires. Its next-day behavior
+was exercised in real-PostgreSQL regression tests; the live benchmark did not
+advance the system clock or artificially expire production evidence. Current
+pending retries, shared budgets, original timestamps and earlier job inputs are
+preserved. Warm services and retained evidence were used. Raw report/driver:
+`data/benchmarks/2026-10-25-continuous-refresh-100s/`.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
