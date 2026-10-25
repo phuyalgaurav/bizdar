@@ -27,6 +27,12 @@ Use the workbench and `bizdar engine status` for current runtime state.
   anywhere in either raw response. Source, accounting, exact retained responses,
   suppression and one-day expiry are replayed before display. These findings
   currently have no model rank. Search cooldowns preserve pending work.
+  Explicit iBegin `Website URL: n/a` records now have a separate “No website
+  listed” route with scoped name/phone/country matching and a complete
+  counter-search. Retained unresolved captures can qualify without refetching;
+  the source and search-body links remain in the proof for recovery.
+  New research intake is bounded by the current backlog, and cooldown deadlines
+  trigger a bounded retry rather than an unnecessary full idle interval.
   Registered website research no longer requires a registry phone when the
   supplied domain and owned business name independently match.
 - The former Pump Shop target was a false positive for sales qualification: its
@@ -43,9 +49,9 @@ Use the workbench and `bizdar engine status` for current runtime state.
 
 ## Latest combined checks
 
-`make check` passed 605 unit tests, lint/format checks, documentation links,
+`make check` passed 621 unit tests, lint/format checks, documentation links,
 29 shared contracts and Go tests/vet. The disposable PostgreSQL suite passed
-300 tests with 14 explicit opt-in skips in 214.93 seconds, including actual pinned
+317 tests with 14 explicit opt-in skips in 228.16 seconds, including actual pinned
 K2 and an independent recovery peer. Private sparse APFS test storage preserved
 the ordinary storage guard. Production limits and applied migrations 0001–0022
 were unchanged. Source/wheel packaging also passed.
@@ -61,10 +67,14 @@ missing-site research merely because they have more diagnostic history.
 
 The Pump Shop remains excluded. Passing these regressions is not an independent
 lead-accuracy measurement. Live K2 creation answers remained unknown; the direct
-Belfast feed returned 404. The latest 21.761-second timed attempt kept two existing leads and found no new
-leads; identity research hit its 15-second allocation. This remains an incomplete
-lead-yield result. See [benchmarks](../benchmark.md) for timed live counts
-and coverage limits. Raw logs and evidence stay under ignored `data/`.
+Belfast feed returned 404. The latest 28.954-second run completed all five bounded commands and increased
+current leads from two to three. Limlaw Well Drilling Inc. was newly qualified
+from retained explicit missing-website evidence and corroborated after timing.
+No new businesses were imported; no model rank was produced for the new directory
+lead. One score job remained pending at the snapshot. This is improved lead yield,
+not a completed fresh-cohort or ranking-quality demonstration. See
+[benchmarks](../benchmark.md) for the raw-count summary and limits. Evidence stays
+under ignored `data/`.
 
 ## Remaining product and deployment work
 

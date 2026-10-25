@@ -1,0 +1,352 @@
+"""Explicit missing website fields, corroborated against registry and retained search.
+
+A directory listing is not first-party site identity. Its explicit missing-field
+claim is retained and labelled as such, with the original one-day evidence age.
+"""
+
+import hashlib
+import io
+import re
+import tempfile
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from uuid import UUID
+
+from bs4 import BeautifulSoup
+
+from bizdar.contracts.acquisition import EvidenceArtifact
+from bizdar.discovery.identity import host, name_matches, normalized_phone, trading_names
+from bizdar.discovery.pipeline import _audit
+from bizdar.discovery.presence import queries, review_searches
+from bizdar.discovery.preview import canonical, strict_json
+
+POLICY = "explicit-directory-website-gap-v1"
+DIRECTORY_HOST = "ibegin.com"
+
+
+def listing(row, artifact, body, *, now=None):
+    now = now or datetime.now(UTC)
+    if (
+        host(str(artifact.source_url)) != DIRECTORY_HOST
+        or not str(artifact.source_url).startswith("https://www.ibegin.com/directory/ca/")
+        or row["country"] != "CA"
+        or artifact.mime_type != "text/html"
+        or not now - timedelta(days=1) < artifact.captured_at <= now + timedelta(seconds=60)
+    ):
+        return None
+    if len(body) != artifact.byte_count or hashlib.sha256(body).hexdigest() != artifact.sha256:
+        raise ValueError("directory capture checksum differs")
+    soup = BeautifulSoup(body, "html.parser")
+    for node in soup.select("script,style,noscript"):
+        node.decompose()
+    matches = []
+    for section in soup.select("dl.vcard")[:10]:
+        if any(
+            node.has_attr("hidden") or node.get("aria-hidden") == "true"
+            for node in [section, *section.parents]
+        ) or section.select("[hidden],[aria-hidden='true']"):
+            continue
+        fields = {}
+        duplicate = False
+        for label in section.find_all("dt", recursive=False):
+            key = re.sub(r"\s+", " ", label.get_text(" ", strip=True)).rstrip(":").casefold()
+            value = label.find_next_sibling()
+            if key in fields or value is None or value.name != "dd":
+                duplicate = True
+                break
+            fields[key] = value
+        if duplicate or not {"name", "telephone", "website url", "province"} <= fields.keys():
+            continue
+        name = fields["name"].get_text(" ", strip=True)
+        country = fields["province"].select_one(".country-name")
+        phone = normalized_phone(row["fields"]["normalized"].get("business_phone", ""), "CA")
+        values = [fields["telephone"].get_text(" ", strip=True)]
+        values.extend(n.get("title", "") for n in fields["telephone"].select("abbr[title]"))
+        if (
+            not phone
+            or not name_matches(row["canonical_name"], name.replace("&", " and "))
+            or country is None
+            or country.get("title", "").casefold() != "canada"
+            or not any(normalized_phone(value, "CA") == phone for value in values)
+        ):
+            continue
+        website = fields["website url"]
+        value = website.get_text(" ", strip=True)
+        links = [a.get("href", "") for a in website.find_all("a", href=True)]
+        if value.casefold() in {"n/a", "none", "no website"} and not links:
+            matches.append({"state": "missing", "quote": f"Website URL: {value}", "name": name})
+        elif len(links) == 1 and links[0].startswith(("http://", "https://")):
+            matches.append({"state": "website", "url": links[0], "name": name})
+        else:
+            matches.append({"state": "unknown", "name": name})
+    return matches[0] if len(matches) == 1 else None
+
+
+def artifact_row(conn, artifact_id):
+    row = conn.execute(
+        "SELECT id AS artifact_id,sha256,path,source_url,mime_type,byte_count,captured_at "
+        "FROM evidence_artifacts WHERE id=%s AND expires_at>clock_timestamp()",
+        (artifact_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    newest = conn.execute(
+        "SELECT id FROM evidence_artifacts WHERE source_url=%s "
+        "ORDER BY captured_at DESC,id DESC LIMIT 1",
+        (row["source_url"],),
+    ).fetchone()
+    if newest["id"] != UUID(str(artifact_id)):
+        return None
+    return EvidenceArtifact.model_validate(row)
+
+
+def capture_listing(conn, store, root, binary, environment, folder, budget, row, request, report):
+    from bizdar.discovery.budget_gate import require_acquisition_budget
+    from bizdar.discovery.research import capture_site
+
+    expected = queries(row)
+    if (
+        not expected
+        or review_searches(row, [{"request": request, "report": report}], store, expected[:1])
+        is None
+    ):
+        return None, None, None
+    for candidate in report.get("candidates", []):
+        url = candidate["url"]
+        if host(url) != DIRECTORY_HOST or not name_matches(
+            row["canonical_name"], candidate["title"]
+        ):
+            continue
+        cached = conn.execute(
+            "SELECT id FROM evidence_artifacts WHERE source_url=%s AND "
+            "captured_at>clock_timestamp()-interval '1 day' AND expires_at>clock_timestamp() "
+            "ORDER BY captured_at DESC,id DESC LIMIT 1",
+            (url,),
+        ).fetchone()
+        artifact = artifact_row(conn, cached["id"]) if cached else None
+        capture = {"url": url, "status": "reused", "purpose": "business_directory"}
+        if artifact is None:
+            require_acquisition_budget(
+                conn, budget, kind="html", requests=1, byte_allowance=(2 << 20) + 1
+            )
+            result, artifact = capture_site(
+                binary, root, environment, folder, url, budget, store, row["base_url"], 0
+            )
+            capture.update(status=result.get("status"), input_ref=result.get("input_ref"))
+        declared = (
+            listing(row, artifact, store.read(artifact.sha256, max_bytes=2 << 20))
+            if artifact
+            else None
+        )
+        return artifact, declared, capture
+    return None, None, None
+
+
+def head(conn, business_id):
+    return conn.execute(
+        "SELECT entity_id,payload,recorded_at FROM audit_events "
+        "WHERE action='discovery.identity_checked' AND entity_id=%s "
+        "ORDER BY recorded_at DESC,id DESC LIMIT 1",
+        (business_id,),
+    ).fetchone()
+
+
+def derive(conn, store, root, binary, artifact_root, folder, current):
+    from bizdar.discovery.research import registry_record
+    from bizdar.discovery.search_cache import validate_report
+
+    payload = current["payload"]
+    row = registry_record(conn, payload["source_record_id"])
+    expected = queries(row)
+    if (
+        not expected
+        or row["business_id"] != current["entity_id"]
+        or row["identity_revision"] != payload["business_identity_revision"]
+        or hashlib.sha256(canonical(row["fields"])).hexdigest() != payload["source_fields_sha256"]
+    ):
+        return None
+    store.read(row["fields"]["raw_artifact_sha256"], max_bytes=8 << 20)
+    result = strict_json(store.read(payload["result_ref"][11:], max_bytes=256 << 10).decode())
+    if result.get("outcome") != "unresolved" or not result.get("search_input_ref"):
+        return None
+    request = strict_json(store.read(result["search_input_ref"][11:], max_bytes=1 << 20).decode())
+    if request.get("query") != expected[0]:
+        return None
+    reports = conn.execute(
+        "SELECT payload->>'report_ref' AS ref FROM audit_events WHERE "
+        "action='discovery.search_retained' AND payload->>'input_ref'=%s "
+        "ORDER BY recorded_at DESC,id DESC LIMIT 8",
+        (result["search_input_ref"],),
+    ).fetchall()
+    search, search_ref = None, None
+    for event in reports:
+        report = strict_json(store.read(event["ref"][11:], max_bytes=64 << 10).decode())
+        at = datetime.fromisoformat(report["captured_at"].replace("Z", "+00:00"))
+        if report.get("artifact") != result.get("search_ref") or at > current[
+            "recorded_at"
+        ] + timedelta(seconds=60):
+            continue
+        validate_report(conn, store, root, binary, artifact_root, folder, request, report)
+        search = review_searches(row, [{"request": request, "report": report}], store, expected[:1])
+        search_ref = event["ref"]
+        break
+    if search is None:
+        return None
+    identifiers = [result.get("directory_artifact_id")]
+    identifiers.extend(check.get("site_artifact_id") for check in result.get("checks", []))
+    for identifier in dict.fromkeys(i for i in identifiers if i):
+        artifact = artifact_row(conn, identifier)
+        if artifact is None or host(str(artifact.source_url)) != DIRECTORY_HOST:
+            continue
+        declared = listing(row, artifact, store.read(artifact.sha256, max_bytes=2 << 20))
+        if declared is None or declared["state"] != "missing":
+            continue
+        expiry = min(
+            datetime.fromisoformat(search["valid_until"]), artifact.captured_at + timedelta(days=1)
+        )
+        return dict(
+            search,
+            version=POLICY,
+            problem="no_website_listed",
+            label="No website listed",
+            identity_ref=payload["result_ref"],
+            search_report_ref=search_ref,
+            search_body_path=f"sha256/{report['artifact']['sha256'][:2]}/{report['artifact']['sha256']}",
+            source_record_id=str(row["source_record_id"]),
+            source_fields_sha256=payload["source_fields_sha256"],
+            business_identity_revision=row["identity_revision"],
+            source_artifact_id=str(artifact.artifact_id),
+            source_capture_path=artifact.path,
+            listing_url=str(artifact.source_url),
+            quote=declared["quote"],
+            captured_at=artifact.captured_at.isoformat(),
+            checked_at=max(
+                datetime.fromisoformat(search["checked_at"]), artifact.captured_at
+            ).isoformat(),
+            valid_until=expiry.isoformat(),
+        )
+    return None
+
+
+def record(conn, store, root, binary, artifact_root, folder, business_id, expected_ref):
+    with conn.transaction():
+        conn.execute(
+            "SELECT pg_advisory_xact_lock(hashtext(current_database()),hashtext("
+            "(SELECT n.nspname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "
+            "WHERE c.oid='businesses'::regclass)||':business-ancestry'))"
+        )
+        current = head(conn, business_id)
+        if current is None or current["payload"].get("result_ref") != expected_ref:
+            return False
+        if conn.execute(
+            "SELECT 1 FROM audit_events WHERE entity_id=%s "
+            "AND action='discovery.directory_presence_checked' "
+            "AND payload->>'version'=%s AND payload->>'identity_ref'=%s LIMIT 1",
+            (business_id, POLICY, expected_ref),
+        ).fetchone():
+            return False
+        try:
+            from bizdar.discovery.research import registry_record
+
+            source = registry_record(conn, current["payload"]["source_record_id"])
+            conn.execute(
+                "SELECT id FROM source_registry WHERE id=%s FOR SHARE", (source["source_id"],)
+            )
+            conn.execute("SELECT id FROM businesses WHERE id=%s FOR SHARE", (business_id,))
+            proof = derive(conn, store, root, binary, artifact_root, folder, current)
+        except (ValueError, OSError, KeyError, TypeError, RuntimeError):
+            proof = None
+        payload = {"version": POLICY, "identity_ref": expected_ref, "outcome": "no_supported_gap"}
+        if proof is not None:
+            saved = store.put(io.BytesIO(canonical(proof)), max_bytes=256 << 10)
+            payload.update(outcome="no_website_listed", proof_ref=saved.ref)
+        _audit(
+            conn,
+            business_id,
+            "discovery.directory_presence_checked",
+            payload,
+            reason="Explicit missing website field, registry phone and complete counter-search",
+        )
+        return proof is not None
+
+
+def review_records(conn, store, root, binary, artifact_root, *, limit=50):
+    rows = conn.execute(
+        "WITH latest AS(SELECT DISTINCT ON(entity_id) entity_id,payload,recorded_at "
+        "FROM audit_events "
+        "WHERE action='discovery.identity_checked' "
+        "ORDER BY entity_id,recorded_at DESC,id DESC) "
+        "SELECT a.entity_id,a.payload FROM latest a JOIN source_records r "
+        "ON r.id::text=a.payload->>'source_record_id' WHERE a.payload->>'outcome'='unresolved' "
+        "AND r.fields->'normalized'->>'business_phone' IS NOT NULL AND NOT EXISTS("
+        "SELECT 1 FROM audit_events p WHERE p.entity_id=a.entity_id "
+        "AND p.action='discovery.directory_presence_checked' AND p.payload->>'version'=%s "
+        "AND p.payload->>'identity_ref'=a.payload->>'result_ref') "
+        "ORDER BY a.recorded_at DESC,a.entity_id LIMIT %s",
+        (POLICY, limit),
+    ).fetchall()
+    found = 0
+    with tempfile.TemporaryDirectory(prefix="bizdar-directory-review-") as temporary:
+        for row in rows:
+            found += record(
+                conn,
+                store,
+                root,
+                binary,
+                artifact_root,
+                Path(temporary),
+                row["entity_id"],
+                row["payload"]["result_ref"],
+            )
+    return {"processed": len(rows), "new_findings": found}
+
+
+def current_reviews(conn, store, root, artifact_root):
+    from bizdar.discovery.pipeline import crawler_binary
+    from bizdar.discovery.research import registry_record
+
+    rows = conn.execute(
+        "SELECT DISTINCT ON(entity_id) entity_id,payload FROM audit_events "
+        "WHERE action='discovery.directory_presence_checked' AND payload->>'version'=%s "
+        "AND payload->>'outcome'='no_website_listed' ORDER BY entity_id,recorded_at DESC,id DESC",
+        (POLICY,),
+    ).fetchall()
+    if not rows:
+        return []
+    binary = crawler_binary(root)
+    leads = []
+    with tempfile.TemporaryDirectory(prefix="bizdar-directory-replay-") as temporary:
+        for row in rows:
+            try:
+                current = head(conn, row["entity_id"])
+                if (
+                    current is None
+                    or current["payload"]["result_ref"] != row["payload"]["identity_ref"]
+                ):
+                    continue
+                proof = strict_json(
+                    store.read(row["payload"]["proof_ref"][11:], max_bytes=256 << 10).decode()
+                )
+                if datetime.fromisoformat(proof["valid_until"]) <= datetime.now(UTC):
+                    continue
+                if (
+                    derive(conn, store, root, binary, artifact_root, Path(temporary), current)
+                    != proof
+                ):
+                    continue
+                source = registry_record(conn, proof["source_record_id"])
+                leads.append(
+                    dict(
+                        proof,
+                        kind="no_website_review",
+                        business_id=str(row["entity_id"]),
+                        canonical_name=source["canonical_name"],
+                        country=source["country"],
+                        display_name=trading_names(source["canonical_name"])[0],
+                        domain=None,
+                        summary={"label": proof["label"]},
+                    )
+                )
+            except (ValueError, OSError, KeyError, TypeError, RuntimeError):
+                continue
+    return leads

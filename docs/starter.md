@@ -37,6 +37,7 @@ or a need to rebuild the entire site.
 | Captured evidence | Retained bytes, source, time, and checksums that can be inspected and replayed. |
 | Qualified repair prospect | Current identity plus all known offered customer paths repeatedly missing, without working, direct-contact, or unchecked alternatives. |
 | Website build lead | A corroborated business has a short placeholder homepage with no offered product/service route, form, app control or embedded product. The concrete gap is an unlaunched website; buying intent is unknown. |
+| No website listed | A captured business listing explicitly declares no website, matches the registry name and phone, and passes a complete counter-search. The card shows the exact field and source capture. |
 | No website found | A registered business has no supplied website; complete name and phone searches find matching listings from two providers and no possible company site. This is a bounded search finding, with one-day evidence expiry. |
 | Provisional model rank | A reproducible ordering of supported assessments under a declared policy. |
 | Sales eligibility | Current identity, evidence, route, policy, review, and suppression checks permit the proposed action. |
@@ -64,6 +65,9 @@ flowchart TD
     Readiness --> App
     Search --> Presence[Name and phone searches for a missing website]
     Presence --> App
+    Capture --> Directory[Explicit missing directory website field]
+    Search --> Directory
+    Directory --> App
     Audit --> Delivery[Current repair qualification and daily delivery]
     Delivery --> App[FastAPI API and browser workbench]
     Identity --> Packets[Immutable score-job evidence packets]
@@ -132,14 +136,31 @@ registry-phone match or an exact registry-supplied website host. Search snippets
 and directory mentions do not establish first-party site identity.
 
 [presence.py](../src/bizdar/discovery/presence.py) handles businesses without a
-registry website and with a supported phone. The first search combines the trading name and phone, dropping legal suffixes;
-a phone-only search checks for sites missed by the name query. Both selected
-engines must respond successfully to both searches. Every raw result is checked,
-including results beyond the crawler's ten-candidate discovery shortlist. A
-possible company domain, empty response, single-provider match or unavailable
-engine holds the result. Matching listings from two providers, with the registered full phone visible
-in at least one matching result, support the precise finding “No website found.” The API replays the retained responses, SQL charges,
-current source, identity revision, suppression and one-day expiry before display.
+registry website and with a supported phone. The first search combines the
+trading name and phone, dropping legal suffixes; a phone-only search checks for
+sites missed by the name query. Both selected engines must respond successfully
+to both searches. Every raw result is checked, including results beyond the
+ten-candidate discovery shortlist. A possible company domain, empty response,
+single-provider match or unavailable engine holds the result. Matching listings
+from two providers, with the registered full phone visible in a matching result,
+support the precise finding “No website found.”
+
+[directory_presence.py](../src/bizdar/discovery/directory_presence.py) handles a
+stronger, explicit declaration: an iBegin business information record with
+“Website URL: n/a.” The scoped name, Canadian country declaration and full phone
+must match the registry. The complete name-and-phone search must show matching
+listings from at least two providers and no possible company website. A website
+link in the field, ambiguous records, hidden fields, stale captures or partial
+searches hold this route. Its card says “No website listed” and opens the exact
+capture. This finding does not create a first-party website identity.
+
+Research captures at most one supported directory listing per business when the
+counter-search permits it, reusing a current capture without renewing its age.
+The scoring stage also reviews retained unresolved records, so valid directory
+evidence collected earlier can produce a finding without another download.
+Both result paths replay the source revision, settled search accounting,
+original captured bytes, suppression and one-day expiry before display. Their
+stored proof links preserve the directory and raw search evidence for recovery.
 
 [site_audit.py](../src/bizdar/discovery/site_audit.py) checks the verified entry
 page and a bounded selection of source-linked customer paths. A confirmed missing

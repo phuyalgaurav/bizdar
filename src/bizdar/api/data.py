@@ -190,12 +190,17 @@ class WorkbenchData:
                     )
                     > 1
                 )
+            from bizdar.discovery.directory_presence import current_reviews as directory_reviews
             from bizdar.discovery.presence import current_reviews as presence_reviews
             from bizdar.discovery.readiness import current_reviews
 
             with ArtifactStore(self.artifacts) as store:
                 build_reviews = current_reviews(conn, store)
                 absent_reviews = presence_reviews(conn, store, self.source_root, self.artifacts)
+                listed_reviews = directory_reviews(conn, store, self.source_root, self.artifacts)
+                absent_reviews = list(
+                    {lead["business_id"]: lead for lead in absent_reviews + listed_reviews}.values()
+                )
             prospects = current_deliveries + absent_reviews + build_reviews
             return {
                 "mode": "continuous",
@@ -204,6 +209,7 @@ class WorkbenchData:
                 "confirmed_repair_count": len(current_deliveries),
                 "website_build_review_count": len(build_reviews) + len(absent_reviews),
                 "no_website_review_count": len(absent_reviews),
+                "directory_website_gap_count": len(listed_reviews),
                 "prospects": prospects,
                 "qualified_today": sum(d["first_seen_today"] for d in current_deliveries),
                 "qualification_state": "qualified_results_available"

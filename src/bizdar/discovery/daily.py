@@ -37,6 +37,20 @@ class ControllerStopped(BaseException):
     pass
 
 
+def cycle_delay(options, result, *, now=None):
+    """Wake for a real shared-search deadline without turning idle work into a spin loop."""
+    if result.get("state") == "budget_held" or not result.get("research_pending_jobs"):
+        return options.interval
+    try:
+        retry = datetime.fromisoformat(result["research_next_at"])
+        if retry.tzinfo is None:
+            return options.interval
+        remaining = (retry - (now or datetime.now(UTC))).total_seconds()
+    except (KeyError, ValueError, TypeError):
+        return options.interval
+    return min(options.interval, max(15, remaining))
+
+
 def code_signature(root):
     digest = hashlib.sha256()
     files = (
@@ -321,11 +335,15 @@ def run_cycle(conn, root, runtime, config, options, report, *, expected_signatur
                     result["batches_completed"] += 1
                     result["last_researched_businesses"] = researched["processed"]
                     result["research_budget_held"] = researched.get("budget_held", False)
+                    result["research_pending_jobs"] = researched.get("pending_jobs", 0)
+                    result["research_next_at"] = researched.get("next_search_at")
                     if (
                         not researched["processed"]
                         and not researched["enqueued"]
                         and not researched.get("superseded_jobs")
                         and not researched.get("budget_held")
+                        and not researched.get("pending_jobs")
+                        and not researched.get("deferred_searches")
                     ):
                         result["state"] = "waiting_for_research_inputs"
                         break
@@ -391,12 +409,11 @@ def run_daily(root: Path, runtime: Path, options: DailyOptions, *, watch=False):
                     return result
                 if code_signature(root) != frozen:
                     raise RuntimeError("daily source changed; restart required")
+                delay = cycle_delay(options, result)
                 progress.update(
-                    next_check_at=(
-                        datetime.now(UTC) + timedelta(seconds=options.interval)
-                    ).isoformat()
+                    next_check_at=(datetime.now(UTC) + timedelta(seconds=delay)).isoformat()
                 )
-                deadline = time.monotonic() + options.interval
+                deadline = time.monotonic() + delay
                 while time.monotonic() < deadline:
                     time.sleep(min(15, max(0, deadline - time.monotonic())))
     except ControllerStopped:

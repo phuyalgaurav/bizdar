@@ -60,6 +60,7 @@ def recipe(root: Path, binary: Path) -> str:
                         "src/bizdar/discovery/identity.py",
                         "src/bizdar/discovery/readiness.py",
                         "src/bizdar/discovery/presence.py",
+                        "src/bizdar/discovery/directory_presence.py",
                         "src/bizdar/discovery/research.py",
                         "src/bizdar/discovery/search_cache.py",
                         "src/bizdar/discovery/budget_gate.py",
@@ -131,6 +132,14 @@ def enqueue_research(conn, store, recipe_sha256, countries, limit, *, now=None):
     if now.tzinfo is None:
         raise ValueError("identity refresh requires an aware timestamp")
     now = now.astimezone(UTC)
+    occupied = conn.execute(
+        "SELECT count(*) AS n FROM jobs WHERE job_type='identity_resolve' "
+        "AND status IN ('pending','running') AND extensions->>'identity.recipe_sha256'=%s",
+        (recipe_sha256,),
+    ).fetchone()["n"]
+    limit = max(0, limit - occupied)
+    if limit == 0:
+        return []
     candidates = conn.execute(
         "WITH current_releases AS (SELECT DISTINCT ON (source_id) id,source_id,captured_at "
         "FROM source_releases ORDER BY source_id,captured_at DESC,id DESC), "
@@ -320,6 +329,7 @@ def contact_pages(body, url):
 def publish_identity(conn, store, claim, packet, row, result, artifacts, *, presence_context=None):
     from bizdar.discovery.readiness import record
 
+    directory_gap = False
     if result.get("outcome") == "verified":
         selected = result["identity"]
         capture = next(
@@ -411,7 +421,10 @@ def publish_identity(conn, store, claim, packet, row, result, artifacts, *, pres
                 "reasons": result.get("reasons", []),
                 "recipe_sha256": packet.recipe_sha256,
                 "discovery_method": result.get("discovery_method"),
-                "captured_site_count": len(artifacts),
+                "captured_site_count": sum(discovery_site(str(a.source_url)) for a in artifacts),
+                "captured_directory_count": sum(
+                    not discovery_site(str(a.source_url)) for a in artifacts
+                ),
                 "presence": result.get("presence"),
             },
             reason="Registry/site identity corroboration; contact permission remains separate",
@@ -421,7 +434,14 @@ def publish_identity(conn, store, claim, packet, row, result, artifacts, *, pres
         )
         if result.get("outcome") == "verified":
             record(conn, store, packet.business_id, saved.ref, capture)
-    return result
+        elif presence_context is not None:
+            from bizdar.discovery.directory_presence import record as record_directory
+
+            root, binary, artifact_root, folder = presence_context
+            directory_gap = record_directory(
+                conn, store, root, binary, artifact_root, folder, packet.business_id, saved.ref
+            )
+    return dict(result, directory_website_gap=True) if directory_gap else result
 
 
 def reuse_identity(conn, store, claim, packet):
@@ -674,10 +694,33 @@ def research_once(dsn, root, binary, environment, store, budget, recipe_sha256):
                         return {"outcome": "deferred", "available_at": until.isoformat()}
                 presence_searches = []
                 candidates = list(searched.get("candidates", []))
+                directory_artifact = None
+                declared = None
                 if presence_queries and not registry_website:
+                    from bizdar.discovery.directory_presence import capture_listing
+
+                    directory_artifact, declared, directory_capture = capture_listing(
+                        conn,
+                        store,
+                        root,
+                        binary,
+                        environment,
+                        folder,
+                        budget,
+                        row,
+                        search_request,
+                        searched,
+                    )
+                    if directory_capture is not None:
+                        captures.append(directory_capture)
+                    if directory_artifact is not None:
+                        artifacts.append(directory_artifact)
+                    if declared and declared["state"] == "website":
+                        candidates.insert(0, {"url": declared["url"]})
                     presence_searches.append({"request": search_request, "report": searched})
                     if (
-                        candidates
+                        not (declared and declared["state"] in {"missing", "website"})
+                        and candidates
                         and searched.get("unresponsive_engines") == []
                         and all(not discovery_site(candidate["url"]) for candidate in candidates)
                     ):
@@ -803,6 +846,8 @@ def research_once(dsn, root, binary, environment, store, budget, recipe_sha256):
                     else ["no_first_party_registry_phone_and_owned_name_match"],
                     "checked_at": datetime.now(UTC).isoformat(),
                 }
+                if directory_artifact is not None:
+                    result["directory_artifact_id"] = str(directory_artifact.artifact_id)
                 proof = None if matched else evaluate_presence(row, presence_searches, store)
                 if proof is not None:
                     result.update(presence=proof, presence_searches=presence_searches)
@@ -884,6 +929,7 @@ def research(root: Path, runtime_root: Path, *, businesses=6, wait=True):
         deferred = 0
         superseded = 0
         budget_hold = None
+        next_search_at = None
         while len(results) < businesses:
             outcome = research_once(
                 environment["BIZDAR_DATABASE_URL"],
@@ -906,9 +952,10 @@ def research(root: Path, runtime_root: Path, *, businesses=6, wait=True):
                 continue
             if outcome["outcome"] == "deferred":
                 deferred += 1
+                until = datetime.fromisoformat(outcome["available_at"])
+                next_search_at = min(next_search_at, until) if next_search_at else until
                 if not wait or deferred > businesses * 3:
                     break
-                until = datetime.fromisoformat(outcome["available_at"])
                 delay = max(0, min(35, (until - datetime.now(UTC)).total_seconds() + 0.2))
                 print(
                     f"Research: shared search cooldown, waiting {delay:.1f}s",
@@ -929,12 +976,22 @@ def research(root: Path, runtime_root: Path, *, businesses=6, wait=True):
             "superseded_jobs": superseded,
             "budget_held": budget_hold is not None,
             "budget_available_at": budget_hold,
+            "deferred_searches": deferred,
+            "next_search_at": next_search_at.isoformat() if next_search_at else None,
+            "pending_jobs": conn.execute(
+                "SELECT count(*) AS n FROM jobs WHERE job_type='identity_resolve' "
+                "AND status IN ('pending','running') "
+                "AND extensions->>'identity.recipe_sha256'=%s",
+                (recipe_sha256,),
+            ).fetchone()["n"],
             "search_cache_hits": sum(bool(r.get("search_cache_hit")) for r in results),
             "verified_sites": sum(r["outcome"] == "verified" for r in results),
             "reused_sites": sum(bool(r.get("reused_identity_ref")) for r in results),
             "newly_corroborated_sites": sum(
                 r["outcome"] == "verified" and not r.get("reused_identity_ref") for r in results
             ),
-            "qualified_businesses": 0,
+            "qualified_businesses": sum(
+                bool(r.get("presence") or r.get("directory_website_gap")) for r in results
+            ),
             "results": results,
         }

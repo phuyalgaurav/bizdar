@@ -102,6 +102,23 @@ site observation. Completed audits can still be qualified before the controller
 reports the remaining resource hold. A newer actual contradictory/inconclusive
 audit, changed identity/source, suppression, or expiry can invalidate current proof.
 
+Research intake counts existing pending/running jobs for the current recipe
+before adding work. A batch target is not permission to add another full batch
+to an existing backlog. Deferred search reports retain their actual retry time;
+the controller distinguishes that backlog from missing inputs and wakes at the
+shared cooldown deadline, with a 15-second minimum pause to avoid spinning.
+Normal idle polling and all request/byte/storage guards still apply.
+
+Explicit missing-website listings use a separate proof from website identity.
+The supported iBegin record must name the registered business, corroborate its
+full phone and country, and explicitly show `Website URL: n/a`. A complete
+counter-search must contain two matching listing providers and no company site.
+One supported listing can be captured through the existing Go transport or
+replayed from current retained bytes. A later capture, changed identity/source,
+suppression or one-day expiry removes the finding. The model rank still requires
+a supported model assessment; these directory findings currently have no model
+rank. The card exposes the exact declaration and retained source.
+
 ## First discovery and refresh
 
 Research keeps working after any number of results. A business is first discovered
