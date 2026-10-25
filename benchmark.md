@@ -264,6 +264,78 @@ validation ran concurrently, so timing is not an isolated host-performance
 measurement. No fixture rows entered the live runtime. Raw snapshots, per-stage
 logs, service counts and driver: `data/benchmarks/2026-10-25-build-service-100s/`.
 
+## 2026-10-25 11:50:21 NPT, IFM/K2-Type-0.9B, bafad0824a3a741a610aab1dc6bc1bcbcec456bd
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no frozen independent labels | 22.357 s within 100 s; 0 new businesses/s | N/A — 0 ranked entries and no independent relevance labels |
+
+**All five bounded stage attempts completed. No new useful-lead yield demonstrated.**
+Businesses: 1,390 → 1,390. Current leads: 2 → 2, both existing placeholder
+homepages. New distinct leads: 0. Missing-website findings: 0. New predictions:
+0. One empty ranking was published; it is not a good ranked result.
+Reported new K2 calls: 2; completed assessments with retained model responses:
+2. Assessment counts do not imply the same number of fresh calls.
+
+| Acquisition | Identity research | HTTP audits | Qualification | K2/rank handoff |
+|---|---|---|---|---|
+| 0.547 s | 8.709 s | 0.594 s | 0.440 s | 11.498 s |
+
+Clean checkout, warm existing runtime, ordinary resource guards, no concurrent
+disposable test suite. Allocations: 35/15/18/3/22 s plus snapshot reserve.
+No newly imported cohort was demonstrated through assessment. Retained captures,
+query results and prior work may be reused; their original times and charges
+remain authoritative. Background research was restored after timing. The Pump
+Shop remains excluded. Private raw results: `data/benchmarks/2026-10-25-presence-100s/`.
+
+## 2026-10-25 11:53:44 NPT, IFM/K2-Type-0.9B, e53cdcf14f3a3752a09bffc60ff01d3f3b88ae4b
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no frozen independent labels | 12.339 s within 100 s; 0 new businesses/s | N/A — 0 ranked entries and no independent relevance labels |
+
+**All five bounded stage attempts completed. No new useful-lead yield demonstrated.**
+Businesses: 1,390 → 1,390. Current leads: 2 → 2, both existing placeholder
+homepages. New distinct leads: 0. Missing-website findings: 0. New predictions:
+0. One empty ranking was published; it is not a good ranked result.
+Reported new K2 calls: 2; completed assessments with retained model responses:
+2. Assessment counts do not imply the same number of fresh calls.
+
+| Acquisition | Identity research | HTTP audits | Qualification | K2/rank handoff |
+|---|---|---|---|---|
+| 0.580 s | 4.547 s | 0.381 s | 0.425 s | 5.843 s |
+
+Clean checkout, warm existing runtime, ordinary resource guards, no concurrent
+disposable test suite. Allocations: 35/15/18/3/22 s plus snapshot reserve.
+No newly imported cohort was demonstrated through assessment. Retained captures,
+query results and prior work may be reused; their original times and charges
+remain authoritative. Background research was restored after timing. The Pump
+Shop remains excluded. Private raw results: `data/benchmarks/2026-10-25-presence-v2-100s/`.
+
+## 2026-10-25 11:56:33 NPT, IFM/K2-Type-0.9B, 5f00d37fb9a91af356385b95c198c9e18938f1be
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no frozen independent labels | 21.761 s within 100 s; 0 new businesses/s | N/A — 0 ranked entries and no independent relevance labels |
+
+**Partial run: identity research reached its 15-second stage allocation. No new useful-lead yield demonstrated.**
+Businesses: 1,390 → 1,390. Current leads: 2 → 2, both existing placeholder
+homepages. New distinct leads: 0. Missing-website findings: 0. New predictions:
+0. One empty ranking was published; it is not a good ranked result.
+Reported new K2 calls: 1; completed assessments with retained model responses:
+2. Assessment counts do not imply the same number of fresh calls.
+
+| Acquisition | Identity research | HTTP audits | Qualification | K2/rank handoff |
+|---|---|---|---|---|
+| 0.571 s | 15.022 s (interrupted) | 0.363 s | 0.417 s | 4.811 s |
+
+Clean checkout, warm existing runtime, ordinary resource guards, no concurrent
+disposable test suite. Allocations: 35/15/18/3/22 s plus snapshot reserve.
+No newly imported cohort was demonstrated through assessment. Retained captures,
+query results and prior work may be reused; their original times and charges
+remain authoritative. Background research was restored after timing. The Pump
+Shop remains excluded. Private raw results: `data/benchmarks/2026-10-25-presence-v3-100s/`.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
@@ -310,7 +382,11 @@ failed captures and inconclusive searches are not proof of no website or no
 digital presence. Keep uncertain businesses out of Opportunities. Preserve
 working alternatives as counterevidence. Record current counts separately for
 website-build gaps and confirmed repair prospects. Freeze the qualification
-policy version. Snapshot historical lead business IDs as well as current IDs so
+policy version. For “No website found,” report the policy version, source phone,
+complete name/phone query coverage, matching provider count and visible full-phone
+corroboration. Inspect every raw result for possible company sites; the ten-item
+discovery shortlist cannot establish absence. Keep these findings separate from
+first-party site identity, model ranks and independently labelled accuracy. Snapshot historical lead business IDs as well as current IDs so
 policy changes, expiry and requalification cannot turn an old business into a
 new discovery. Zero current leads fails the primary lead-yield bar.
 

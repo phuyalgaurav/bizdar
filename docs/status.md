@@ -61,7 +61,9 @@ missing-site research merely because they have more diagnostic history.
 
 The Pump Shop remains excluded. Passing these regressions is not an independent
 lead-accuracy measurement. Live K2 creation answers remained unknown; the direct
-Belfast feed returned 404. See [benchmarks](../benchmark.md) for timed live counts
+Belfast feed returned 404. The latest 21.761-second timed attempt kept two existing leads and found no new
+leads; identity research hit its 15-second allocation. This remains an incomplete
+lead-yield result. See [benchmarks](../benchmark.md) for timed live counts
 and coverage limits. Raw logs and evidence stay under ignored `data/`.
 
 ## Remaining product and deployment work
