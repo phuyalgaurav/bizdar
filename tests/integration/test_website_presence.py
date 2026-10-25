@@ -31,7 +31,7 @@ def absence_proof(database, identity_candidate, cached_query):
     conn, _, root, binary, artifact_root, folder, original_request = args
     searches = []
     candidates = [
-        {"url": "https://www.canpages.ca/synthetic", "title": "Synthetic Cafe"},
+        {"url": "https://www.canpages.ca/synthetic-519-217-2389", "title": "Synthetic Cafe"},
         {"url": "https://www.yellowpages.ca/synthetic", "title": "Synthetic Cafe"},
     ]
     for query in queries(row):

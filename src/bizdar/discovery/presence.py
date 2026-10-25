@@ -20,7 +20,7 @@ from bizdar.discovery.identity import (
 )
 from bizdar.discovery.preview import canonical, strict_json
 
-POLICY = "bounded-website-presence-v2"
+POLICY = "bounded-website-presence-v3"
 COUNTRIES = {"CA": "Canada", "US": "United States", "GB": "United Kingdom", "AU": "Australia"}
 LISTING_HOSTS = NON_OFFICIAL_HOSTS - {"google.com", "bing.com"}
 
@@ -50,6 +50,8 @@ def evaluate(row, searches, store, *, now=None):
         return None
     listings = {}
     matched_hosts = set()
+    phone_corroborated = False
+    expected_phone = normalized_phone(row["fields"]["normalized"]["business_phone"], row["country"])
     captured = []
     for expected_query, item in zip(expected, searches, strict=True):
         query_matches = 0
@@ -94,11 +96,17 @@ def evaluate(row, searches, store, *, now=None):
                 query_matches += 1
                 matched_hosts.add(directory)
                 listings.setdefault(directory, {"url": url, "title": title[:500]})
+                text = " ".join(str(result.get(field, "")) for field in ("url", "title", "content"))
+                if any(
+                    normalized_phone(match[0], row["country"]) == expected_phone
+                    for match in re.finditer(r"(?<!\d)\+?\d[\d .()/-]{7,}\d(?!\d)", text)
+                ):
+                    phone_corroborated = True
         if not query_matches:
             return None
     # A single profile or irrelevant directory results do not establish useful
     # coverage. Two distinct listing providers must name this registered business.
-    if len(matched_hosts) < 2:
+    if len(matched_hosts) < 2 or not phone_corroborated:
         return None
     return {
         "version": POLICY,

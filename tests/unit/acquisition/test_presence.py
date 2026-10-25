@@ -40,7 +40,10 @@ def researched():
             "engines": ["brave", "duckduckgo"],
         }
         results = [
-            {"url": "https://www.canpages.ca/synthetic", "title": "Synthetic Plumbing"},
+            {
+                "url": "https://www.canpages.ca/synthetic-519-217-2389",
+                "title": "Synthetic Plumbing",
+            },
             {"url": "https://www.yellowpages.ca/synthetic", "title": "Synthetic Plumbing Inc."},
         ]
         report = {
@@ -158,5 +161,22 @@ def test_registry_result_is_context_but_does_not_replace_two_named_providers(res
     assert evaluate(row, searches, store) is not None
     response["results"] = response["results"][:2]
     for search in searches:
+        search["report"]["artifact"] = store.add(canonical(response))
+    assert evaluate(row, searches, store) is None
+
+
+def test_name_only_matches_cannot_substitute_for_matching_registered_phone(researched):
+    row, searches, store = researched
+    for search in searches:
+        response = {
+            "results": [
+                {
+                    "url": "https://www.canpages.ca/synthetic-212-555-0100",
+                    "title": "Synthetic Plumbing",
+                },
+                {"url": "https://www.yellowpages.ca/synthetic", "title": "Synthetic Plumbing"},
+            ],
+            "unresponsive_engines": [],
+        }
         search["report"]["artifact"] = store.add(canonical(response))
     assert evaluate(row, searches, store) is None

@@ -137,8 +137,8 @@ a phone-only search checks for sites missed by the name query. Both selected
 engines must respond successfully to both searches. Every raw result is checked,
 including results beyond the crawler's ten-candidate discovery shortlist. A
 possible company domain, empty response, single-provider match or unavailable
-engine holds the result. Matching listings from two providers support the precise
-finding “No website found.” The API replays the retained responses, SQL charges,
+engine holds the result. Matching listings from two providers, with the registered full phone visible
+in at least one matching result, support the precise finding “No website found.” The API replays the retained responses, SQL charges,
 current source, identity revision, suppression and one-day expiry before display.
 
 [site_audit.py](../src/bizdar/discovery/site_audit.py) checks the verified entry

@@ -22,7 +22,8 @@ Use the workbench and `bizdar engine status` for current runtime state.
   hidden service navigation and fragment routes. Missing directory fields and
   unsuccessful searches do not qualify absence-of-website leads.
   A separate “No website found” path now requires complete name and phone
-  searches, matching listings from two providers, and no possible company site
+  searches, matching listings from two providers, a visible full registered-phone match,
+  and no possible company site
   anywhere in either raw response. Source, accounting, exact retained responses,
   suppression and one-day expiry are replayed before display. These findings
   currently have no model rank. Search cooldowns preserve pending work.
@@ -42,7 +43,7 @@ Use the workbench and `bizdar engine status` for current runtime state.
 
 ## Latest combined checks
 
-`make check` passed 604 unit tests, lint/format checks, documentation links,
+`make check` passed 605 unit tests, lint/format checks, documentation links,
 29 shared contracts and Go tests/vet. The disposable PostgreSQL suite passed
 300 tests with 14 explicit opt-in skips in 214.93 seconds, including actual pinned
 K2 and an independent recovery peer. Private sparse APFS test storage preserved
