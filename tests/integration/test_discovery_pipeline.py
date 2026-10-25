@@ -1,5 +1,6 @@
 """Real shared-budget and operator-read boundaries of automatic acquisition."""
 
+import hashlib
 import io
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
@@ -70,9 +71,24 @@ def test_completed_catalog_probe_survives_interruption_before_preview(
             report, _, _, rows = pipeline.catalog_checkpoints(*args)
             assert report["events"] == [event] and rows[0]["id"] == job
         assert stages == ["catalog-enqueue", "catalog-enqueue"]
-        _audit(conn, job, "discovery.catalog_preview_enqueued", {"ingestion_jobs": []})
+        policy_hash = hashlib.sha256(
+            (ROOT / "config/discovery/source-policy.v1.json").read_bytes()
+        ).hexdigest()
+        _audit(
+            conn,
+            job,
+            "discovery.catalog_preview_enqueued",
+            {"ingestion_jobs": [], "source_policy_sha256": policy_hash},
+        )
         assert pipeline.catalog_checkpoints(*args)[0] is None
         assert stages[-1] == "catalog-work"
+        # A changed reviewed policy replays committed metadata that was already
+        # previewed under the old policy. It cannot be hidden permanently by an
+        # old completion marker, and it does not refetch that metadata.
+        before = len(stages)
+        report, _, _, rows = pipeline.catalog_checkpoints(*args, source_policy_sha256="f" * 64)
+        assert report["events"] == [event] and rows[0]["id"] == job
+        assert stages[before:] == ["catalog-enqueue"]
 
 
 def test_daily_discovery_restart_does_not_refund_or_enlarge_allowance(database):

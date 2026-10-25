@@ -231,6 +231,39 @@ pending retries, shared budgets, original timestamps and earlier job inputs are
 preserved. Warm services and retained evidence were used. Raw report/driver:
 `data/benchmarks/2026-10-25-continuous-refresh-100s/`.
 
+## 2026-10-25 11:13:31 NPT, IFM/K2-Type-0.9B, 936230196e8eb4a5b1304d28dd1a4065884eac50
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no independent labelled holdout; the two existing homepage problems remain supported | **18.604 s; 2 current website-gap leads; 0 new distinct leads; 2 fresh K2 responses** | N/A — 0 model-ranked entries |
+
+All five bounded stage attempts completed. Acquisition took 2.148 s, identity
+6.119 s, audits 0.484 s, qualification 0.429 s, and score/rank 8.867 s. Businesses
+and source records did not increase; two evidence artifacts and an empty ranking
+run were added. The scoring queue drained. The two new responses in the timer
+were unknown website-repair assessments. Four assessments in the stage summary
+include two earlier creation assessments; they are not four new responses.
+
+The measured code connects explicit placeholder findings to `website_creation`
+instead of assessing every site as repair, and supports both matching measured
+problems in fenced research publication. A separate live preflight sent the two
+real placeholder captures to K2 as creation cases; both responses were unknown.
+The model's confidence threshold was not lowered to manufacture ranked entries.
+The visible evidence-gap list and model-ranked list continue to have distinct
+meanings. No newly imported cohort completed the full pipeline in this run.
+
+The source-policy correction exposed the current direct Belfast catalog's feed
+for real acquisition. Outside the timer, policy-aware replay reached that
+advertised CSV URL, but it returned HTTP 404; no Belfast businesses or leads were
+credited. Previously captured permitted metadata remains replayable after a
+reviewed policy changes. This fixes a coordinator omission, not the dead external
+feed. Source licensing was checked against the current primary catalog record.
+
+Warm services and real retained evidence were used. Disposable database
+validation ran concurrently, so timing is not an isolated host-performance
+measurement. No fixture rows entered the live runtime. Raw snapshots, per-stage
+logs, service counts and driver: `data/benchmarks/2026-10-25-build-service-100s/`.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:

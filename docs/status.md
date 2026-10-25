@@ -40,15 +40,19 @@ Use the workbench and `bizdar engine status` for current runtime state.
 The concrete-website-gap update passed `make check`: 588 unit tests, lint and
 format checks, documentation links, 29 shared contracts, and Go tests/vet.
 
-The disposable PostgreSQL suite passed 289 tests with 14 explicit opt-in skips in
-223.27 seconds, with actual pinned K2 and an independent recovery peer enabled.
+The disposable PostgreSQL suite passed 292 tests with 14 explicit opt-in skips in
+215.31 seconds, with actual pinned K2 and an independent recovery peer enabled.
 The suite ran on a private sparse APFS test volume to retain the ordinary storage
 headroom guard. The first host-temp run hit that guard; it was not a passing run.
 The production guard and resource budgets were not reduced. The subsequent
 stricter placeholder policy also passed 10 focused integration tests and its
 additional unit regressions. Daily refresh/legacy replay passed its broader
 identity suite; lead visibility independent of diagnostic sample limits also
-passed 11 focused API/readiness integration tests.
+passed 11 focused API/readiness integration tests. The service-specific creation/repair
+rank publisher and policy-aware catalog replay passed 19 focused tests and the
+full suite. Live K2 creation checks remained unknown and were not forced into
+rankings. The permitted direct Belfast feed currently returns 404, so it adds
+no business yield.
 
 Regression coverage includes a working main Contact route beside a broken footer
 link, offered phone/email, unchecked and external alternatives, forms, legacy

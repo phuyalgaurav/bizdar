@@ -7,6 +7,13 @@ Read [starter.md](starter.md) for the system map. The source configuration is
 
 ## Acquisition stages
 
+Preview progress and completion are bound to the current source-policy hash.
+When a reviewed rule changes, the coordinator replays already committed catalog
+metadata under the new policy instead of permanently skipping an earlier held
+source. The current direct Belfast catalog identifies Belfast City Council as
+publisher; its rule is distinct from the older UK catalog's OpenDataNI record.
+Both require the declared OGL licence and the approved distribution origin.
+
 `bizdar discover` runs the coordinator in
 [pipeline.py](../src/bizdar/discovery/pipeline.py):
 

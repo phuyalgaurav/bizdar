@@ -247,7 +247,13 @@ def run_cycle(conn, root, runtime, config, options, report, *, expected_signatur
                 "EXISTS(SELECT 1 FROM jobs WHERE job_type='catalog_search' "
                 "AND (status IN ('pending','running') OR (status='succeeded' AND NOT EXISTS "
                 "(SELECT 1 FROM audit_events a WHERE a.action='discovery.catalog_preview_enqueued' "
-                "AND a.entity_id=jobs.id)))) AS catalog_pending"
+                "AND a.entity_id=jobs.id AND a.payload->>'source_policy_sha256'=%s)))) "
+                "AS catalog_pending",
+                (
+                    hashlib.sha256(
+                        (root / "config/discovery/source-policy.v1.json").read_bytes()
+                    ).hexdigest(),
+                ),
             ).fetchone()
             budget = budget_status(conn, config)
             if (
