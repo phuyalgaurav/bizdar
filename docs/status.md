@@ -27,6 +27,12 @@ Use the workbench and `bizdar engine status` for current runtime state.
   anywhere in either raw response. Source, accounting, exact retained responses,
   suppression and one-day expiry are replayed before display. These findings
   currently have no model rank. Search cooldowns preserve pending work.
+  Explicit iBegin `Website URL: n/a` records now have a separate “No website
+  listed” route with scoped name/phone/country matching and a complete
+  counter-search. Retained unresolved captures can qualify without refetching;
+  the source and search-body links remain in the proof for recovery.
+  New research intake is bounded by the current backlog, and cooldown deadlines
+  trigger a bounded retry rather than an unnecessary full idle interval.
   Registered website research no longer requires a registry phone when the
   supplied domain and owned business name independently match.
 - The former Pump Shop target was a false positive for sales qualification: its
@@ -43,9 +49,9 @@ Use the workbench and `bizdar engine status` for current runtime state.
 
 ## Latest combined checks
 
-`make check` passed 605 unit tests, lint/format checks, documentation links,
+`make check` passed 621 unit tests, lint/format checks, documentation links,
 29 shared contracts and Go tests/vet. The disposable PostgreSQL suite passed
-300 tests with 14 explicit opt-in skips in 214.93 seconds, including actual pinned
+317 tests with 14 explicit opt-in skips in 228.16 seconds, including actual pinned
 K2 and an independent recovery peer. Private sparse APFS test storage preserved
 the ordinary storage guard. Production limits and applied migrations 0001–0022
 were unchanged. Source/wheel packaging also passed.

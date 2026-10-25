@@ -43,10 +43,9 @@ def listing_host(url):
     return next((d for d in sorted(LISTING_HOSTS) if domain == d or domain.endswith("." + d)), None)
 
 
-def evaluate(row, searches, store, *, now=None):
+def review_searches(row, searches, store, expected, *, now=None):
     now = now or datetime.now(UTC)
-    expected = queries(row)
-    if not expected or len(searches) != 2:
+    if not expected or len(searches) != len(expected):
         return None
     listings = {}
     matched_hosts = set()
@@ -109,15 +108,21 @@ def evaluate(row, searches, store, *, now=None):
     if len(matched_hosts) < 2 or not phone_corroborated:
         return None
     return {
-        "version": POLICY,
-        "problem": "no_official_website_found",
-        "label": "No website found",
         "checked_at": max(captured).isoformat(),
         "valid_until": (min(captured) + timedelta(days=1)).isoformat(),
         "queries": expected,
         "listings": [listings[k] for k in sorted(listings)],
         "phone": row["fields"]["normalized"]["business_phone"],
     }
+
+
+def evaluate(row, searches, store, *, now=None):
+    review = review_searches(row, searches, store, queries(row), now=now)
+    if review is None:
+        return None
+    return dict(
+        version=POLICY, problem="no_official_website_found", label="No website found", **review
+    )
 
 
 def validate(conn, store, row, searches, root, binary, artifact_root, folder):

@@ -140,3 +140,29 @@ def test_catalog_failure_does_not_starve_retained_site_work(database, cycle, mon
     assert result["acquisition_held"] == {"error_type": "OSError"}
     assert stages == ["audit", "research"]
     assert "private upstream detail" not in str(result)
+
+
+def test_ready_research_backlog_is_not_reported_as_missing_input(
+    database, runtime_roles, repair_prospects, cycle, monkeypatch
+):
+    from datetime import UTC, datetime, timedelta
+
+    retry = (datetime.now(UTC) + timedelta(seconds=30)).isoformat()
+    monkeypatch.setattr(daily, "acquire", lambda *args, **kwargs: None)
+    monkeypatch.setattr(daily, "audit_sites", lambda *args, **kwargs: {"processed": 0})
+    monkeypatch.setattr(
+        daily,
+        "research",
+        lambda *args, **kwargs: {
+            "processed": 0,
+            "enqueued": 0,
+            "pending_jobs": 12,
+            "deferred_searches": 1,
+            "next_search_at": retry,
+        },
+    )
+    run, _ = cycle
+    result = run()
+    assert result["state"] == "batch_limit_reached" and result["batches_completed"] == 2
+    assert result["research_pending_jobs"] == 12 and result["research_next_at"] == retry
+    assert 15 <= daily.cycle_delay(daily.DailyOptions(), result) <= 30
