@@ -103,8 +103,14 @@ Previously unresolved zero-capture records retain preference only within the
 revisit band; they cannot outrank never-checked businesses. An expired placeholder capture cannot
 reuse its longer-lived identity to avoid making a real new website capture.
 
-Before ordinary intake, two retained Canada/Ontario directory queries look for
-explicit missing-website snippets in plumbing and well-drilling listings. Only
+Before ordinary intake, up to two Canada/Ontario directory queries look for
+explicit missing-website snippets. The initial plumbing and well-drilling scopes
+advance to city/trade scopes derived from the current registry. Declared Ontario
+cities or the bounded Ontario-postal address shape choose search scopes only;
+they do not assert location or qualify a lead. Completed scopes are skipped until
+the original response expires, and live hints remain queued across batches.
+An unchanged registry capture or identity-check progress does not restart the
+rotation. Missing city information does not prevent ordinary research. Only
 an unambiguous registry name and full-phone match gets queue priority. The snippet
 does not qualify a lead: the worker still captures the scoped directory field and
 checks the complete business-specific search. Queries use the same SearXNG cache,

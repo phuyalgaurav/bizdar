@@ -5,6 +5,7 @@ import io
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from psycopg.types.json import Jsonb
 from test_daily_delivery import repair_prospects as repair_prospects
 from test_identity_research import identity_candidate as identity_candidate
 from test_identity_research import ingest_snapshot as ingest_snapshot
@@ -69,6 +70,8 @@ def test_discovered_gap_hint_matches_registry_and_never_publishes_a_lead(
             "status": "captured",
             "artifact": {"sha256": artifact.sha256, "byte_count": artifact.byte_count},
             "input_ref": "urn:sha256:" + hashlib.sha256(canonical(request)).hexdigest(),
+            "captured_at": (datetime.now(UTC) - timedelta(minutes=1)).isoformat(),
+            "unresponsive_engines": [],
         }, False
 
     monkeypatch.setattr(research, "search_query", search)
@@ -85,7 +88,7 @@ def test_discovered_gap_hint_matches_registry_and_never_publishes_a_lead(
         )
         assert gap_candidates.discover(*args) == [packet.source_record_id]
         assert gap_candidates.discover(*args) == [packet.source_record_id]
-        assert calls == list(gap_candidates.QUERIES) * 2
+        assert calls == list(gap_candidates.QUERIES)
         assert (
             conn.execute(
                 "SELECT count(*) AS n FROM audit_events "
@@ -121,3 +124,75 @@ def test_gap_candidates_move_to_front_without_duplicating_jobs(database, repair_
             )
             == []
         )
+
+
+def test_query_rotation_reaches_city_then_reuses_hint_without_renewing_search(
+    database,
+    identity_candidate,
+    tmp_path,
+    monkeypatch,
+):
+    store, _, packet, row, *_ = identity_candidate
+    fields = dict(row["fields"])
+    fields["normalized"] = dict(fields["normalized"], city="Ottawa", region="Ontario")
+    at = datetime.now(UTC) - timedelta(hours=2)
+    body = canonical(
+        {
+            "results": [
+                {
+                    "title": "Synthetic Cafe",
+                    "content": "Telephone: 519-217-2389 Website URL: n/a",
+                    "url": "https://www.ibegin.com/directory/ca/ontario/ottawa/synthetic-cafe/",
+                }
+            ]
+        }
+    )
+    artifact = store.put(io.BytesIO(body), max_bytes=4096)
+    calls = []
+
+    def search(*args):
+        request = args[6]
+        calls.append(request["query"])
+        return {
+            "status": "captured",
+            "artifact": {
+                "sha256": artifact.sha256,
+                "byte_count": artifact.byte_count,
+            },
+            "input_ref": "urn:sha256:" + hashlib.sha256(canonical(request)).hexdigest(),
+            "captured_at": at.isoformat(),
+            "unresponsive_engines": [],
+        }, True
+
+    monkeypatch.setattr(research, "search_query", search)
+    with database.connect() as conn:
+        conn.execute(
+            "UPDATE source_records SET fields=%s WHERE id=%s",
+            (Jsonb(fields), packet.source_record_id),
+        )
+        args = (
+            conn,
+            store,
+            ROOT,
+            None,
+            {"BIZDAR_SEARCH_ORIGIN": "http://127.0.0.1:8888"},
+            tmp_path,
+            None,
+            ["CA"],
+        )
+        assert gap_candidates.discover(*args) == [packet.source_record_id]
+        assert gap_candidates.discover(*args, query_limit=0) == [packet.source_record_id]
+        assert calls == list(gap_candidates.QUERIES)
+        for _ in range(2):
+            assert gap_candidates.discover(*args) == [packet.source_record_id]
+        assert calls[:2] == list(gap_candidates.QUERIES)
+        assert len(calls) == 3 and '"ottawa"' in calls[2]
+        checks = conn.execute(
+            "SELECT payload FROM audit_events WHERE action='discovery.gap_query_checked'"
+        ).fetchall()
+        assert len(checks) == 3
+        assert all(
+            datetime.fromisoformat(r["payload"]["valid_until"]) == at + timedelta(days=1)
+            for r in checks
+        )
+        assert conn.execute("SELECT count(*) n FROM predictions").fetchone()["n"] == 0
