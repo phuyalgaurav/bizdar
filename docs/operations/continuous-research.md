@@ -102,6 +102,16 @@ cannot consume every new slot while direct website checks remain untouched.
 Previously unresolved zero-capture records retain preference only within the
 revisit band; they cannot outrank never-checked businesses. An expired placeholder capture cannot
 reuse its longer-lived identity to avoid making a real new website capture.
+
+Before ordinary intake, two retained Canada/Ontario directory queries look for
+explicit missing-website snippets in plumbing and well-drilling listings. Only
+an unambiguous registry name and full-phone match gets queue priority. The snippet
+does not qualify a lead: the worker still captures the scoped directory field and
+checks the complete business-specific search. Queries use the same SearXNG cache,
+SQL allowance and host cooldowns. An unavailable hint search leaves ordinary
+research available. The reviewed N49 `/biz/` pages are treated as directory
+profiles; other N49 paths and unknown company hosts still block absence claims.
+Presence v3 and explicit-directory v1 proofs retain their historical replay rules.
 An unfunded or never-dispatched capture emits a hold without replacing the current
 site observation. Completed audits can still be qualified before the controller
 reports the remaining resource hold. A newer actual contradictory/inconclusive

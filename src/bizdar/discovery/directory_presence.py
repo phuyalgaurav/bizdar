@@ -17,10 +17,13 @@ from bs4 import BeautifulSoup
 from bizdar.contracts.acquisition import EvidenceArtifact
 from bizdar.discovery.identity import host, name_matches, normalized_phone, trading_names
 from bizdar.discovery.pipeline import _audit
+from bizdar.discovery.presence import LEGACY_POLICY as LEGACY_SEARCH_POLICY
+from bizdar.discovery.presence import POLICY as SEARCH_POLICY
 from bizdar.discovery.presence import queries, review_searches
 from bizdar.discovery.preview import canonical, strict_json
 
-POLICY = "explicit-directory-website-gap-v1"
+POLICY = "explicit-directory-website-gap-v2"
+LEGACY_POLICY = "explicit-directory-website-gap-v1"
 DIRECTORY_HOST = "ibegin.com"
 
 
@@ -151,11 +154,13 @@ def head(conn, business_id):
     ).fetchone()
 
 
-def derive(conn, store, root, binary, artifact_root, folder, current):
+def derive(conn, store, root, binary, artifact_root, folder, current, *, policy_version=POLICY):
     from bizdar.discovery.research import registry_record
     from bizdar.discovery.search_cache import validate_report
 
     payload = current["payload"]
+    if policy_version not in {POLICY, LEGACY_POLICY}:
+        raise ValueError("unsupported explicit-directory policy")
     row = registry_record(conn, payload["source_record_id"])
     expected = queries(row)
     if (
@@ -187,7 +192,15 @@ def derive(conn, store, root, binary, artifact_root, folder, current):
         ] + timedelta(seconds=60):
             continue
         validate_report(conn, store, root, binary, artifact_root, folder, request, report)
-        search = review_searches(row, [{"request": request, "report": report}], store, expected[:1])
+        search = review_searches(
+            row,
+            [{"request": request, "report": report}],
+            store,
+            expected[:1],
+            policy_version=LEGACY_SEARCH_POLICY
+            if policy_version == LEGACY_POLICY
+            else SEARCH_POLICY,
+        )
         search_ref = event["ref"]
         break
     if search is None:
@@ -206,7 +219,7 @@ def derive(conn, store, root, binary, artifact_root, folder, current):
         )
         return dict(
             search,
-            version=POLICY,
+            version=policy_version,
             problem="no_website_listed",
             label="No website listed",
             identity_ref=payload["result_ref"],
@@ -307,9 +320,10 @@ def current_reviews(conn, store, root, artifact_root):
 
     rows = conn.execute(
         "SELECT DISTINCT ON(entity_id) entity_id,payload FROM audit_events "
-        "WHERE action='discovery.directory_presence_checked' AND payload->>'version'=%s "
+        "WHERE action='discovery.directory_presence_checked' "
+        "AND payload->>'version'=ANY(%s::text[]) "
         "AND payload->>'outcome'='no_website_listed' ORDER BY entity_id,recorded_at DESC,id DESC",
-        (POLICY,),
+        ([POLICY, LEGACY_POLICY],),
     ).fetchall()
     if not rows:
         return []
@@ -330,7 +344,16 @@ def current_reviews(conn, store, root, artifact_root):
                 if datetime.fromisoformat(proof["valid_until"]) <= datetime.now(UTC):
                     continue
                 if (
-                    derive(conn, store, root, binary, artifact_root, Path(temporary), current)
+                    derive(
+                        conn,
+                        store,
+                        root,
+                        binary,
+                        artifact_root,
+                        Path(temporary),
+                        current,
+                        policy_version=proof["version"],
+                    )
                     != proof
                 ):
                     continue

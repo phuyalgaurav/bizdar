@@ -20,7 +20,8 @@ from bizdar.discovery.identity import (
 )
 from bizdar.discovery.preview import canonical, strict_json
 
-POLICY = "bounded-website-presence-v3"
+POLICY = "bounded-website-presence-v4"
+LEGACY_POLICY = "bounded-website-presence-v3"
 COUNTRIES = {"CA": "Canada", "US": "United States", "GB": "United Kingdom", "AU": "Australia"}
 LISTING_HOSTS = NON_OFFICIAL_HOSTS - {"google.com", "bing.com"}
 
@@ -38,12 +39,16 @@ def queries(row):
     return [f'{name} "{formatted}" {country}', f'"{formatted}" {country}']
 
 
-def listing_host(url):
+def listing_host(url, *, policy_version=POLICY):
     domain = host(url)
+    if policy_version == POLICY and domain == "n49.com" and urlsplit(url).path.startswith("/biz/"):
+        return domain
     return next((d for d in sorted(LISTING_HOSTS) if domain == d or domain.endswith("." + d)), None)
 
 
-def review_searches(row, searches, store, expected, *, now=None):
+def review_searches(row, searches, store, expected, *, now=None, policy_version=POLICY):
+    if policy_version not in {POLICY, LEGACY_POLICY}:
+        raise ValueError("unsupported website-presence policy")
     now = now or datetime.now(UTC)
     if not expected or len(searches) != len(expected):
         return None
@@ -85,7 +90,7 @@ def review_searches(row, searches, store, expected, *, now=None):
         for result in results:
             url = result.get("url", "")
             parts = urlsplit(url)
-            directory = listing_host(url)
+            directory = listing_host(url, policy_version=policy_version)
             if parts.scheme not in {"https", "http"} or parts.username or not directory:
                 return None
             title = result.get("title", "")
@@ -116,16 +121,23 @@ def review_searches(row, searches, store, expected, *, now=None):
     }
 
 
-def evaluate(row, searches, store, *, now=None):
-    review = review_searches(row, searches, store, queries(row), now=now)
+def evaluate(row, searches, store, *, now=None, policy_version=POLICY):
+    review = review_searches(
+        row, searches, store, queries(row), now=now, policy_version=policy_version
+    )
     if review is None:
         return None
     return dict(
-        version=POLICY, problem="no_official_website_found", label="No website found", **review
+        version=policy_version,
+        problem="no_official_website_found",
+        label="No website found",
+        **review,
     )
 
 
-def validate(conn, store, row, searches, root, binary, artifact_root, folder):
+def validate(
+    conn, store, row, searches, root, binary, artifact_root, folder, *, policy_version=POLICY
+):
     from bizdar.discovery.search_cache import validate_report
 
     store.read(row["fields"]["raw_artifact_sha256"], max_bytes=8 << 20)
@@ -135,7 +147,7 @@ def validate(conn, store, row, searches, root, binary, artifact_root, folder):
         validate_report(
             conn, store, root, binary, artifact_root, folder, item["request"], item["report"]
         )
-    return evaluate(row, searches, store)
+    return evaluate(row, searches, store, policy_version=policy_version)
 
 
 def current_reviews(conn, store, root, artifact_root):
@@ -178,6 +190,7 @@ def current_reviews(conn, store, root, artifact_root):
                     binary,
                     artifact_root,
                     Path(temporary),
+                    policy_version=payload["presence"]["version"],
                 )
                 if proof is None or proof != payload["presence"]:
                     continue
