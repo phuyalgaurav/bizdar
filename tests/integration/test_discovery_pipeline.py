@@ -2,12 +2,14 @@
 
 import hashlib
 import io
+import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from test_acquisition_catalogs import acquisition_binary as acquisition_binary
 
 from bizdar.api.data import WorkbenchData
 from bizdar.contracts.jobs import BudgetReservation, JobEnvelope
@@ -89,6 +91,57 @@ def test_completed_catalog_probe_survives_interruption_before_preview(
         report, _, _, rows = pipeline.catalog_checkpoints(*args, source_policy_sha256="f" * 64)
         assert report["events"] == [event] and rows[0]["id"] == job
         assert stages[before:] == ["catalog-enqueue"]
+
+
+def test_preview_replays_saved_bootstrap_after_configuration_changes(
+    database, acquisition_binary, tmp_path, monkeypatch
+):
+    """Actual Go replay rejects a replacement bootstrap, with no network inputs."""
+    from bizdar.platform.config import load_config
+
+    config = load_config(ROOT / "config/runtime.toml")
+    monkeypatch.setattr(
+        pipeline,
+        "load_config",
+        lambda path: SimpleNamespace(
+            storage=SimpleNamespace(min_free_bytes=0, min_free_ratio=0),
+            limits=config.limits,
+            data_directory="data",
+        ),
+    )
+    monkeypatch.setattr(
+        pipeline, "service_environment", lambda *args: {"BIZDAR_DATABASE_URL": database.dsn}
+    )
+    monkeypatch.setattr(pipeline, "crawler_binary", lambda root: acquisition_binary)
+    bootstrap = json.loads((ROOT / "config/catalog-bootstrap/roots.v1.json").read_bytes())
+    bootstrap["roots"][0]["publisher"] = "Synthetic saved publisher"
+    frozen = canonical(bootstrap)
+
+    def checkpoints(binary, root, environment, folder, common, mission, pages, count, store, conn):
+        saved = store.put(io.BytesIO(frozen), max_bytes=1 << 20)
+        report = {
+            "version": "catalog-run-v1",
+            "parser_version": "catalog-parser-v4",
+            "mission_id": str(mission),
+            "bootstrap_sha256": saved.sha256,
+            "started_at": datetime.now(UTC).isoformat(),
+            "completed_at": datetime.now(UTC).isoformat(),
+            "events": [],
+            "pending": 0,
+            "stop_reason": "reachable_frontier_exhausted",
+        }
+        path = folder / "catalog.json"
+        path.write_bytes(canonical(report))
+        return report, path, 0, []
+
+    monkeypatch.setattr(pipeline, "catalog_checkpoints", checkpoints)
+    report = pipeline.acquire(ROOT, tmp_path, catalog_jobs=1)
+    assert report["captured_distributions"] == 0
+    assert report["preview_exit"] == 0
+    folder = tmp_path / "data/discovery" / report["run_id"]
+    assert (folder / "catalog-bootstrap.json").read_bytes() == frozen
+    with database.connect() as conn:
+        assert conn.execute("SELECT count(*) AS n FROM budget_reservations").fetchone()["n"] == 0
 
 
 def test_daily_discovery_restart_does_not_refund_or_enlarge_allowance(database):
