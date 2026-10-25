@@ -59,6 +59,7 @@ def recipe(root: Path, binary: Path) -> str:
                     for path in (
                         "src/bizdar/discovery/identity.py",
                         "src/bizdar/discovery/readiness.py",
+                        "src/bizdar/discovery/presence.py",
                         "src/bizdar/discovery/research.py",
                         "src/bizdar/discovery/search_cache.py",
                         "src/bizdar/discovery/budget_gate.py",
@@ -136,6 +137,7 @@ def enqueue_research(conn, store, recipe_sha256, countries, limit, *, now=None):
         "current_businesses AS (SELECT DISTINCT ON (b.id) r.id AS record_id,"
         "b.id AS business_id,b.canonical_name "
         ",(r.fields->'normalized' ? 'website') AS registry_website "
+        ",COALESCE(r.fields->'normalized'->>'business_phone','')<>'' AS registry_phone "
         "FROM businesses b JOIN source_records r ON r.business_id=b.id "
         "JOIN current_releases rel ON rel.id=r.source_release_id "
         "JOIN source_registry s ON s.id=rel.source_id "
@@ -144,21 +146,28 @@ def enqueue_research(conn, store, recipe_sha256, countries, limit, *, now=None):
         "s.policy_valid_until>clock_timestamp()) "
         "ORDER BY b.id,rel.captured_at DESC,r.id) SELECT record_id,business_id "
         "FROM current_businesses candidate LEFT JOIN LATERAL "
-        "(SELECT max(recorded_at) AS checked_at "
+        "(SELECT recorded_at AS checked_at,payload->>'outcome' AS last_outcome,"
+        "payload->'reasons' AS last_reasons,payload->>'captured_site_count' AS last_captures "
         "FROM audit_events WHERE entity_id=candidate.business_id "
-        "AND action IN ('discovery.identity_checked','discovery.identity_reused')) "
+        "AND action IN ('discovery.identity_checked','discovery.identity_reused') "
+        "ORDER BY recorded_at DESC,id DESC LIMIT 1) "
         "previous ON true "
         "LEFT JOIN LATERAL (SELECT payload FROM audit_events "
         "WHERE entity_id=candidate.business_id AND action='discovery.website_readiness_checked' "
         "ORDER BY recorded_at DESC,id DESC LIMIT 1) readiness ON true "
-        "WHERE NOT EXISTS (SELECT 1 FROM jobs j "
+        "WHERE (registry_website OR registry_phone) AND NOT EXISTS (SELECT 1 FROM jobs j "
         "WHERE j.job_type='identity_resolve' AND j.entity_id=candidate.business_id AND "
         "j.extensions->>'identity.recipe_sha256'=%s AND "
         "j.extensions->>'identity.source_record_id'=candidate.record_id::text "
         "AND (j.status IN ('pending','running') OR j.created_at>=%s)) "
-        "ORDER BY (readiness.payload->>'outcome'='pre_launch' AND "
-        "(readiness.payload->>'valid_until')::timestamptz<=%s) DESC NULLS LAST,"
-        "previous.checked_at ASC NULLS FIRST,registry_website DESC,"
+        "ORDER BY COALESCE((readiness.payload->>'outcome'='pre_launch' AND "
+        "(readiness.payload->>'valid_until')::timestamptz<=%s),false) DESC,"
+        "COALESCE((NOT registry_website AND previous.last_outcome='unresolved' AND "
+        "previous.last_captures='0'),false) DESC,"
+        "COALESCE((NOT registry_website AND previous.last_outcome='unresolved' AND "
+        "previous.last_reasons ? 'no_first_party_registry_phone_and_owned_name_match') "
+        ",false) DESC,"
+        "previous.checked_at ASC NULLS FIRST,registry_website ASC,"
         "canonical_name,business_id LIMIT %s",
         (countries, recipe_sha256, now - timedelta(days=1), now, limit),
     ).fetchall()
@@ -308,7 +317,7 @@ def contact_pages(body, url):
     return links
 
 
-def publish_identity(conn, store, claim, packet, row, result, artifacts):
+def publish_identity(conn, store, claim, packet, row, result, artifacts, *, presence_context=None):
     from bizdar.discovery.readiness import record
 
     if result.get("outcome") == "verified":
@@ -332,6 +341,17 @@ def publish_identity(conn, store, claim, packet, row, result, artifacts):
         )
         if replayed.outcome != "verified" or replayed.model_dump(mode="json") != selected:
             raise ValueError("verified identity does not replay from registry and capture")
+    if result.get("presence") is not None:
+        from bizdar.discovery.presence import validate
+
+        if presence_context is None or result.get("outcome") != "unresolved":
+            raise ValueError("presence proof needs its original search replay context")
+        root, binary, artifact_root, folder = presence_context
+        replayed = validate(
+            conn, store, row, result["presence_searches"], root, binary, artifact_root, folder
+        )
+        if replayed is None or replayed != result["presence"]:
+            raise ValueError("presence proof does not replay")
     body = canonical(result)
     saved = store.put(io.BytesIO(body), max_bytes=256 << 10)
     with conn.transaction():
@@ -392,6 +412,7 @@ def publish_identity(conn, store, claim, packet, row, result, artifacts):
                 "recipe_sha256": packet.recipe_sha256,
                 "discovery_method": result.get("discovery_method"),
                 "captured_site_count": len(artifacts),
+                "presence": result.get("presence"),
             },
             reason="Registry/site identity corroboration; contact permission remains separate",
         )
@@ -469,6 +490,49 @@ def reuse_identity(conn, store, claim, packet):
         "reused_identity_ref": reference,
         "identity": identity.payload["identity"],
     }
+
+
+def search_query(
+    conn, store, root, binary, environment, folder, request, business_id, budget, label
+):
+    from bizdar.discovery.search_cache import retain_search, retained_search
+
+    cached = retained_search(
+        conn, store, root, binary, store_path(environment), folder, request, business_id
+    )
+    if cached is not None:
+        return cached, True
+    path = folder / f"{label}-input.json"
+    path.write_bytes(canonical(request))
+    path.chmod(0o600)
+    require_acquisition_budget(
+        conn,
+        budget,
+        kind="search",
+        requests=len(request["engines"]),
+        byte_allowance=len(request["engines"]) * (8 << 20) + (2 << 20),
+    )
+    report, _, _ = _stage(
+        binary,
+        root,
+        environment,
+        folder,
+        label,
+        [
+            "--search",
+            str(path),
+            "--budget-id",
+            str(budget),
+            "--artifacts",
+            str(store_path(environment)),
+        ],
+    )
+    if report.get("status") == "deferred":
+        return report, False
+    if report.get("status") != "captured":
+        raise OSError("search unavailable")
+    retain_search(conn, store, root, binary, store_path(environment), folder, request, report)
+    return report, False
 
 
 def research_once(dsn, root, binary, environment, store, budget, recipe_sha256):
@@ -558,7 +622,15 @@ def research_once(dsn, root, binary, environment, store, budget, recipe_sha256):
                     [],
                 )
             alias = aliases[-1]
-            query = f'"{alias.replace(chr(34), " ")[:350]}" {row["country"]}'
+            from bizdar.discovery.presence import evaluate as evaluate_presence
+            from bizdar.discovery.presence import queries
+
+            presence_queries = queries(row)
+            query = (
+                presence_queries[0]
+                if presence_queries
+                else f'"{alias.replace(chr(34), " ")[:350]}" {row["country"]}'
+            )
             path = folder / "search-input.json"
             search_request = {
                 "version": "local-business-search-v1",
@@ -572,46 +644,22 @@ def research_once(dsn, root, binary, environment, store, budget, recipe_sha256):
             checks = []
             captures = []
             with _LeaseRenewal(dsn, claim, 180) as renewal:
-                from bizdar.discovery.search_cache import retain_search, retained_search
-
                 if registry_website:
                     searched = {"candidates": [{"url": registry_website}]}
                     cache_hit = False
                 else:
-                    searched = retained_search(
+                    searched, cache_hit = search_query(
                         conn,
                         store,
                         root,
                         binary,
-                        store_path(environment),
+                        environment,
                         folder,
                         search_request,
                         packet.business_id,
+                        budget,
+                        "search",
                     )
-                    cache_hit = searched is not None
-                    if not cache_hit:
-                        require_acquisition_budget(
-                            conn,
-                            budget,
-                            kind="search",
-                            requests=len(search_request["engines"]),
-                            byte_allowance=len(search_request["engines"]) * (8 << 20) + (2 << 20),
-                        )
-                        searched, _, _ = _stage(
-                            binary,
-                            root,
-                            environment,
-                            folder,
-                            "search",
-                            [
-                                "--search",
-                                str(path),
-                                "--budget-id",
-                                str(budget),
-                                "--artifacts",
-                                str(store_path(environment)),
-                            ],
-                        )
                     if searched.get("status") == "deferred":
                         until = datetime.fromisoformat(
                             searched["available_at"].replace("Z", "+00:00")
@@ -624,23 +672,50 @@ def research_once(dsn, root, binary, environment, store, budget, recipe_sha256):
                             available_at=until,
                         )
                         return {"outcome": "deferred", "available_at": until.isoformat()}
-                    if searched.get("status") != "captured":
-                        raise OSError("search unavailable")
-                    if not cache_hit:
-                        retain_search(
+                presence_searches = []
+                candidates = list(searched.get("candidates", []))
+                if presence_queries and not registry_website:
+                    presence_searches.append({"request": search_request, "report": searched})
+                    if (
+                        candidates
+                        and searched.get("unresponsive_engines") == []
+                        and all(not discovery_site(candidate["url"]) for candidate in candidates)
+                    ):
+                        phone_request = dict(search_request, query=presence_queries[1])
+                        phone_search, _ = search_query(
                             conn,
                             store,
                             root,
                             binary,
-                            store_path(environment),
+                            environment,
                             folder,
-                            search_request,
-                            searched,
+                            phone_request,
+                            packet.business_id,
+                            budget,
+                            "phone-search",
                         )
+                        if phone_search.get("status") == "deferred":
+                            until = datetime.fromisoformat(
+                                phone_search["available_at"].replace("Z", "+00:00")
+                            )
+                            queue.fail(
+                                claim.job_id,
+                                claim.lease_token,
+                                kind="search_egress_cooldown",
+                                retryable=True,
+                                available_at=until,
+                            )
+                            return {"outcome": "deferred", "available_at": until.isoformat()}
+                        if phone_search.get("status") == "captured":
+                            presence_searches.append(
+                                {"request": phone_request, "report": phone_search}
+                            )
+                            candidates.extend(phone_search.get("candidates", []))
+                        # A secondary search failure never becomes negative evidence.
                 seen = set()
                 visited_urls = set()
                 matched = None
-                for candidate in searched.get("candidates", []):
+                for candidate in candidates:
                     url = candidate["url"]
                     if not discovery_site(url) or host(url) in seen:
                         continue
@@ -728,7 +803,19 @@ def research_once(dsn, root, binary, environment, store, budget, recipe_sha256):
                     else ["no_first_party_registry_phone_and_owned_name_match"],
                     "checked_at": datetime.now(UTC).isoformat(),
                 }
-                return publish_identity(conn, store, claim, packet, row, result, artifacts)
+                proof = None if matched else evaluate_presence(row, presence_searches, store)
+                if proof is not None:
+                    result.update(presence=proof, presence_searches=presence_searches)
+                return publish_identity(
+                    conn,
+                    store,
+                    claim,
+                    packet,
+                    row,
+                    result,
+                    artifacts,
+                    presence_context=(root, binary, store_path(environment), folder),
+                )
         except AcquisitionBudgetHeld as hold:
             queue.fail(
                 claim.job_id,

@@ -210,6 +210,7 @@ def main() -> None:
                     service_environment(runtime_root, role="reader")["BIZDAR_DATABASE_URL"],
                 ),
                 lambda: daily_service(root, runtime_root, "status"),
+                source_root=root,
             )
             app = create_app(
                 WorkbenchSettings(

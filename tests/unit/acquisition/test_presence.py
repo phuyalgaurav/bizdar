@@ -1,0 +1,145 @@
+"""Absence is a bounded search finding, never inferred from failed transport."""
+
+import copy
+import hashlib
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from bizdar.discovery.presence import evaluate, queries
+from bizdar.discovery.preview import canonical
+
+
+class MemoryStore:
+    def __init__(self):
+        self.bodies = {}
+
+    def read(self, key, **kwargs):
+        return self.bodies[key]
+
+    def add(self, body):
+        key = hashlib.sha256(body).hexdigest()
+        self.bodies[key] = body
+        return {"sha256": key, "byte_count": len(body)}
+
+
+@pytest.fixture
+def researched():
+    row = {
+        "canonical_name": "Synthetic Plumbing Inc.",
+        "country": "CA",
+        "fields": {"normalized": {"business_phone": "(519) 217-2389"}},
+    }
+    store = MemoryStore()
+    searches = []
+    for query in queries(row):
+        request = {
+            "version": "local-business-search-v1",
+            "origin": "http://127.0.0.1:1",
+            "query": query,
+            "engines": ["brave", "duckduckgo"],
+        }
+        results = [
+            {"url": "https://www.canpages.ca/synthetic", "title": "Synthetic Plumbing"},
+            {"url": "https://www.yellowpages.ca/synthetic", "title": "Synthetic Plumbing Inc."},
+        ]
+        report = {
+            "status": "captured",
+            "unresponsive_engines": [],
+            "captured_at": datetime.now(UTC).isoformat(),
+            "input_ref": "urn:sha256:" + hashlib.sha256(canonical(request)).hexdigest(),
+            "candidates": results,
+            "artifact": store.add(canonical({"results": results, "unresponsive_engines": []})),
+        }
+        searches.append({"request": request, "report": report})
+    return row, searches, store
+
+
+def test_complete_name_and_phone_searches_support_only_the_bounded_finding(researched):
+    row, searches, store = researched
+    proof = evaluate(row, searches, store)
+    assert proof["problem"] == "no_official_website_found"
+    assert proof["label"] == "No website found"
+    assert len(proof["listings"]) == 2
+    assert proof["queries"] == ['synthetic plumbing "519-217-2389" Canada', '"519-217-2389" Canada']
+    assert datetime.fromisoformat(proof["valid_until"]) < datetime.now(UTC) + timedelta(days=1)
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "empty",
+        "partial",
+        "partial_raw",
+        "unrelated",
+        "one_provider",
+        "website_at_result_11",
+        "wrong_query",
+        "stale",
+        "phone_missing",
+        "registry_website",
+        "phone_query_unrelated",
+    ],
+)
+def test_ambiguous_missing_or_counterevidence_never_produces_a_lead(researched, case):
+    row, searches, store = researched
+    response = {
+        "results": copy.deepcopy(searches[1]["report"]["candidates"]),
+        "unresponsive_engines": [],
+    }
+    if case == "empty":
+        response["results"] = []
+    elif case == "partial":
+        searches[1]["report"]["unresponsive_engines"] = [["brave", "timeout"]]
+    elif case == "partial_raw":
+        response["unresponsive_engines"] = [["brave", "timeout"]]
+    elif case in {"unrelated", "phone_query_unrelated"}:
+        for result in response["results"]:
+            result["title"] = "Different Business"
+        if case == "unrelated":
+            searches[0]["report"]["artifact"] = store.add(canonical(response))
+    elif case == "one_provider":
+        response["results"][1]["url"] = "https://ca.canpages.ca/other"
+        searches[0]["report"]["artifact"] = store.add(canonical(response))
+    elif case == "website_at_result_11":
+        response["results"] = response["results"] * 5 + [
+            {"url": "https://www.thepumpshop.ca/", "title": "A working business website"}
+        ]
+    elif case == "wrong_query":
+        searches[1]["request"]["query"] = "a different phone"
+    elif case == "stale":
+        searches[1]["report"]["captured_at"] = (datetime.now(UTC) - timedelta(days=2)).isoformat()
+    elif case == "phone_missing":
+        row["fields"]["normalized"] = {}
+    elif case == "registry_website":
+        row["fields"]["normalized"]["website"] = "https://example.com/"
+    searches[1]["report"]["artifact"] = store.add(canonical(response))
+    assert evaluate(row, searches, store) is None
+
+
+def test_corrupt_search_bytes_are_not_accepted(researched):
+    row, searches, store = researched
+    store.bodies[searches[0]["report"]["artifact"]["sha256"]] = b"changed"
+    with pytest.raises(ValueError, match="checksum"):
+        evaluate(row, searches, store)
+
+
+def test_full_country_names_disambiguate_country_from_us_state(researched):
+    row, _, _ = researched
+    assert all("Canada" in query and not query.endswith(" CA") for query in queries(row))
+    row["country"] = "AU"
+    row["fields"]["normalized"]["business_phone"] = "0412 345 678"
+    assert queries(row)[1] == '"0412345678" Australia'
+
+
+def test_third_party_directory_is_never_a_company_site():
+    from bizdar.discovery.identity import discovery_site
+
+    for url in (
+        "https://www.buildzoom.com/contractor/business",
+        "https://nextdoor.com/pages/business/",
+        "https://local.yahoo.com/business",
+        "https://welldrillerfinder.com/places/business/",
+    ):
+        assert not discovery_site(url)
+    assert discovery_site("https://www.thepumpshop.ca/")

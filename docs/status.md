@@ -13,14 +13,19 @@ Use the workbench and `bizdar engine status` for current runtime state.
 - Continuous operation replaces the former three-result daily quota. Catalog
   acquisition commits durable probes, identity research yields on shared search
   cooldowns, and retained captures enter bounded K2 assessment batches. The
-  controller publishes research rankings only after current measured repair
-  qualification and model checks; empty lists remain valid empty results.
+  controller publishes research rankings only after current measured creation
+  or repair qualification and model checks; empty lists remain valid empty results.
 - Website build review leads cover explicit short pre-launch homepages under
   current corroborated identity. They have their own counts and evidence, and
   remain separate from repair qualification and purchase-intent model ranks.
   Current policy excludes functional forms, app controls, embedded products,
   hidden service navigation and fragment routes. Missing directory fields and
   unsuccessful searches do not qualify absence-of-website leads.
+  A separate “No website found” path now requires complete name and phone
+  searches, matching listings from two providers, and no possible company site
+  anywhere in either raw response. Source, accounting, exact retained responses,
+  suppression and one-day expiry are replayed before display. These findings
+  currently have no model rank. Search cooldowns preserve pending work.
   Registered website research no longer requires a registry phone when the
   supplied domain and owned business name independently match.
 - The former Pump Shop target was a false positive for sales qualification: its
@@ -37,44 +42,26 @@ Use the workbench and `bizdar engine status` for current runtime state.
 
 ## Latest combined checks
 
-The concrete-website-gap update passed `make check`: 588 unit tests, lint and
-format checks, documentation links, 29 shared contracts, and Go tests/vet.
+`make check` passed 603 unit tests, lint/format checks, documentation links,
+29 shared contracts and Go tests/vet. The disposable PostgreSQL suite passed
+300 tests with 14 explicit opt-in skips in 214.93 seconds, including actual pinned
+K2 and an independent recovery peer. Private sparse APFS test storage preserved
+the ordinary storage guard. Production limits and applied migrations 0001–0022
+were unchanged. Source/wheel packaging also passed.
 
-The disposable PostgreSQL suite passed 292 tests with 14 explicit opt-in skips in
-215.31 seconds, with actual pinned K2 and an independent recovery peer enabled.
-The suite ran on a private sparse APFS test volume to retain the ordinary storage
-headroom guard. The first host-temp run hit that guard; it was not a passing run.
-The production guard and resource budgets were not reduced. The subsequent
-stricter placeholder policy also passed 10 focused integration tests and its
-additional unit regressions. Daily refresh/legacy replay passed its broader
-identity suite; lead visibility independent of diagnostic sample limits also
-passed 11 focused API/readiness integration tests. The service-specific creation/repair
-rank publisher and policy-aware catalog replay passed 19 focused tests and the
-full suite. Live K2 creation checks remained unknown and were not forced into
-rankings. The permitted direct Belfast feed currently returns 404, so it adds
-no business yield.
+Coverage includes working contact alternatives beside a broken footer link,
+strict placeholder detection, creation/repair score publication, suppression,
+source changes, daily refresh, policy-aware catalog replay, search-accounting
+replay, missing-website counterevidence beyond the discovery shortlist, lease
+fencing and phone-search cooldown recovery. Search country names now distinguish
+Canada from California; directory hosts are excluded from company-site identity.
+The queue coalesces absent priority flags so checked healthy sites cannot outrank
+missing-site research merely because they have more diagnostic history.
 
-Regression coverage includes a working main Contact route beside a broken footer
-link, offered phone/email, unchecked and external alternatives, forms, legacy
-proof exclusion, and restricted SQL publication. Fully checked missing customer
-paths still qualify in synthetic fixtures. These checks establish this exclusion
-behavior, not population lead quality or new useful-business yield.
-
-The new tests exercise identity → score queue → retained assessment → restricted
-rank publication, negative-site exclusion despite a high model score, suppression
-clearing the current list, regional English and unsupported languages, recovery
-of a committed catalog probe, bounded preview resume without repeated downloads,
-and continued site work when acquisition fails. See [benchmarks](../benchmark.md)
-for the separate timed live result and its coverage limits.
-
-The earlier repository integration also verified migration immutability, locked
-packaging in a fresh environment, Go race checks, and actual-model tests. Applied
-migration files remain unchanged; `0022` adds the stricter target predicate.
-Raw outputs remain private under ignored `data/acceptance/`.
-
-The live Pump Shop evidence replays as a working alternative with two offered
-phone/email options. The local UI shows it as “Not a target”; Opportunities
-excludes it. The stricter migration is applied and automatic research is resumed.
+The Pump Shop remains excluded. Passing these regressions is not an independent
+lead-accuracy measurement. Live K2 creation answers remained unknown; the direct
+Belfast feed returned 404. See [benchmarks](../benchmark.md) for timed live counts
+and coverage limits. Raw logs and evidence stay under ignored `data/`.
 
 ## Remaining product and deployment work
 

@@ -1,0 +1,192 @@
+"""Bounded absence-of-website research, separate from verified site identity.
+
+This records what complete name and phone searches actually returned. It never
+turns an empty registry field, failed search, or failed HTTP capture into a lead.
+"""
+
+import hashlib
+import re
+import tempfile
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from bizdar.discovery.identity import (
+    NON_OFFICIAL_HOSTS,
+    host,
+    name_matches,
+    normalized_phone,
+    trading_names,
+)
+from bizdar.discovery.preview import canonical, strict_json
+
+POLICY = "bounded-website-presence-v1"
+COUNTRIES = {"CA": "Canada", "US": "United States", "GB": "United Kingdom", "AU": "Australia"}
+LISTING_HOSTS = NON_OFFICIAL_HOSTS - {
+    "google.com",
+    "bing.com",
+    "ontario.ca",
+    "data.ontario.ca",
+    "canada.ca",
+    "open.canada.ca",
+}
+
+
+def queries(row):
+    phone = normalized_phone(row["fields"]["normalized"].get("business_phone", ""), row["country"])
+    aliases = trading_names(row["canonical_name"])
+    if not phone or not aliases or row["fields"]["normalized"].get("website"):
+        return []
+    # Legal suffixes and exact legal-name quotes can hide the trading name.
+    name = re.sub(r"\b(?:incorporated|limited|inc|ltd|llc)\b\.?", "", aliases[-1], flags=re.I)
+    name = re.sub(r"\s+", " ", name.replace('"', " ")).strip().lower()[:350]
+    formatted = f"{phone[:3]}-{phone[3:6]}-{phone[6:]}" if row["country"] in {"CA", "US"} else phone
+    country = COUNTRIES[row["country"]]
+    return [f'{name} "{formatted}" {country}', f'"{formatted}" {country}']
+
+
+def listing_host(url):
+    domain = host(url)
+    return next((d for d in sorted(LISTING_HOSTS) if domain == d or domain.endswith("." + d)), None)
+
+
+def evaluate(row, searches, store, *, now=None):
+    now = now or datetime.now(UTC)
+    expected = queries(row)
+    if not expected or len(searches) != 2:
+        return None
+    listings = {}
+    matched_hosts = set()
+    captured = []
+    for expected_query, item in zip(expected, searches, strict=True):
+        query_matches = 0
+        request, report = item["request"], item["report"]
+        if (
+            request.get("query") != expected_query
+            or request.get("engines") != ["brave", "duckduckgo"]
+            or report.get("status") != "captured"
+            or report.get("unresponsive_engines") != []
+            or report.get("input_ref")
+            != "urn:sha256:" + hashlib.sha256(canonical(request)).hexdigest()
+        ):
+            return None
+        at = datetime.fromisoformat(report["captured_at"].replace("Z", "+00:00"))
+        if at.tzinfo is None or not now - timedelta(days=1) < at <= now + timedelta(seconds=60):
+            return None
+        captured.append(at)
+        raw = report["artifact"]
+        body = store.read(raw["sha256"], max_bytes=2 << 20)
+        if len(body) != raw["byte_count"] or hashlib.sha256(body).hexdigest() != raw["sha256"]:
+            raise ValueError("presence search checksum differs")
+        response = strict_json(body.decode())
+        results = response.get("results")
+        # Inspect ALL raw results, including any omitted by the ten-candidate
+        # discovery report. An unknown host is counterevidence even if unfetched.
+        if (
+            response.get("unresponsive_engines") != []
+            or not isinstance(results, list)
+            or not results
+        ):
+            return None
+        for result in results:
+            url = result.get("url", "")
+            parts = urlsplit(url)
+            directory = listing_host(url)
+            if parts.scheme not in {"https", "http"} or parts.username or not directory:
+                return None
+            title = result.get("title", "")
+            if not isinstance(title, str):
+                return None
+            if name_matches(row["canonical_name"], title.replace("&", " and ")):
+                query_matches += 1
+                matched_hosts.add(directory)
+                listings.setdefault(directory, {"url": url, "title": title[:500]})
+        if not query_matches:
+            return None
+    # A single profile or irrelevant directory results do not establish useful
+    # coverage. Two distinct listing providers must name this registered business.
+    if len(matched_hosts) < 2:
+        return None
+    return {
+        "version": POLICY,
+        "problem": "no_official_website_found",
+        "label": "No website found",
+        "checked_at": max(captured).isoformat(),
+        "valid_until": (min(captured) + timedelta(days=1)).isoformat(),
+        "queries": expected,
+        "listings": [listings[k] for k in sorted(listings)],
+        "phone": row["fields"]["normalized"]["business_phone"],
+    }
+
+
+def validate(conn, store, row, searches, root, binary, artifact_root, folder):
+    from bizdar.discovery.search_cache import validate_report
+
+    store.read(row["fields"]["raw_artifact_sha256"], max_bytes=8 << 20)
+    if len(searches) != 2:
+        return None
+    for item in searches:
+        validate_report(
+            conn, store, root, binary, artifact_root, folder, item["request"], item["report"]
+        )
+    return evaluate(row, searches, store)
+
+
+def current_reviews(conn, store, root, artifact_root):
+    from bizdar.discovery.pipeline import crawler_binary
+    from bizdar.discovery.research import registry_record
+
+    candidates = conn.execute(
+        "WITH latest AS (SELECT DISTINCT ON(entity_id) entity_id,payload FROM audit_events "
+        "WHERE action='discovery.identity_checked' ORDER BY entity_id,recorded_at DESC,id DESC) "
+        "SELECT entity_id,payload FROM latest WHERE payload->'presence' IS NOT NULL "
+        "AND (payload->'presence'->>'valid_until')::timestamptz>clock_timestamp()"
+    ).fetchall()
+    leads = []
+    if not candidates:
+        return leads
+    binary = crawler_binary(Path(root))
+    with tempfile.TemporaryDirectory(prefix="bizdar-presence-replay-") as temporary:
+        for candidate in candidates:
+            try:
+                payload = candidate["payload"]
+                row = registry_record(conn, payload["source_record_id"])
+                result = strict_json(
+                    store.read(payload["result_ref"][11:], max_bytes=256 << 10).decode()
+                )
+                if (
+                    row["business_id"] != candidate["entity_id"]
+                    or row["identity_revision"] != payload["business_identity_revision"]
+                    or hashlib.sha256(canonical(row["fields"])).hexdigest()
+                    != payload["source_fields_sha256"]
+                    or result.get("outcome") != "unresolved"
+                    or result.get("presence") != payload["presence"]
+                ):
+                    continue
+                proof = validate(
+                    conn,
+                    store,
+                    row,
+                    result["presence_searches"],
+                    Path(root),
+                    binary,
+                    artifact_root,
+                    Path(temporary),
+                )
+                if proof is None or proof != payload["presence"]:
+                    continue
+                leads.append(
+                    dict(
+                        proof,
+                        kind="no_website_review",
+                        business_id=str(row["business_id"]),
+                        canonical_name=row["canonical_name"],
+                        country=row["country"],
+                        display_name=trading_names(row["canonical_name"])[0],
+                        domain=None,
+                        summary={"label": proof["label"]},
+                    )
+                )
+            except (ValueError, OSError, KeyError, TypeError, RuntimeError):
+                continue
+    return sorted(leads, key=lambda lead: (lead["canonical_name"], lead["business_id"]))
