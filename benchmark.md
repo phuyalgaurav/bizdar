@@ -539,6 +539,46 @@ waiting without turning the unknown model response into invented confidence.
 Private proof, job timestamps, original capture checksum and source-check limits:
 `data/benchmarks/2026-10-25-fresh-controller-100s/post-run-new-lead.json`.
 
+## 2026-10-25 14:45:29 NPT, IFM/K2-Type-0.9B, 31d0cea7dce61f0f4d380116e63572402069b9dc
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no frozen independent labels | 57.679 s within the 100 s cap; 4 first-time identity checks, 0 new businesses, 0 new useful leads | N/A — 0 new ranked entries and no independent relevance labels |
+
+**Result: fails new useful-lead yield.** The controller used one RAM-aware pool
+of up to eight I/O workers, streaming completed research into downstream work.
+The live commands completed; a newly acquired cohort did not reach a completed
+model assessment or ranking inside this run. The four existing review leads
+remained visible and are not counted as new output.
+
+| Stage | Time | Result |
+|---|---:|---|
+| Acquisition and ingestion | 1.346 s | Completed; 0 new businesses or source records |
+| One streamed controller cycle | 55.621 s | 4 identity jobs: 2 verified, 2 unresolved; 8 research jobs pending |
+| Snapshots and process overhead | 0.712 s | Final snapshot taken before the deadline |
+
+Businesses stayed at 1,390; source records at 3,906; current concrete-problem
+review leads at 4. Registered artifacts increased by 3. The 100 audit events
+comprised 98 `no_confirmed_fault`, 1 `inconclusive`, and 1 `confirmed_fault`.
+These include retained measurements and do not prove 100 fresh network audits.
+The fault alone did not qualify a lead; working alternatives still exclude the
+Pump Shop. No new prediction, published ranking run, or ranked entry appeared.
+
+The whole-cycle counters report **1 attempted model call**, 1 claimed score job,
+and 4 scoring passes. Independent immutable-result checks found **0 newly
+completed score jobs and 0 new retained model responses** by the final snapshot;
+one job remained pending. Its later completion is outside this benchmark.
+Configured K2 revision: `0648c43e30d20d85b621e3604c397f8af4d5b1de`.
+
+Protocol `warm-live-acquisition-controller-v7` allocated 20/75/5 seconds to
+acquisition/controller/snapshots. The clean tested checkout used `--ram-gb 16
+--workers 8`, with a measured shared peak of 8 active I/O tasks and one serial
+model worker. The RAM value is an admission budget, not an OS memory limit.
+Earlier protocols and cohorts differ, so this is not a paired speedup result.
+Background research was stopped before baseline collection and restored after
+the snapshot. Private driver, logs, snapshots and restoration status are in
+`data/benchmarks/2026-10-25-streamed-controller-100s/`.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
@@ -598,7 +638,10 @@ policy changes, expiry and requalification cannot turn an old business into a
 new discovery. Zero current leads fails the primary lead-yield bar.
 
 For parallel runs, record `--ram-gb`, the worker limit, actual admitted worker
-counts, submitted windows, and whether stages overlap. Do not describe the RAM
+counts, submitted tasks, and whether stages overlap. Count actual shared active
+workers separately from per-stage outstanding futures. Accumulate model counters
+across every scoring pass, and independently count newly completed score jobs
+with retained raw model responses before the final snapshot. Do not describe the RAM
 budget as an OS-enforced memory cap. Freeze the protocol and cohort before a
 paired serial/parallel comparison; warm-cache differences and absent model work
 must not be reported as a concurrency speedup. Wait for the owned engine stop to

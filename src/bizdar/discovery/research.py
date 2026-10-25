@@ -5,8 +5,10 @@ import io
 import os
 import re
 import sys
+import threading
 import time
 from datetime import UTC, date, datetime, timedelta
+from itertools import repeat
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urljoin, urlsplit
@@ -906,7 +908,17 @@ def research_once(dsn, root, binary, environment, store, budget, recipe_sha256):
             }
 
 
-def research(root: Path, runtime_root: Path, *, businesses=6, wait=True, ram_gb=16, workers=8):
+def research(
+    root: Path,
+    runtime_root: Path,
+    *,
+    businesses=6,
+    wait=True,
+    ram_gb=16,
+    workers=8,
+    io_budget=None,
+    on_result=None,
+):
     if not 1 <= businesses <= 50:
         raise ValueError("research batch must contain 1..50 businesses")
     parallel_plan(ram_gb, workers)
@@ -959,49 +971,53 @@ def research(root: Path, runtime_root: Path, *, businesses=6, wait=True, ram_gb=
                     recipe_sha256,
                 )
 
-        with BoundedPool(ram_gb, workers) as pool:
+        with BoundedPool(ram_gb, workers, io_budget=io_budget) as pool:
             while len(results) < businesses:
-                admitted = parallel_plan(ram_gb, pool.plan.workers)
-                outcomes = pool.window(
-                    work, range(min(admitted.workers, businesses - len(results)))
+                paused = False
+
+                halt = threading.Event()
+
+                outcomes = pool.imap(
+                    work, repeat(None), stop=halt.is_set, limit=lambda: businesses - len(results)
                 )
-                if not any(outcome is not None for outcome in outcomes):
-                    break
-                window_deferred = False
                 for outcome in outcomes:
                     if outcome is None:
+                        halt.set()
                         continue
                     if outcome["outcome"] == "budget_held":
                         budget_hold = outcome["available_at"]
+                        halt.set()
                     elif outcome["outcome"] == "superseded":
                         superseded += 1
+                        if superseded >= 100:
+                            halt.set()
                     elif outcome["outcome"] == "deferred":
                         deferred += 1
-                        window_deferred = True
+                        paused = True
+                        halt.set()
                         until = datetime.fromisoformat(outcome["available_at"])
                         next_search_at = min(next_search_at, until) if next_search_at else until
                     else:
                         results.append(outcome)
+                        if on_result is not None:
+                            on_result(outcome)
                         print(
                             f"Research: {len(results)}/{businesses} {outcome['outcome']}",
                             file=sys.stderr,
                             flush=True,
                         )
-                if budget_hold or superseded >= 100:
+                if budget_hold or superseded >= 100 or not paused:
                     break
-                if window_deferred:
-                    if not wait or deferred > businesses * 3:
-                        break
-                    delay = max(
-                        0, min(35, (next_search_at - datetime.now(UTC)).total_seconds() + 0.2)
-                    )
-                    print(
-                        f"Research: shared search cooldown, waiting {delay:.1f}s",
-                        file=sys.stderr,
-                        flush=True,
-                    )
-                    time.sleep(delay)
-                    next_search_at = None
+                if not wait or deferred > businesses * 3:
+                    break
+                delay = max(0, min(35, (next_search_at - datetime.now(UTC)).total_seconds() + 0.2))
+                print(
+                    f"Research: shared search cooldown, waiting {delay:.1f}s",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                time.sleep(delay)
+                next_search_at = None
             resource_plan = pool.report()
         backlog = conn.execute(
             "SELECT count(*) AS n,min(CASE WHEN status='running' THEN lease_until "
