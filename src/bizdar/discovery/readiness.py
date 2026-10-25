@@ -15,7 +15,7 @@ from bs4 import BeautifulSoup
 from bizdar.discovery.identity import host, trading_names
 from bizdar.discovery.pipeline import _audit
 
-POLICY = "website-readiness-review-v1"
+POLICY = "website-readiness-review-v2"
 PLACEHOLDER = re.compile(r"\b(?:coming soon|under construction|launching soon)\b", re.I)
 SOCIAL = {"facebook.com", "instagram.com", "linkedin.com", "x.com", "twitter.com"}
 
@@ -28,6 +28,11 @@ def evaluate(artifact, body):
     if parts.path not in {"", "/"} or parts.query or artifact.mime_type != "text/html":
         return None
     soup = BeautifulSoup(body, "html.parser")
+    # An embedded product, app control or form can provide an operating service
+    # despite a pre-launch heading. Keep these cases out of automatic leads.
+    if soup.find(["form", "button", "iframe"]) or soup.select("[onclick],[role='button']"):
+        return None
+    offered_links = [a.get("href") for a in soup.find_all("a", href=True)]
     for node in soup.select("script,style,noscript,[hidden],[aria-hidden='true']"):
         node.decompose()
     text = re.sub(r"\s+", " ", soup.get_text(" ", strip=True))
@@ -39,13 +44,15 @@ def evaluate(artifact, body):
         return None
     # Feature announcements and temporary banners on an operating product site
     # cannot qualify. Retain phone/email as ways to review the business.
-    for anchor in soup.find_all("a", href=True):
+    for href in offered_links:
         try:
-            target = urlsplit(urljoin(url, anchor["href"]))
+            target = urlsplit(urljoin(url, href))
         except (ValueError, TypeError):
             return None
-        if target.scheme not in {"http", "https"}:
+        if target.scheme in {"tel", "mailto"}:
             continue
+        if target.scheme not in {"http", "https"} or target.fragment:
+            return None
         if host(target.geturl()) != host(url):
             if not any(
                 host(target.geturl()) == d or host(target.geturl()).endswith("." + d)
@@ -63,7 +70,8 @@ def evaluate(artifact, body):
             return None
     return {
         "version": POLICY,
-        "label": "Pre-launch website · review",
+        "label": "Placeholder homepage",
+        "problem": "homepage_not_launched",
         "quote": signals[0],
         "site_artifact_id": str(artifact.artifact_id),
         "website_url": url,
@@ -169,6 +177,7 @@ def current_reviews(conn, store, checks):
                     "domain": host(proof["website_url"]),
                     "website_url": proof["website_url"],
                     "quote": proof["quote"],
+                    "problem": proof["problem"],
                     "source_artifact_id": proof["site_artifact_id"],
                     "checked_at": proof["captured_at"],
                     "valid_until": proof["valid_until"],

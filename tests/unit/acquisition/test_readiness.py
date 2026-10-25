@@ -36,6 +36,12 @@ def artifact(body, url="https://example.com/"):
         "generic_thin_site",
         "social_and_phone",
         "invalid_link",
+        "working_form",
+        "app_button",
+        "embedded_product",
+        "hidden_service_link",
+        "fragment_product_route",
+        "script_product_route",
     ],
 )
 def test_only_small_site_wide_placeholders_become_review_leads(case):
@@ -53,6 +59,18 @@ def test_only_small_site_wide_placeholders_become_review_leads(case):
         body += '<a href="/services">Our Services</a>'
     if case == "invalid_link":
         body += '<a href="https://[">Unknown destination</a>'
+    if case == "working_form":
+        body += '<form action="/apply"><input name="service"><button>Apply</button></form>'
+    if case == "app_button":
+        body += '<button onclick="openApp()">Open app</button>'
+    if case == "embedded_product":
+        body += '<iframe src="https://app.example.com/"></iframe>'
+    if case == "hidden_service_link":
+        body += '<nav hidden><a href="/services">Our services</a></nav>'
+    if case == "fragment_product_route":
+        body += '<a href="#products">Our products</a>'
+    if case == "script_product_route":
+        body += '<a href="javascript:openApp()">Open product</a>'
     if case == "large_site":
         body += "<p>" + ("Working products and services. " * 100) + "</p>"
     if case == "hidden_heading":

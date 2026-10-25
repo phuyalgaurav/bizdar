@@ -36,7 +36,7 @@ or a need to rebuild the entire site.
 | Corroborated identity | Captured first-party website evidence matches the registry business under the identity policy. |
 | Captured evidence | Retained bytes, source, time, and checksums that can be inspected and replayed. |
 | Qualified repair prospect | Current identity plus all known offered customer paths repeatedly missing, without working, direct-contact, or unchecked alternatives. |
-| Website build review lead | A corroborated business has a short pre-launch homepage declaring “Coming Soon” or a similar site-wide placeholder. This is a review opportunity; buying intent is unknown. |
+| Website build lead | A corroborated business has a short placeholder homepage with no offered product/service route, form, app control or embedded product. The concrete gap is an unlaunched website; buying intent is unknown. |
 | Provisional model rank | A reproducible ordering of supported assessments under a declared policy. |
 | Sales eligibility | Current identity, evidence, route, policy, review, and suppression checks permit the proposed action. |
 | Payment outcome | An operator-recorded, attributable monetary event. A score or quote is not a payment. |
