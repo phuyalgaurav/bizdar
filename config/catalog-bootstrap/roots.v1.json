@@ -60,7 +60,7 @@
         "CA"
       ],
       "query_terms": [
-        "title:\"Select Licence and Registration Data\"",
+        "select licence registration",
         "business",
         "contractor"
       ]
