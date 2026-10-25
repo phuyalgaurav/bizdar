@@ -18,6 +18,9 @@ Use the workbench and `bizdar engine status` for current runtime state.
 - Website build review leads cover explicit short pre-launch homepages under
   current corroborated identity. They have their own counts and evidence, and
   remain separate from repair qualification and purchase-intent model ranks.
+  Current policy excludes functional forms, app controls, embedded products,
+  hidden service navigation and fragment routes. Missing directory fields and
+  unsuccessful searches do not qualify absence-of-website leads.
   Registered website research no longer requires a registry phone when the
   supplied domain and owned business name independently match.
 - The former Pump Shop target was a false positive for sales qualification: its
@@ -34,14 +37,16 @@ Use the workbench and `bizdar engine status` for current runtime state.
 
 ## Latest combined checks
 
-The connected-pipeline update passed `make check`: 568 unit tests, lint and
+The concrete-website-gap update passed `make check`: 588 unit tests, lint and
 format checks, documentation links, 29 shared contracts, and Go tests/vet.
 
-The disposable PostgreSQL suite passed 280 tests with 14 explicit opt-in skips in
-212.75 seconds, with actual pinned K2 and an independent recovery peer enabled.
+The disposable PostgreSQL suite passed 286 tests with 14 explicit opt-in skips in
+213.26 seconds, with actual pinned K2 and an independent recovery peer enabled.
 The suite ran on a private sparse APFS test volume to retain the ordinary storage
 headroom guard. The first host-temp run hit that guard; it was not a passing run.
-The production guard and resource budgets were not reduced.
+The production guard and resource budgets were not reduced. The subsequent
+stricter placeholder policy also passed 10 focused integration tests and its
+additional unit regressions.
 
 Regression coverage includes a working main Contact route beside a broken footer
 link, offered phone/email, unchecked and external alternatives, forms, legacy
