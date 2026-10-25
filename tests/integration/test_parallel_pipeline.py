@@ -106,3 +106,20 @@ def test_parallel_audits_publish_with_separate_connections_and_artifact_handles(
             ).fetchone()["n"]
             == 3
         )
+
+
+def test_pending_research_reports_real_queue_deadline_instead_of_idle_sleep(
+    database, repair_prospects, parallel_runtime, monkeypatch
+):
+    store, _ = repair_prospects
+    monkeypatch.setattr(research, "recipe", lambda *args: "b" * 64)
+    with database.connect() as conn:
+        job = research.enqueue_research(conn, store, "b" * 64, ["CA"], 1)[0]
+        deadline = conn.execute(
+            "UPDATE jobs SET available_at=clock_timestamp()+interval '23 seconds' "
+            "WHERE id=%s RETURNING available_at",
+            (job,),
+        ).fetchone()["available_at"]
+    result = research.research(ROOT, parallel_runtime, businesses=1, wait=False, workers=1)
+    assert result["processed"] == 0 and result["pending_jobs"] == 1
+    assert result["next_work_at"] == deadline.isoformat()

@@ -106,7 +106,7 @@ Research intake counts existing pending/running jobs for the current recipe
 before adding work. A batch target is not permission to add another full batch
 to an existing backlog. Deferred search reports retain their actual retry time;
 the controller distinguishes that backlog from missing inputs and wakes at the
-shared cooldown deadline, with a 15-second minimum pause to avoid spinning.
+shared cooldown deadline, with a one-second minimum scheduling pause to avoid spinning.
 Normal idle polling and all request/byte/storage guards still apply.
 
 Explicit missing-website listings use a separate proof from website identity.
@@ -194,3 +194,8 @@ workers and actual submitted window counts. `--workers 1` permits serial runs fo
 comparison. Shared search cooldowns, per-host admission, robots rules and SQL
 budgets remain authoritative across all threads. More threads overlap independent
 work; they cannot shorten a provider's enforced cooldown.
+
+Completed nonempty batches continue after one second instead of taking the idle
+five-minute pause. Pending work uses the queue's actual earliest availability or
+running lease deadline. Provider cooldowns still determine when searches can run;
+a genuinely empty frontier and resource holds retain the configured idle interval.

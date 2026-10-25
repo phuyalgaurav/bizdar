@@ -135,3 +135,23 @@ def test_single_worker_controller_remains_serial(memory, monkeypatch):
     )
     assert calls == ["audit", "deliver", "score", "research"]
     assert not result["parallel"]["stages_overlap"]
+
+
+def test_controller_continues_ready_work_without_the_idle_five_minute_pause():
+    from datetime import UTC, datetime, timedelta
+
+    from bizdar.discovery.daily import DailyOptions, cycle_delay
+
+    options = DailyOptions()
+    now = datetime.now(UTC)
+    assert (
+        cycle_delay(options, {"state": "batch_limit_reached", "last_researched_businesses": 12})
+        == 1
+    )
+    assert cycle_delay(options, {"state": "waiting_for_research_inputs"}) == 300
+    ready = {"research_pending_jobs": 3, "research_next_at": now.isoformat()}
+    assert cycle_delay(options, ready, now=now) == 1
+    ready["research_next_at"] = (now + timedelta(seconds=23)).isoformat()
+    assert cycle_delay(options, ready, now=now) == 23
+    ready["state"] = "budget_held"
+    assert cycle_delay(options, ready, now=now) == 300

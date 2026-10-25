@@ -118,7 +118,7 @@ def test_stale_wrong_host_and_corrupt_captures_are_rejected():
         listing(ROW, captured, body + b"changed")
 
 
-@pytest.mark.parametrize(("offset", "expected"), [(30, 30), (900, 300), (-1, 15)])
+@pytest.mark.parametrize(("offset", "expected"), [(30, 30), (900, 300), (-1, 1)])
 def test_controller_uses_real_cooldown_deadline_without_spinning(offset, expected):
     now = datetime.now(UTC)
     result = {

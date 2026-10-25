@@ -43,7 +43,14 @@ class ControllerStopped(BaseException):
 
 def cycle_delay(options, result, *, now=None):
     """Wake for a real shared-search deadline without turning idle work into a spin loop."""
-    if result.get("state") == "budget_held" or not result.get("research_pending_jobs"):
+    if result.get("state") in {"budget_held", "held"}:
+        return options.interval
+    if not result.get("research_pending_jobs"):
+        # A full useful-work window is a scheduling boundary, not an idle period.
+        if result.get("state") == "batch_limit_reached" and result.get(
+            "last_researched_businesses"
+        ):
+            return 1
         return options.interval
     try:
         retry = datetime.fromisoformat(result["research_next_at"])
@@ -52,7 +59,7 @@ def cycle_delay(options, result, *, now=None):
         remaining = (retry - (now or datetime.now(UTC))).total_seconds()
     except (KeyError, ValueError, TypeError):
         return options.interval
-    return min(options.interval, max(15, remaining))
+    return min(options.interval, max(1, remaining))
 
 
 def code_signature(root):
@@ -397,7 +404,9 @@ def run_cycle(conn, root, runtime, config, options, report, *, expected_signatur
                     result["last_researched_businesses"] = researched["processed"]
                     result["research_budget_held"] = researched.get("budget_held", False)
                     result["research_pending_jobs"] = researched.get("pending_jobs", 0)
-                    result["research_next_at"] = researched.get("next_search_at")
+                    result["research_next_at"] = researched.get("next_work_at") or researched.get(
+                        "next_search_at"
+                    )
                     if audited.get("budget_held") or result["research_budget_held"]:
                         result.update(state="budget_held", budget=budget_status(conn, config))
                         break

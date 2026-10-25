@@ -990,6 +990,12 @@ def research(root: Path, runtime_root: Path, *, businesses=6, wait=True, ram_gb=
                     time.sleep(delay)
                     next_search_at = None
             resource_plan = pool.report()
+        backlog = conn.execute(
+            "SELECT count(*) AS n,min(CASE WHEN status='running' THEN lease_until "
+            "ELSE available_at END) AS next_at FROM jobs WHERE job_type='identity_resolve' "
+            "AND status IN ('pending','running') AND extensions->>'identity.recipe_sha256'=%s",
+            (recipe_sha256,),
+        ).fetchone()
         return {
             "parallel": resource_plan,
             "enqueued": len(ids),
@@ -999,12 +1005,8 @@ def research(root: Path, runtime_root: Path, *, businesses=6, wait=True, ram_gb=
             "budget_available_at": budget_hold,
             "deferred_searches": deferred,
             "next_search_at": next_search_at.isoformat() if next_search_at else None,
-            "pending_jobs": conn.execute(
-                "SELECT count(*) AS n FROM jobs WHERE job_type='identity_resolve' "
-                "AND status IN ('pending','running') "
-                "AND extensions->>'identity.recipe_sha256'=%s",
-                (recipe_sha256,),
-            ).fetchone()["n"],
+            "pending_jobs": backlog["n"],
+            "next_work_at": backlog["next_at"].isoformat() if backlog["next_at"] else None,
             "search_cache_hits": sum(bool(r.get("search_cache_hit")) for r in results),
             "verified_sites": sum(r["outcome"] == "verified" for r in results),
             "reused_sites": sum(bool(r.get("reused_identity_ref")) for r in results),
