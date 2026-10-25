@@ -34,6 +34,7 @@ or a need to rebuild the entire site.
 |---|---|
 | Imported business | A permitted source contains a business record. |
 | Corroborated identity | Captured first-party website evidence matches the registry business under the identity policy. |
+| Corroborated registered business | A current registry record and scoped directory evidence match. `business_verified` does not establish an official website or permission to contact. |
 | Captured evidence | Retained bytes, source, time, and checksums that can be inspected and replayed. |
 | Qualified repair prospect | Current identity plus all known offered customer paths repeatedly missing, without working, direct-contact, or unchecked alternatives. |
 | Website build lead | A corroborated business has a short placeholder homepage with no offered product/service route, form, app control or embedded product. The concrete gap is an unlaunched website; buying intent is unknown. |

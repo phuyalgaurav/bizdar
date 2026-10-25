@@ -31,6 +31,10 @@ Use the workbench and `bizdar engine status` for current runtime state.
   listed” route with scoped name/phone/country matching and a complete
   counter-search. Retained unresolved captures can qualify without refetching;
   the source and search-body links remain in the proof for recovery.
+  The score worker now admits those explicit directory captures for website-creation
+  need research under separate registered-business identity, with original proof
+  expiry and repeated replay checks. Official URL/domain remain empty. The first
+  recorded live run produced unknown assessments and no model-ranked entries.
   New research intake is bounded by the current backlog, and cooldown deadlines
   trigger a bounded retry rather than an unnecessary full idle interval.
   Registered website research no longer requires a registry phone when the
