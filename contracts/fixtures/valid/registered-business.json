@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "extensions": {
+    "synthetic_fixture": true,
+    "bizdar.identity_scope": "registry_directory_business",
+    "bizdar.identity_valid_until": "2026-10-17T00:00:00Z"
+  },
+  "business_id": "00000000-0000-4000-8000-000000000006",
+  "canonical_name": "Synthetic example business",
+  "country": "US",
+  "identity_state": "business_verified",
+  "identity_evidence_refs": [
+    "00000000-0000-4000-8000-000000000008",
+    "00000000-0000-4000-8000-000000000007"
+  ],
+  "artifacts": [
+    {
+      "artifact_id": "00000000-0000-4000-8000-000000000007",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "path": "sha256/aa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "source_url": "https://business.example.org/",
+      "captured_at": "2026-10-16T00:00:00Z",
+      "mime_type": "text/html",
+      "byte_count": 120
+    }
+  ],
+  "missing_fields": [
+    "official_url"
+  ],
+  "official_url": null
+}

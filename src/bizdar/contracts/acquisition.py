@@ -41,7 +41,7 @@ class BusinessEvidence(Message):
     location_id: UUID | None = None
     canonical_name: Annotated[str, Field(min_length=1, max_length=500)]
     country: Country
-    identity_state: Literal["unresolved", "verified", "contradicted"]
+    identity_state: Literal["unresolved", "verified", "contradicted", "business_verified"]
     official_url: HttpUrl | None = None
     identity_evidence_refs: list[UUID]
     artifacts: Annotated[list[EvidenceArtifact], Field(min_length=1)]

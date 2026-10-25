@@ -130,9 +130,13 @@ full phone and country, and explicitly show `Website URL: n/a`. A complete
 counter-search must contain two matching listing providers and no company site.
 One supported listing can be captured through the existing Go transport or
 replayed from current retained bytes. A later capture, changed identity/source,
-suppression or one-day expiry removes the finding. The model rank still requires
-a supported model assessment; these directory findings currently have no model
-rank. The card exposes the exact declaration and retained source.
+suppression or one-day expiry removes the finding. The score producer prioritizes
+these captures for website-creation research under `business_verified` identity,
+with no official URL/domain and no first-party buying intent. Proof is replayed
+before and after inference and before publication; the original expiry is retained.
+A model rank still requires a supported assessment. Both current directory cases
+returned unknown in the recorded live check. The card exposes the exact declaration
+and retained source.
 
 ## First discovery and refresh
 

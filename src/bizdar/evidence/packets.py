@@ -78,7 +78,7 @@ class EvidencePacket(Record):
     business_id: UUID
     canonical_name: str
     language: str
-    identity_state: Literal["unresolved", "verified", "contradicted"]
+    identity_state: Literal["unresolved", "verified", "contradicted", "business_verified"]
     cutoff_at: Timestamp
     observations: Annotated[list[Observation], Field(max_length=8)]
     missing_fields: list[str]
@@ -87,6 +87,9 @@ class EvidencePacket(Record):
     max_age_days: Annotated[int, Field(ge=1, le=365)] = 30
     # Omit absent additive fields to preserve the exact serialized v1/v2 hash inputs.
     official_url: HttpUrl | None = Field(default=None, exclude_if=lambda value: value is None)
+    identity_valid_until: Timestamp | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     captures: list[EvidenceArtifact] = Field(
         default_factory=list, max_length=8, exclude_if=lambda value: not value
     )
@@ -109,6 +112,8 @@ class EvidencePacket(Record):
         ):
             raise ValueError("observation identity/cutoff mismatch")
         if self.policy_version in {"evidence-packet-v1", "evidence-packet-v2"}:
+            if self.identity_state == "business_verified" or self.identity_valid_until is not None:
+                raise ValueError("registered-business identity requires capture provenance")
             if self.official_url or self.captures or self.repeated_spans or self.text_extractors:
                 raise ValueError("legacy packet cannot contain v3 provenance fields")
             return self
@@ -128,6 +133,16 @@ class EvidencePacket(Record):
             raise ValueError("complete packet contains stale capture evidence")
         if (self.identity_state == "verified") != (self.official_url is not None):
             raise ValueError("packet official URL disagrees with identity state")
+        if self.identity_state == "business_verified":
+            if (
+                self.identity_valid_until is None
+                or not self.cutoff_at
+                < self.identity_valid_until
+                <= self.cutoff_at + timedelta(days=1)
+            ):
+                raise ValueError("registered-business proof requires its original bounded expiry")
+        elif self.identity_valid_until is not None:
+            raise ValueError("website identity cannot carry registered-business proof expiry")
         if len({item.quote for item in self.observations}) != len(self.observations):
             raise ValueError("v3 packet contains repeated canonical quotes")
         official = str(self.official_url) if self.official_url else None
@@ -331,6 +346,11 @@ def build_packet(
         coverage_complete=complete,
         max_age_days=max_age_days,
         official_url=business.official_url,
+        identity_valid_until=(
+            business.extensions.get("bizdar.identity_valid_until")
+            if business.identity_state == "business_verified"
+            else None
+        ),
         captures=sorted(business.artifacts, key=lambda artifact: str(artifact.artifact_id)),
         repeated_spans=sorted(
             repeated, key=lambda span: (str(span.observation_id), str(span.artifact_id))

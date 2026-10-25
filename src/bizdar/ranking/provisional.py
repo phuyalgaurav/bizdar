@@ -102,7 +102,10 @@ def rank_provisional(
             reasons.append("suppressed")
         if candidate.operating_state in {"closed", "disputed"}:
             reasons.append("closed_or_disputed")
-        if a.packet.identity_state != "verified" or a.outcome != "supported":
+        if (
+            a.packet.identity_state not in {"verified", "business_verified"}
+            or a.outcome != "supported"
+        ):
             reasons.append("unresolved_identity_or_need")
         if a.prediction.severity == 0:
             reasons.append("no_observed_service_gap")
@@ -112,7 +115,13 @@ def rank_provisional(
             if o.observation_id in a.prediction.evidence_refs
         ):
             reasons.append("stale_at_rank_cutoff")
-        if mode == "sales" and (not candidate.contact_eligible or a.intent == "negative"):
+        if a.packet.identity_valid_until is not None and a.packet.identity_valid_until <= cutoff_at:
+            reasons.append("identity_proof_expired_at_rank_cutoff")
+        if mode == "sales" and (
+            not candidate.contact_eligible
+            or a.intent == "negative"
+            or a.packet.identity_state != "verified"
+        ):
             reasons.append("sales_action_not_eligible")
         if mode == "sales" and a.prediction.severity == 0 and INTENT_TIERS.get(a.intent, 0) == 0:
             reasons.append("no_supported_gap_or_buying_intent")

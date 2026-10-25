@@ -34,6 +34,7 @@ or a need to rebuild the entire site.
 |---|---|
 | Imported business | A permitted source contains a business record. |
 | Corroborated identity | Captured first-party website evidence matches the registry business under the identity policy. |
+| Corroborated registered business | A current registry record and scoped directory evidence match. `business_verified` does not establish an official website or permission to contact. |
 | Captured evidence | Retained bytes, source, time, and checksums that can be inspected and replayed. |
 | Qualified repair prospect | Current identity plus all known offered customer paths repeatedly missing, without working, direct-contact, or unchecked alternatives. |
 | Website build lead | A corroborated business has a short placeholder homepage with no offered product/service route, form, app control or embedded product. The concrete gap is an unlaunched website; buying intent is unknown. |
@@ -93,10 +94,12 @@ inputs and JSON reports.
 The repair path runs acquisition → identity → HTTP audit → qualification →
 delivery. Website creation results come from explicit placeholder homepages or
 bounded searches that find no company website. The controller also submits
-verified website captures to K2 and publishes assessments that pass the matching
-creation or repair evidence gate. Healthy sites and unknown assessments stay out
-of that ranking. Missing-website search findings have no first-party website
-capture and are currently displayed without a model rank. These paths establish
+verified website captures and corroborated explicit directory website gaps to K2,
+then publishes assessments that pass the matching creation or repair evidence
+gate. A directory gap requires a registry identity, matching public business phone,
+the captured missing website field, and a complete retained counter-search.
+Search-only absence findings remain unranked. Healthy sites and unknown assessments stay out
+of the ranking. These paths establish
 a service gap or research finding, not buying intent or permission to contact.
 
 ### 1. Configuration and orchestration
@@ -198,6 +201,13 @@ shares one resident K2 instance between service decisions and schema decisions,
 with bounded queues and deadlines. The catalog ingestion path currently uses
 declarative mappings; a schema-decision endpoint does not imply that every import
 uses model-driven mapping.
+
+For directory gaps, `business_verified` means the registered business is corroborated;
+its official website stays unresolved and its official URL/domain stays empty.
+[The directory handoff](../src/bizdar/discovery/gap_scoring.py) replays the exact proof
+before and after inference and before rank publication. It carries the original
+proof expiry into the prediction. Third-party statements cannot establish buying
+intent, and these predictions qualify only for website-creation need research.
 
 [Provisional ranking](../src/bizdar/ranking/provisional.py) applies eligibility,
 service severity, evidence freshness, and explicit tie-breaks. Sales-mode ordering

@@ -143,5 +143,30 @@
     "contract": "api/cost-event",
     "file": "invalid/cost-without-value.json",
     "valid": false
+  },
+  {
+    "contract": "acquisition/business-evidence",
+    "file": "valid/registered-business.json",
+    "valid": true
+  },
+  {
+    "contract": "acquisition/business-evidence",
+    "file": "invalid/registered-business-website.json",
+    "valid": false
+  },
+  {
+    "contract": "acquisition/business-evidence",
+    "file": "invalid/registered-business-scope.json",
+    "valid": false
+  },
+  {
+    "contract": "acquisition/business-evidence",
+    "file": "invalid/registered-business-refs.json",
+    "valid": false
+  },
+  {
+    "contract": "acquisition/business-evidence",
+    "file": "invalid/registered-business-no-extensions.json",
+    "valid": false
   }
 ]

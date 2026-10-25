@@ -262,6 +262,162 @@ def test_expired_source_job_cannot_publish_derived_directory_lead(directory_cand
     )
 
 
+@pytest.fixture
+def english_directory(directory_candidate):
+    candidate = list(directory_candidate)
+    store, artifact = candidate[1], candidate[6]
+    body = b'<html lang="en-CA"><body>' + BODY + b"</body></html>"
+    saved = store.put(io.BytesIO(body), max_bytes=4096)
+    candidate[6] = artifact.model_copy(
+        update={
+            "sha256": saved.sha256,
+            "path": saved.path,
+            "byte_count": saved.byte_count,
+        }
+    )
+    conn, store, claim, packet, row, result, artifact, context, *_ = candidate
+    retain(candidate)
+    publish_identity(conn, store, claim, packet, row, result, [artifact], presence_context=context)
+    return candidate
+
+
+def test_directory_gap_reaches_restricted_score_and_rank_without_inventing_website(
+    database,
+    runtime_roles,
+    english_directory,
+):
+    from psycopg.conninfo import make_conninfo
+    from test_score_worker import BoundaryBackend
+
+    from bizdar.discovery.intelligence import enqueue_directory_gaps, publish_sites
+    from bizdar.features.assess import ServiceAssessment
+    from bizdar.features.worker import run_once
+
+    conn, store, _, packet, _, _, artifact, context, *_ = english_directory
+    root, _, artifacts, _ = context
+    signature = "e" * 64
+    assert enqueue_directory_gaps(conn, store, root, artifacts, signature, limit=2) == {
+        "enqueued": 1,
+        "identity_held": 0,
+    }
+    assert enqueue_directory_gaps(conn, store, root, artifacts, signature, limit=2)["enqueued"] == 0
+    backend = BoundaryBackend()
+    worker_dsn = make_conninfo(
+        database.dsn, user=runtime_roles.names["worker"], password=runtime_roles.passwords["worker"]
+    )
+    assert run_once(worker_dsn, artifacts, backend, source_root=root)
+    assert backend.calls == 1
+    job = conn.execute("SELECT * FROM jobs WHERE job_type='score'").fetchone()
+    assert job["status"] == "succeeded", job["last_error"]
+    assessed = ServiceAssessment.model_validate_json(
+        store.read(job["result_ref"][11:], max_bytes=256 << 10)
+    )
+    assert assessed.packet.official_url is None
+    assert assessed.packet.identity_state == "business_verified"
+    assert all(not observation.first_party for observation in assessed.packet.observations)
+    assert assessed.intent == "unknown"
+    assert assessed.packet.captures == [artifact]
+    with runtime_roles.connect("worker") as worker:
+        report = publish_sites(
+            conn, worker, store, signature, source_root=root, artifacts=artifacts
+        )
+    assert report["published"] and report["ranked_entries"] == 1, report
+    stored_context = conn.execute("SELECT * FROM prediction_contexts").fetchone()
+    assert stored_context["official_domain"] is None
+    assert stored_context["identity_state"] == "business_verified"
+    assert stored_context["evidence_expires_at"] == assessed.packet.identity_valid_until
+    from bizdar.ranking.provisional import RankCandidate, rank_provisional
+
+    candidate = RankCandidate(assessment=assessed, research_allowed=True, contact_eligible=True)
+    for mode, cutoff in [
+        ("sales", datetime.now(UTC)),
+        ("need", assessed.packet.identity_valid_until),
+    ]:
+        held = rank_provisional(
+            [candidate],
+            run_id=uuid4(),
+            campaign_id=uuid4(),
+            cutoff_at=cutoff,
+            mode=mode,
+        )
+        assert held.entries == []
+    identity = conn.execute(
+        "SELECT payload FROM audit_events WHERE entity_id=%s "
+        "AND action='discovery.identity_checked' "
+        "ORDER BY recorded_at DESC,id DESC LIMIT 1",
+        (packet.business_id,),
+    ).fetchone()
+    assert identity["payload"]["outcome"] == "unresolved"
+    # Losing current proof removes the live research rank; history stays immutable.
+    conn.execute(
+        "UPDATE source_records SET fields=fields||'{\"changed\":true}'::jsonb WHERE id=%s",
+        (packet.source_record_id,),
+    )
+    with runtime_roles.connect("worker") as worker:
+        report = publish_sites(
+            conn, worker, store, signature, source_root=root, artifacts=artifacts
+        )
+    assert report["published"] and report["ranked_entries"] == 0
+
+
+@pytest.mark.parametrize("when", ["before", "during"])
+def test_directory_worker_replays_current_source_before_and_after_model(
+    database,
+    english_directory,
+    when,
+):
+    from test_score_worker import BoundaryBackend
+
+    from bizdar.discovery.intelligence import enqueue_directory_gaps
+    from bizdar.features.worker import run_once
+
+    conn, store, _, packet, _, _, _, context, *_ = english_directory
+    root, _, artifacts, _ = context
+    assert enqueue_directory_gaps(conn, store, root, artifacts, "e" * 64, limit=1)["enqueued"] == 1
+
+    def change():
+        conn.execute(
+            "UPDATE source_records SET fields=fields||'{\"changed\":true}'::jsonb WHERE id=%s",
+            (packet.source_record_id,),
+        )
+
+    if when == "before":
+        change()
+    backend = BoundaryBackend(action=change if when == "during" else None)
+    assert run_once(database.dsn, artifacts, backend, source_root=root)
+    assert backend.calls == (0 if when == "before" else 1)
+    job = conn.execute("SELECT status,result_ref FROM jobs WHERE job_type='score'").fetchone()
+    assert job == {"status": "dead", "result_ref": None}
+
+
+@pytest.mark.parametrize("field", ["official_url", "language", "proof", "scope", "cutoff"])
+def test_directory_score_cannot_claim_website_or_change_admission(english_directory, field):
+    from bizdar.contracts.intelligence import ScoreJobInput
+    from bizdar.discovery.gap_scoring import PROOF_KEY, validate_input
+    from bizdar.discovery.intelligence import enqueue_directory_gaps
+
+    conn, store, *_, context, request, report = english_directory
+    root, _, artifacts, _ = context
+    assert enqueue_directory_gaps(conn, store, root, artifacts, "e" * 64, limit=1)["enqueued"] == 1
+    job = conn.execute("SELECT payload_ref FROM jobs WHERE job_type='score'").fetchone()
+    payload = ScoreJobInput.model_validate_json(
+        store.read(job["payload_ref"][11:], max_bytes=256 << 10)
+    )
+    validate_input(conn, store, root, artifacts, payload)
+    if field == "official_url":
+        payload.business.official_url = "https://www.thepumpshop.ca/"
+    elif field == "language":
+        payload.language = "fr"
+    elif field == "proof":
+        payload.extensions[PROOF_KEY] = "urn:sha256:" + "0" * 64
+    elif field == "scope":
+        payload.business.extensions.clear()
+    else:
+        payload.cutoff_at -= timedelta(seconds=1)
+    with pytest.raises(ValueError):
+        validate_input(conn, store, root, artifacts, payload)
+
+
 def test_new_intake_waits_for_existing_recipe_backlog_to_drain(database, ingest_snapshot, tmp_path):
     from test_acquisition_ingest import queued
 

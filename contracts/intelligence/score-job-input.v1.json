@@ -32,6 +32,41 @@
               "official_url"
             ]
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "identity_state": {
+                "const": "business_verified"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "extensions": {
+                "properties": {
+                  "bizdar.identity_scope": {
+                    "const": "registry_directory_business"
+                  },
+                  "bizdar.identity_valid_until": {
+                    "format": "date-time",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "bizdar.identity_scope",
+                  "bizdar.identity_valid_until"
+                ]
+              },
+              "identity_evidence_refs": {
+                "minItems": 2,
+                "uniqueItems": true
+              }
+            },
+            "required": [
+              "extensions"
+            ]
+          }
         }
       ],
       "properties": {
@@ -79,7 +114,8 @@
           "enum": [
             "unresolved",
             "verified",
-            "contradicted"
+            "contradicted",
+            "business_verified"
           ],
           "title": "Identity State",
           "type": "string"

@@ -49,7 +49,8 @@ The current implementation excludes severity-zero cases in both modes.
 Automatic “Website problem research” scores current placeholder homepages for
 `website_creation` and other corroborated sites for `website_repair`. Ranking
 requires a supported model assessment plus the matching independently replayed
-problem: an unlaunched placeholder homepage for creation, or the stricter blocked
+problem: an unlaunched placeholder homepage or corroborated explicit directory
+website gap for creation, or the stricter blocked
 customer-journey proof for repair. A resumed publication rechecks the problem
 before storing entries. Unknown model answers remain excluded, even when a
 measured problem is visible in Opportunities. Existing repair-only snapshots keep
@@ -57,8 +58,8 @@ their original semantics; neither list establishes purchasing intent.
 
 “No website found” results replay complete name and phone searches against the
 current registry record. They appear in Opportunities with their listing links
-and check time. They currently have no model rank: the automatic score producer
-requires a corroborated first-party website capture. Do not report these results
+and check time. These search-only findings have no model rank; the directory-gap
+handoff additionally requires a captured literal missing-website field. Do not report these results
 as model-ranked entries or purchasing probabilities.
 
 | Mode | Ordering before stable identifiers |
@@ -82,6 +83,14 @@ A rank calculation returns a snapshot. A separate fenced publication worker
 replays assessments and captures and stores relational predictions/entries.
 See [database](database.md). The API reads the saved snapshot; filters and cursor
 pagination preserve its original positions.
+
+An explicit directory website gap can enter website-creation need research with
+`business_verified` identity. This corroborates the registered business without
+claiming an owned website. The official URL/domain stays empty; captured directory
+text remains third-party evidence and buying intent stays unknown. The worker
+and publisher replay the current registry, literal website field, complete
+counter-search, and original proof expiry. Model confidence thresholds still apply.
+Search-only absence findings are not admitted through this path.
 
 A historical rank never authorizes a current sales action. The action gate
 rechecks business/source/identity, evidence, policy, offer, route, review context,
