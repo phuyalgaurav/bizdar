@@ -579,6 +579,81 @@ Background research was stopped before baseline collection and restored after
 the snapshot. Private driver, logs, snapshots and restoration status are in
 `data/benchmarks/2026-10-25-streamed-controller-100s/`.
 
+## 2026-10-25 20:24:03 NPT, IFM/K2-Type-0.9B, dbf32882abc73927f91a4cf6fd20a216d92bcb60
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no frozen independent labels | 40.423 s; 0 new businesses, 0 new useful leads | N/A — 0 new ranked entries and no relevance labels |
+
+**Result: fails useful-lead yield.** Acquisition took 1.144 s; the
+24-business controller cycle took 38.475 s. The catalogue
+request returned HTTP 429 and downloaded no distributions; import and lead counts
+did not change. 1 identity job(s) completed, including
+1 first-time checks. Attempted model calls: 0; new completed
+score jobs and retained model responses: 0. No predictions or ranks appeared.
+
+Both commands returned within the overall 100-second cap, but that does not
+establish successful upstream acquisition or full-cohort completion. Current
+review leads stayed at 4 and are not new results. RAM admission: 16 GiB, worker
+ceiling: 8. The model revision remains
+`0648c43e30d20d85b621e3604c397f8af4d5b1de`.
+Private driver, snapshots, logs and engine-restoration result:
+`data/benchmarks/2026-10-25-licensed-business-intake-100s/`.
+
+## 2026-10-25 20:31:15 NPT, IFM/K2-Type-0.9B, 55f945769e27b04d7ecc27a3489bef71c0b02544
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no frozen independent labels | 53.606 s; 0 new businesses, 0 new useful leads | N/A — 0 new ranked entries and no relevance labels |
+
+**Result: fails useful-lead yield.** Acquisition took 0.766 s; the
+24-business controller cycle took 52.030 s. The catalogue
+request returned HTTP 429 and downloaded no distributions; import and lead counts
+did not change. 4 identity job(s) completed, including
+1 first-time checks. Attempted model calls: 1; new completed
+score jobs and retained model responses: 0. No predictions or ranks appeared.
+
+Both commands returned within the overall 100-second cap, but that does not
+establish successful upstream acquisition or full-cohort completion. Current
+review leads stayed at 4 and are not new results. RAM admission: 16 GiB, worker
+ceiling: 8. The model revision remains
+`0648c43e30d20d85b621e3604c397f8af4d5b1de`.
+Private driver, snapshots, logs and engine-restoration result:
+`data/benchmarks/2026-10-25-licensed-business-intake-100s-r2/`.
+
+## 2026-10-25 20:34:42 NPT, IFM/K2-Type-0.9B, 10c6bd2bf90d005c499a84743fc1d3f27add783a
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no frozen independent labels | 41.125 s; 231 new businesses, 0 new useful leads | N/A — 0 new ranked entries and no relevance labels |
+
+**Result: fails useful-lead yield.** Acquisition took 5.506 s; the
+24-business controller cycle took 34.838 s. One actual source CSV
+was downloaded and fully ingested: 675 rows, 231 new businesses/source records
+and 444 quarantined rows. The business total rose from 1,390 to 1,621. Imported
+rows retain unresolved identity and do not qualify as leads. Four pre-existing
+identity jobs completed; zero new-cohort businesses reached assessment in this
+window. No new predictions, rankings or retained model responses appeared.
+
+The plain-text Ontario catalogue query succeeded; metadata named Government and
+Consumer Services with licence `OGL-ON-1.0`. The earlier quoted query failed.
+The source policy now matches the captured publisher. This run used protocol v9
+with one permitted preview instead of v8's three-preview ceiling.
+
+Both commands returned within the overall 100-second cap, but that does not
+establish successful upstream acquisition or full-cohort completion. Current
+review leads stayed at 4 and are not new results. RAM admission: 16 GiB, worker
+ceiling: 8. The model revision remains
+`0648c43e30d20d85b621e3604c397f8af4d5b1de`.
+Private driver, snapshots, logs and engine-restoration result:
+`data/benchmarks/2026-10-25-licensed-business-intake-100s-r3/`.
+
+These runs allocate 30/65/5 seconds to synchronous production catalogue
+acquisition, one controller cycle, and snapshots. They differ from earlier
+protocols and are not paired speed comparisons. A subsequent local health check
+found no listener on K2's configured port; failed calls do not measure inference
+latency. Model recovery is outside these recorded windows.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
@@ -613,7 +688,9 @@ Do not seed synthetic businesses, invent model inputs, bypass permissions, reset
 budgets, refund uncertain requests, weaken storage guards, contact businesses,
 or count existing records as newly found. Do not replace a missing production
 handoff with a mock. Missing score/rank inputs mean end-to-end coverage is not
-demonstrated. Report model calls separately from model availability.
+demonstrated. Record the actual local model health/revision at baseline and final snapshot.
+Report model calls separately from model availability and completed inference;
+a refused connection or expired model queue is not a successful decision.
 Report successful assessments with a retained model response separately from
 attempted model requests. An empty published list is zero ranked businesses.
 Track whether newly acquired businesses actually reached each downstream stage;
