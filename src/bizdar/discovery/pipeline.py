@@ -139,9 +139,26 @@ def _stage(binary, root, environment, folder, name, arguments):
 
 
 def catalog_checkpoints(
-    binary, root, environment, folder, common, mission_id, pages, count, store, conn
+    binary,
+    root,
+    environment,
+    folder,
+    common,
+    mission_id,
+    pages,
+    count,
+    store,
+    conn,
+    *,
+    source_policy_sha256=None,
 ):
     """Commit each probe and preview its output without waiting for the full frontier."""
+    source_policy_sha256 = (
+        source_policy_sha256
+        or hashlib.sha256(
+            (root / "config/discovery/source-policy.v1.json").read_bytes()
+        ).hexdigest()
+    )
     _stage(
         binary,
         root,
@@ -163,13 +180,14 @@ def catalog_checkpoints(
             "SELECT j.id,j.result_ref,progress.payload AS progress FROM jobs j "
             "LEFT JOIN LATERAL (SELECT payload,recorded_at FROM audit_events "
             "WHERE action='discovery.catalog_preview_progress' AND entity_id=j.id "
+            "AND payload->>'source_policy_sha256'=%s "
             "ORDER BY recorded_at DESC,id DESC LIMIT 1) progress ON true "
             "WHERE j.job_type='catalog_search' "
             "AND j.status='succeeded' AND j.mission_id=%s AND NOT EXISTS "
             "(SELECT 1 FROM audit_events a WHERE a.action='discovery.catalog_preview_enqueued' "
-            "AND a.entity_id=j.id) "
+            "AND a.entity_id=j.id AND a.payload->>'source_policy_sha256'=%s) "
             "ORDER BY progress.recorded_at NULLS FIRST,j.completed_at,j.id LIMIT %s",
-            (mission_id, count),
+            (source_policy_sha256, mission_id, source_policy_sha256, count),
         ).fetchall()
 
     rows, code = pending_previews(), 0
@@ -261,6 +279,9 @@ def acquire(root: Path, runtime_root: Path, *, pages=24, previews=8, jobs=8, cat
             "config_snapshot_ref": store.put(
                 io.BytesIO((root / "config/runtime.toml").read_bytes()), max_bytes=1 << 20
             ).ref,
+            "source_policy_sha256": hashlib.sha256(
+                (root / "config/discovery/source-policy.v1.json").read_bytes()
+            ).hexdigest(),
         }
         _audit(conn, run_id, "discovery.acquisition_started", report)
         before = conn.execute("SELECT count(*) AS n FROM businesses").fetchone()["n"]
@@ -381,6 +402,7 @@ def acquire(root: Path, runtime_root: Path, *, pages=24, previews=8, jobs=8, cat
                     "discovery.catalog_preview_progress",
                     {
                         "run_id": str(run_id),
+                        "source_policy_sha256": preview["policy_sha256"],
                         "preview_run_ref": "urn:sha256:"
                         + hashlib.sha256(canonical(preview)).hexdigest(),
                         "ingestion_jobs": [str(id) for id in ids],
@@ -396,6 +418,7 @@ def acquire(root: Path, runtime_root: Path, *, pages=24, previews=8, jobs=8, cat
                     "discovery.catalog_preview_enqueued",
                     {
                         "run_id": str(run_id),
+                        "source_policy_sha256": preview["policy_sha256"],
                         "ingestion_jobs": [str(id) for id in ids],
                     },
                 )

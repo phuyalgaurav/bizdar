@@ -18,7 +18,14 @@ failed fetch or inconclusive search does not establish that a business has no
 website or no digital presence, and does not qualify it for Opportunities.
 
 These leads are separate from confirmed repair delivery and model-ranked service
-assessments. Confirmed repairs appear first, followed by build reviews ordered by
+assessments. Automatic scoring selects `website_creation` for a current
+placeholder homepage and `website_repair` otherwise. Model-ranked research
+publication requires both a supported assessment and the matching service's
+current measured gap. Publication rechecks that gate after a queued job resumes.
+An unknown model assessment does not become a ranked entry; no buying probability
+is invented. The combined list is named “Website problem research”; historical
+repair-only lists retain their original meaning. Confirmed repairs appear first,
+followed by build reviews ordered by
 business name; that order is not a purchase-probability ranking. The API exposes
 `confirmed_repair_count` and `website_build_review_count` separately. Build reviews
 expire after one day and disappear on changed identity/source, suppression, or

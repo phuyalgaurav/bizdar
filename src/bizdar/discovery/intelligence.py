@@ -19,6 +19,8 @@ from bizdar.contracts.registry import validate_message
 from bizdar.discovery.delivery import qualify_repair
 from bizdar.discovery.pipeline import NAMESPACE, _audit
 from bizdar.discovery.preview import canonical
+from bizdar.discovery.readiness import POLICY as READINESS_POLICY
+from bizdar.discovery.readiness import evaluate as evaluate_readiness
 from bizdar.discovery.site_audit import current_identity
 from bizdar.features.assess import ServiceAssessment, validate_assessment
 from bizdar.features.worker import prepare_evidence, run_once
@@ -32,8 +34,9 @@ from bizdar.platform.ranks import RankPublicationInput, enqueue_rank_publication
 from bizdar.platform.services import service_environment
 from bizdar.ranking.provisional import RankCandidate, rank_provisional
 
-CAMPAIGN_ID = uuid5(NAMESPACE, "automatic-website-repair-research")
-POLICY = "automatic-repair-intelligence-v1"
+LEGACY_CAMPAIGN_ID = uuid5(NAMESPACE, "automatic-website-repair-research")
+CAMPAIGN_ID = uuid5(NAMESPACE, "automatic-website-gap-research")
+POLICY = "automatic-website-gap-intelligence-v2"
 
 
 def recipe(root, config):
@@ -46,6 +49,7 @@ def recipe(root, config):
                     name: hashlib.sha256((root / name).read_bytes()).hexdigest()
                     for name in (
                         "src/bizdar/discovery/intelligence.py",
+                        "src/bizdar/discovery/readiness.py",
                         "src/bizdar/features/worker.py",
                         "src/bizdar/features/assess.py",
                         "src/bizdar/evidence/extract.py",
@@ -71,8 +75,13 @@ def enqueue_sites(conn, store, recipe_sha256, *, limit):
         "AND h.action='discovery.score_input_held' "
         "AND h.recorded_at>clock_timestamp()-interval '1 hour' "
         "AND h.payload->>'identity_ref'=i.payload->>'result_ref' "
-        "AND h.payload->>'recipe_sha256'=%s) ORDER BY recorded_at DESC,entity_id LIMIT %s",
-        (recipe_sha256, recipe_sha256, max(50, limit * 10)),
+        "AND h.payload->>'recipe_sha256'=%s) ORDER BY EXISTS(SELECT 1 FROM audit_events r "
+        "WHERE r.entity_id=i.entity_id AND r.action='discovery.website_readiness_checked' "
+        "AND r.payload->>'identity_ref'=i.payload->>'result_ref' "
+        "AND r.payload->>'version'=%s AND r.payload->>'outcome'='pre_launch' "
+        "AND (r.payload->>'valid_until')::timestamptz>clock_timestamp()) DESC,"
+        "recorded_at DESC,entity_id LIMIT %s",
+        (recipe_sha256, recipe_sha256, READINESS_POLICY, max(50, limit * 10)),
     ).fetchall()
     queued, held = [], 0
     for row in rows:
@@ -101,10 +110,16 @@ def enqueue_sites(conn, store, recipe_sha256, *, limit):
         # BCP-47 regional English tags (including en-CA) use the English policy.
         if language.split("-", 1)[0] == "en":
             language = "en"
+        readiness = evaluate_readiness(identity.artifact, identity.body)
+        service = (
+            "website_creation"
+            if readiness and datetime.fromisoformat(readiness["valid_until"]) > datetime.now(UTC)
+            else "website_repair"
+        )
         active = conn.execute(
-            "SELECT id FROM opportunities WHERE business_id=%s AND service='website_repair' "
+            "SELECT id FROM opportunities WHERE business_id=%s AND service=%s "
             "AND location_id IS NULL AND state='active'",
-            (identity.business_id,),
+            (identity.business_id, service),
         ).fetchone()
         payload = ScoreJobInput(
             schema_version="1.0",
@@ -126,9 +141,9 @@ def enqueue_sites(conn, store, recipe_sha256, *, limit):
             opportunity_id=(
                 active["id"]
                 if active
-                else uuid5(NAMESPACE, "repair-research:" + str(identity.business_id))
+                else uuid5(NAMESPACE, service + "-research:" + str(identity.business_id))
             ),
-            service="website_repair",
+            service=service,
             language=language,
             cutoff_at=row["recorded_at"],
             extensions={"identity_ref": identity.payload["result_ref"]},
@@ -175,6 +190,37 @@ def enqueue_sites(conn, store, recipe_sha256, *, limit):
     return {"enqueued": len(queued), "identity_held": held}
 
 
+def qualify_service(conn, store, business_id, service):
+    """Select the service's measured gap independently of its model assessment."""
+    if service == "website_creation":
+        identity = current_identity(conn, store, business_id)
+        proof = evaluate_readiness(identity.artifact, identity.body)
+        if not proof or datetime.fromisoformat(proof["valid_until"]) <= datetime.now(UTC):
+            raise ValueError("a current placeholder homepage is required")
+        root = conn.execute(
+            "WITH RECURSIVE ancestry AS (SELECT id,parent_id FROM businesses WHERE id=%s "
+            "UNION SELECT b.id,b.parent_id FROM businesses b JOIN ancestry a ON b.id=a.parent_id) "
+            "SELECT id FROM ancestry WHERE parent_id IS NULL",
+            (business_id,),
+        ).fetchone()
+        if root is None:
+            raise ValueError("business account is unavailable")
+        return dict(proof, identity_ref=identity.payload["result_ref"]), {
+            "account_id": str(root["id"])
+        }
+    if service != "website_repair":
+        raise ValueError("automatic research does not qualify this service")
+    event = conn.execute(
+        "SELECT id,entity_id,payload FROM audit_events WHERE action='discovery.site_audited' "
+        "AND entity_id=%s ORDER BY recorded_at DESC,id DESC LIMIT 1",
+        (business_id,),
+    ).fetchone()
+    if event is None:
+        raise ValueError("repair proof is unavailable")
+    _, context = qualify_repair(conn, store, event)
+    return {"result_ref": event["payload"]["result_ref"]}, context
+
+
 def publish_pending(conn, worker, store):
     """Resume queued publication before producing another snapshot of the same cohort."""
     for _ in range(2):
@@ -192,17 +238,18 @@ def publish_pending(conn, worker, store):
                 "intelligence/rank-snapshot",
                 json.loads(store.read(manifest.snapshot_ref[11:], max_bytes=8 << 20)),
             )
-            if snapshot.campaign_id == CAMPAIGN_ID:
+            if snapshot.campaign_id in {CAMPAIGN_ID, LEGACY_CAMPAIGN_ID}:
                 for entry in snapshot.entries:
-                    event = conn.execute(
-                        "SELECT id,entity_id,payload FROM audit_events "
-                        "WHERE action='discovery.site_audited' AND entity_id=%s "
-                        "ORDER BY recorded_at DESC,id DESC LIMIT 1",
-                        (entry.business_id,),
+                    opportunity = conn.execute(
+                        "SELECT service FROM opportunities WHERE id=%s AND business_id=%s",
+                        (entry.opportunity_id, entry.business_id),
                     ).fetchone()
-                    if event is None:
-                        raise ValueError("repair proof is unavailable")
-                    qualify_repair(conn, store, event)
+                    if opportunity is None or (
+                        snapshot.campaign_id == LEGACY_CAMPAIGN_ID
+                        and opportunity["service"] != "website_repair"
+                    ):
+                        raise ValueError("automatic research opportunity differs")
+                    qualify_service(conn, store, entry.business_id, opportunity["service"])
             publish_rank(worker, claim, store)
         except (ValueError, OSError) as error:
             queue.fail(
@@ -240,26 +287,31 @@ def publish_sites(conn, worker, store, recipe_sha256):
                 or assessed.packet.captures != [identity.artifact]
             ):
                 raise ValueError("assessment business differs")
-            event = conn.execute(
-                "SELECT id,entity_id,payload FROM audit_events "
-                "WHERE action='discovery.site_audited' AND entity_id=%s "
-                "ORDER BY recorded_at DESC,id DESC LIMIT 1",
-                (identity.business_id,),
-            ).fetchone()
+            requested = validate_message(
+                "intelligence/score-job-input",
+                json.loads(store.read(row["payload_ref"][11:], max_bytes=256 << 10)),
+            )
+            if (
+                requested.service != assessed.prediction.service
+                or requested.opportunity_id != assessed.prediction.opportunity_id
+            ):
+                raise ValueError("assessment service differs from its admitted job")
             eligible = False
             context = None
-            if event:
-                try:
-                    _, context = qualify_repair(conn, store, event)
-                    eligible = True
-                except ValueError:
-                    pass
+            proof = None
+            try:
+                proof, context = qualify_service(
+                    conn, store, identity.business_id, requested.service
+                )
+                eligible = True
+            except ValueError:
+                pass
             cohort.append(
                 [
                     str(row["id"]),
                     row["result_ref"],
                     eligible,
-                    event["payload"].get("result_ref") if event else None,
+                    proof,
                 ]
             )
             if not conn.execute(
@@ -277,15 +329,16 @@ def publish_sites(conn, worker, store, recipe_sha256):
                         "outcome": assessed.outcome,
                         "model_exercised": assessed.raw_decision is not None,
                         "severity": assessed.prediction.severity,
+                        "service": assessed.prediction.service,
                     },
                     reason="Retained K2 assessment; qualification and contact remain separate",
                 )
             if not eligible:
                 continue
             conn.execute(
-                "INSERT INTO opportunities(id,business_id,service) VALUES (%s,%s,'website_repair') "
+                "INSERT INTO opportunities(id,business_id,service) VALUES (%s,%s,%s) "
                 "ON CONFLICT DO NOTHING",
-                (assessed.prediction.opportunity_id, identity.business_id),
+                (assessed.prediction.opportunity_id, identity.business_id, requested.service),
             )
             candidates.append(
                 RankCandidate(
@@ -316,7 +369,7 @@ def publish_sites(conn, worker, store, recipe_sha256):
         }
     # Research lists do not require an invented commercial offer or outreach channel.
     conn.execute(
-        "INSERT INTO campaigns(id,name) VALUES (%s,'Website repair research') "
+        "INSERT INTO campaigns(id,name) VALUES (%s,'Website problem research') "
         "ON CONFLICT DO NOTHING",
         (CAMPAIGN_ID,),
     )

@@ -44,6 +44,20 @@
       "policy_evidence_url": "https://open.canada.ca/en/open-government-licence-canada",
       "valid_until": "2027-01-21T00:00:00Z",
       "attribution_notice": "Contains information licensed under the Open Government Licence - Canada. Source: FINTRAC. Research only; personal information and third-party rights are excluded. Registration is not endorsement or a verified trading, financial fitness, website-identity or contact-permission claim."
+    },
+    {
+      "id": "uk-opendatani-direct-belfast-ogl-research-2026-10",
+      "catalog_origin": "https://admin.opendatani.gov.uk",
+      "publisher": "Belfast City Council",
+      "license_ids": [
+        "uk-ogl"
+      ],
+      "distribution_origins": [
+        "https://www.belfastcity.gov.uk"
+      ],
+      "policy_evidence_url": "https://admin.opendatani.gov.uk/dataset/food-premise-hygiene-ratings",
+      "valid_until": "2027-01-21T00:00:00Z",
+      "attribution_notice": "Contains public sector information licensed under the Open Government Licence v3.0. Source: Belfast City Council via OpenDataNI. Research only; personal data and third-party rights are excluded. No endorsement, verified current trading status or permission to contact is implied."
     }
   ]
 }
