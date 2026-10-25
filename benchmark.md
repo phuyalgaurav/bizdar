@@ -778,6 +778,48 @@ buying intent or a commercial-quality percentage. The Pump Shop remained exclude
 Private inputs, snapshots, logs, new-lead source check and restoration receipt:
 `data/benchmarks/2026-10-25-gap-first-100s/`.
 
+## 2026-10-26 02:40:32 NPT, IFM/K2-Type-0.9B, 8bf83c95e460fc8a2ce9c8bc60dcbbda5aa8069f
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no independent held-out labels | 17.821 s for the normal controller; 0 new businesses and 0 new distinct leads | N/A — 0 ranked entries and no independent ordered relevance labels |
+
+**Result: the directory-to-model handoff runs, but the useful-yield and ranking
+bars still fail.** The controller completed with `budget_held`; discovery stayed
+within the existing acquisition byte allowance. It submitted the two current
+explicit directory gaps to the real local K2 service. Inside the timer one job
+completed with a retained model response and `unknown` assessment; the other
+inference attempt failed and remained pending for its normal retry. Two model
+calls were attempted. One empty rank snapshot was published; an empty snapshot
+is not a good ranking.
+
+| Count | Before | After | Change |
+|---|---:|---:|---:|
+| Distinct businesses | 1,680 | 1,680 | 0 |
+| Source records | 5,577 | 5,577 | 0 |
+| Predictions / ranked entries | 0 / 0 | 0 / 0 | 0 / 0 |
+| Completed directory score jobs | 0 | 1 | +1 |
+| Newly discovered distinct useful leads | — | — | 0 |
+
+Protocol `live-retained-directory-score-v13`; clean checkout; warm retained
+registry/search/directory captures; 16 GiB RAM budget and eight shared I/O workers.
+No network allowances or job attempts were reset or enlarged. The timed scope
+includes baseline and final SQL snapshots; report analysis is outside it. The
+17.821 s run is not a fresh acquisition-to-new-lead benchmark and is not directly
+comparable to the earlier 91.387 s discovery run.
+
+After the measured window, the pending job completed on its normal retry and
+also returned `unknown`. Neither result establishes buying intent or supports a
+model rank under the unchanged confidence gates. The handoff distinguishes a
+corroborated registered business (`business_verified`) from an owned website;
+official URL/domain remain empty, third-party evidence remains third-party, and
+original counter-search proof expiry carries through to ranking.
+
+Validation: 688 unit tests, 341 disposable PostgreSQL integration tests (14
+explicit skips), 34 Python/Go contract fixtures, Go tests/vet, documentation checks,
+and source/wheel build. Private receipts:
+`data/benchmarks/2026-10-26-directory-score-100s/`.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
@@ -867,6 +909,10 @@ model's own output, rule compliance, or passing unit tests as ground truth.
 If labels or ranked outputs are absent, write N/A and the reason; do not invent a
 percentage or turn an empty output into 100% accuracy. Keep development regression
 examples separate from held-out quality measurements.
+For explicit directory gaps, separately count jobs enqueued, inference attempts,
+retained responses, unknown assessments, and nonempty published need ranks. A
+verified registered business is not a verified official website. An empty rank
+snapshot and a later retry outside the measured window cannot pass that window.
 
 Use this entry format:
 DATE/TIME NPT, Model, full tested commit hash
