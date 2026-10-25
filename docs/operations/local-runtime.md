@@ -72,6 +72,11 @@ Otherwise foreground serving uses `--model-directory models/k2-type-0.9b`.
 Do not run both model launchers on the same port. A separately located runtime
 is still supported with an explicit `--runtime-root /path/to/runtime`.
 
+Search transport updates require `services up` to rebuild/recreate the owned
+SearXNG container. Readiness checks its bounded profile without running a provider
+query. An older image is held before a search reservation, while valid retained
+v1 captures remain usable. PostgreSQL/Valkey data and daily allowances are not reset.
+
 ## Readiness and shutdown
 
 ```sh

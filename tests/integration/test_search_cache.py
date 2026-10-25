@@ -22,6 +22,7 @@ from bizdar.discovery.search_cache import (
 )
 from bizdar.platform.artifacts import ArtifactStore
 from bizdar.platform.budgets import BudgetLedger
+from bizdar.platform.search_limits import PROFILE, VERSION, allowance
 from tests.support.paths import ROOT
 
 pytestmark = pytest.mark.integration
@@ -114,6 +115,93 @@ def test_repeated_cache_hits_keep_original_time_and_all_shared_charges(cached_qu
     )
     changed_request = {**args[-1], "query": "different query"}
     assert retained_search(*args[:-1], changed_request, uuid4()) is None
+
+
+@pytest.fixture
+def bounded_query(cached_query):
+    args, legacy, budget = cached_query
+    conn, store, *_, request = args
+    raw = store.put(
+        io.BytesIO(
+            canonical(
+                {
+                    "results": legacy["candidates"],
+                    "unresponsive_engines": [],
+                    "_bizdar_search_profile": PROFILE,
+                }
+            )
+        ),
+        max_bytes=4096,
+    )
+    reservation = BudgetReservation(
+        schema_version="1.0",
+        reservation_id=uuid4(),
+        budget_id=budget,
+        request_allowance=2,
+        byte_allowance=allowance(2),
+        accounting="conservative",
+        extensions={
+            "acquisition.kind": "metasearch",
+            "acquisition.engines": request["engines"],
+            "acquisition.upstream_wire_bytes_known": False,
+            "acquisition.search_profile": PROFILE,
+        },
+    )
+    ledger = BudgetLedger(conn)
+    ledger.reserve(reservation)
+    ledger.settle(reservation.reservation_id, requests_used=2, bytes_used=allowance(2))
+    return (
+        args,
+        dict(
+            legacy,
+            version=VERSION,
+            reservation_id=str(reservation.reservation_id),
+            conservative_bytes=allowance(2),
+            artifact={"sha256": raw.sha256, "byte_count": raw.byte_count},
+        ),
+        budget,
+    )
+
+
+def test_bounded_and_legacy_cache_replay_share_logical_request_without_refunds(
+    cached_query, bounded_query
+):
+    args, legacy, budget = cached_query
+    conn, *_ = args
+    _, bounded, _ = bounded_query
+    before = conn.execute("SELECT * FROM resource_budgets WHERE id=%s", (budget,)).fetchone()
+    retain_search(*args, legacy)
+    retain_search(*args, bounded)
+    assert retained_search(*args, uuid4()) == bounded
+    assert (
+        conn.execute("SELECT * FROM resource_budgets WHERE id=%s", (budget,)).fetchone() == before
+    )
+    assert before["bytes_committed"] == (18 << 20) + allowance(2)
+
+
+@pytest.mark.parametrize("failure", ["capture_version", "profile_tag", "profile_body", "allowance"])
+def test_bounded_cache_cannot_downgrade_or_omit_its_enforced_profile(bounded_query, failure):
+    args, original, _ = bounded_query
+    conn, store, *_ = args
+    report = copy.deepcopy(original)
+    if failure == "capture_version":
+        report["version"] = "local-business-search-run-v1"
+    elif failure == "profile_tag":
+        conn.execute(
+            "UPDATE budget_reservations SET "
+            "extensions=extensions-'acquisition.search_profile' WHERE id=%s",
+            (report["reservation_id"],),
+        )
+    elif failure == "profile_body":
+        raw = store.put(
+            io.BytesIO(canonical({"results": report["candidates"], "unresponsive_engines": []})),
+            max_bytes=4096,
+        )
+        report["artifact"] = {"sha256": raw.sha256, "byte_count": raw.byte_count}
+    else:
+        report["conservative_bytes"] = 18 << 20
+    with pytest.raises(ValueError):
+        retain_search(*args, report)
 
 
 @pytest.mark.parametrize(

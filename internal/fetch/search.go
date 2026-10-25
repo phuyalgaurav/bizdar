@@ -18,12 +18,73 @@ import (
 )
 
 const searchBodyLimit = int64(2 << 20)
+const boundedSearchBodyLimit = int64(512 << 10)
+const boundedSearchProfile = "bounded-search-response-v1"
+const boundedSearchVersion = "local-business-search-run-v2"
+
+func probeSearchProfile(ctx context.Context, client *http.Client, origin string) error {
+	probe, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(probe, http.MethodGet, origin+"/bizdar/search-profile", nil)
+	if err != nil {
+		return err
+	}
+	response, err := client.Do(req)
+	if err != nil {
+		return errors.New("bounded search profile unavailable")
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(response.Body, 4097))
+	if err != nil || len(body) > 4096 || response.StatusCode != http.StatusOK {
+		return errors.New("bounded search profile unavailable")
+	}
+	var profile struct {
+		Profile  string `json:"profile"`
+		Body     int64  `json:"body_limit"`
+		Header   int64  `json:"header_limit"`
+		Local    int64  `json:"local_limit"`
+		Requests int    `json:"engine_requests"`
+	}
+	decoder := json.NewDecoder(bytes.NewReader(body))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&profile) != nil || decoder.Decode(new(any)) != io.EOF || profile.Profile != boundedSearchProfile ||
+		profile.Body != 2<<20 || profile.Header != 64<<10 || profile.Local != boundedSearchBodyLimit || profile.Requests != 1 {
+		return errors.New("bounded search profile differs; no engine query dispatched")
+	}
+	return nil
+}
+
+func searchAllowance(version string, engines int64) (int64, int64, error) {
+	if version == "local-business-search-run-v1" {
+		return engines*(8<<20) + searchBodyLimit, searchBodyLimit, nil
+	}
+	if version == boundedSearchVersion {
+		// Each engine has a 2 MiB raw/decoded body cap, a 64 KiB header
+		// cap, no subrequests/retries/redirects, and conservative spare room.
+		// Local oversize detection reads at most one additional byte.
+		return engines*(3<<20) + boundedSearchBodyLimit + 1, boundedSearchBodyLimit, nil
+	}
+	return 0, 0, errors.New("unsupported search capture version")
+}
+
+func validateSearchProfile(body []byte, version string) error {
+	if version != boundedSearchVersion {
+		return nil
+	}
+	var envelope struct {
+		Profile string `json:"_bizdar_search_profile"`
+	}
+	if json.Unmarshal(body, &envelope) != nil || envelope.Profile != boundedSearchProfile {
+		return errors.New("bounded search response profile is unavailable or differs")
+	}
+	return nil
+}
 
 // ReplaySearchReport performs no transport or ledger operation. Cache admission
 // must separately verify the retained reservation and freshness in SQL.
 func ReplaySearchReport(expectedInputRef string, saved SearchReport, store *platform.ArtifactStore) (SearchReport, error) {
 	if !strings.HasPrefix(expectedInputRef, "urn:sha256:") || saved.InputRef != expectedInputRef ||
-		saved.Version != "local-business-search-run-v1" || saved.Status != "captured" || saved.CapturedAt.IsZero() ||
+		saved.Status != "captured" || saved.CapturedAt.IsZero() ||
 		saved.ReservationID == "" || saved.UpstreamWireBytesKnown {
 		return SearchReport{}, errors.New("incompatible search replay manifest")
 	}
@@ -43,12 +104,22 @@ func ReplaySearchReport(expectedInputRef string, saved SearchReport, store *plat
 	if err := input.Validate(); err != nil {
 		return SearchReport{}, err
 	}
-	if saved.ConservativeRequests != int64(len(input.Engines)) || saved.ConservativeBytes != int64(len(input.Engines))*(8<<20)+searchBodyLimit {
+	if saved.Version == boundedSearchVersion && utf8.RuneCountInString(input.Query) > 499 {
+		return SearchReport{}, errors.New("bounded replay query exceeds its engine length limit")
+	}
+	allowance, bodyLimit, err := searchAllowance(saved.Version, int64(len(input.Engines)))
+	if err != nil {
+		return SearchReport{}, err
+	}
+	if saved.ConservativeRequests != int64(len(input.Engines)) || saved.ConservativeBytes != allowance {
 		return SearchReport{}, errors.New("search replay allowance differs from its request")
 	}
-	body, err := store.Read(saved.Artifact.SHA256, searchBodyLimit)
+	body, err := store.Read(saved.Artifact.SHA256, bodyLimit)
 	if err != nil || int64(len(body)) != saved.Artifact.ByteCount {
 		return SearchReport{}, errors.New("search replay body unavailable or size differs")
+	}
+	if err := validateSearchProfile(body, saved.Version); err != nil {
+		return SearchReport{}, err
 	}
 	candidates, unavailable, err := parseSearchBody(body, len(input.Engines))
 	if err != nil {
@@ -117,10 +188,13 @@ func searchLocal(ctx context.Context, input SearchInput, budget string, ledger L
 	if err := input.Validate(); err != nil {
 		return result, err
 	}
+	if utf8.RuneCountInString(input.Query) > 499 {
+		return result, errors.New("bounded search query exceeds both selected engines' supported length")
+	}
 	if ledger == nil || store == nil || admission == nil || budget == "" {
 		return result, errors.New("search requires shared admission, storage and SQL budget")
 	}
-	if err := store.CheckCapacity(searchBodyLimit); err != nil {
+	if err := store.CheckCapacity(boundedSearchBodyLimit); err != nil {
 		return result, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -151,27 +225,7 @@ func searchLocal(ctx context.Context, input SearchInput, budget string, ledger L
 		}
 		leases = append(leases, lease)
 	}
-	if err := store.CheckCapacity(searchBodyLimit); err != nil {
-		return result, err
-	}
-	requests := int64(len(input.Engines))
-	// SearXNG does not return its per-engine wire byte counts. Keep the full
-	// conservative allowance; local JSON size is not substituted for upstream I/O.
-	allowance := requests*(8<<20) + searchBodyLimit
-	id := uuid()
-	if err := ledger.Reserve(ctx, platform.BudgetReservation{
-		SchemaVersion: "1.0", ReservationID: id, BudgetID: budget, RequestAllowance: requests,
-		ByteAllowance: allowance, Accounting: "conservative",
-		Extensions: map[string]any{"acquisition.kind": "metasearch", "acquisition.engines": input.Engines,
-			"acquisition.upstream_wire_bytes_known": false},
-	}); err != nil {
-		return result, fmt.Errorf("search budget admission: %w", err)
-	}
-	result.ReservationID = id
-	query := url.Values{"q": {input.Query}, "format": {"json"}, "engines": {strings.Join(input.Engines, ",")},
-		"language": {"en"}, "pageno": {"1"}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, input.Origin+"/search?"+query.Encode(), nil)
-	if err != nil {
+	if err := store.CheckCapacity(boundedSearchBodyLimit); err != nil {
 		return result, err
 	}
 	if transport == nil {
@@ -181,6 +235,31 @@ func searchLocal(ctx context.Context, input SearchInput, budget string, ledger L
 	}
 	client := &http.Client{Transport: transport, Timeout: 20 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	// This loopback metadata check has no upstream transport. An older image
+	// must not consume a reservation merely because the guarded route is absent.
+	if err := probeSearchProfile(ctx, client, input.Origin); err != nil {
+		return result, err
+	}
+	requests := int64(len(input.Engines))
+	// SearXNG does not return its per-engine wire byte counts. Keep the full
+	// conservative allowance; local JSON size is not substituted for upstream I/O.
+	allowance, _, _ := searchAllowance(boundedSearchVersion, requests)
+	id := uuid()
+	if err := ledger.Reserve(ctx, platform.BudgetReservation{
+		SchemaVersion: "1.0", ReservationID: id, BudgetID: budget, RequestAllowance: requests,
+		ByteAllowance: allowance, Accounting: "conservative",
+		Extensions: map[string]any{"acquisition.kind": "metasearch", "acquisition.engines": input.Engines,
+			"acquisition.upstream_wire_bytes_known": false, "acquisition.search_profile": boundedSearchProfile},
+	}); err != nil {
+		return result, fmt.Errorf("search budget admission: %w", err)
+	}
+	result.ReservationID = id
+	query := url.Values{"q": {input.Query}, "format": {"json"}, "engines": {strings.Join(input.Engines, ",")},
+		"language": {"en"}, "pageno": {"1"}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, input.Origin+"/bizdar/search/v2?"+query.Encode(), nil)
+	if err != nil {
+		return result, err
+	}
 	for _, lease := range leases {
 		lease.markDispatched()
 	}
@@ -189,8 +268,8 @@ func searchLocal(ctx context.Context, input SearchInput, budget string, ledger L
 		return result, errors.New("local search transport unavailable; allowance retained")
 	}
 	defer response.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(response.Body, searchBodyLimit+1))
-	if err != nil || int64(len(body)) > searchBodyLimit {
+	body, err := io.ReadAll(io.LimitReader(response.Body, boundedSearchBodyLimit+1))
+	if err != nil || int64(len(body)) > boundedSearchBodyLimit {
 		return result, errors.New("search response incomplete or exceeds body limit; allowance retained")
 	}
 	// Full local consumption does not establish completion/spacing for upstream
@@ -198,15 +277,21 @@ func searchLocal(ctx context.Context, input SearchInput, budget string, ledger L
 	if response.StatusCode != http.StatusOK {
 		return result, fmt.Errorf("local search HTTP status %d", response.StatusCode)
 	}
+	if response.Header.Get("X-Bizdar-Search-Profile") != boundedSearchProfile {
+		return result, errors.New("bounded search endpoint profile differs")
+	}
+	if err := validateSearchProfile(body, boundedSearchVersion); err != nil {
+		return result, err
+	}
 	candidates, unresponsive, err := parseSearchBody(body, len(input.Engines))
 	if err != nil {
 		return result, err
 	}
-	artifact, err := store.Put(bytes.NewReader(body), searchBodyLimit)
+	artifact, err := store.Put(bytes.NewReader(body), boundedSearchBodyLimit)
 	if err != nil {
 		return result, err
 	}
-	result = SearchReport{Status: "captured", Version: "local-business-search-run-v1", ReservationID: id, Artifact: artifact,
+	result = SearchReport{Status: "captured", Version: boundedSearchVersion, ReservationID: id, Artifact: artifact,
 		CapturedAt: time.Now().UTC(), Candidates: candidates, UnresponsiveEngines: unresponsive,
 		ConservativeRequests: requests, ConservativeBytes: allowance, UpstreamWireBytesKnown: false}
 	if err := ledger.Settle(ctx, id, requests, allowance); err != nil {

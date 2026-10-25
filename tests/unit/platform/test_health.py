@@ -7,6 +7,7 @@ import pytest
 
 from bizdar.platform import health
 from bizdar.platform.config import load_config
+from bizdar.platform.search_limits import PROFILE, PROFILE_LIMITS
 from tests.support.paths import ROOT
 
 
@@ -67,10 +68,17 @@ def test_real_http_probes_check_model_pin_private_search_and_engine_failures(mon
             {"ready": True, "model_id": config.model.id, "model_revision": config.model.revision}
         ),
         "/config": response(
-            {"public_instance": False, "engines": [{"name": "brave", "enabled": True}]}
-        ),
-        "/search?q=test&format=json&engines=brave": response(
             {
+                "public_instance": False,
+                "engines": [{"name": name, "enabled": True} for name in ("brave", "duckduckgo")],
+            }
+        ),
+        "/bizdar/search-profile": response(PROFILE_LIMITS),
+        (
+            "/bizdar/search/v2?q=test&format=json&engines=brave%2Cduckduckgo&language=en&pageno=1"
+        ): response(
+            {
+                "_bizdar_search_profile": PROFILE,
                 "results": [{"title": "PRIVATE_CONTACT"}],
                 "unresponsive_engines": [["brave", "SECRET_ERROR"]],
             }
@@ -87,6 +95,11 @@ def test_real_http_probes_check_model_pin_private_search_and_engine_failures(mon
         assert report["services"]["search"]["failed_engines"] == ["brave"]
         assert "PRIVATE_CONTACT" not in json.dumps(report)
         assert "SECRET_ERROR" not in json.dumps(report)
+        routes["/bizdar/search-profile"] = response(dict(PROFILE_LIMITS, body_limit=8 << 20))
+        assert health.probe_services(config, ROOT, "secret")["services"]["search"]["ready"] is False
+        routes["/bizdar/search-profile"] = response(dict(PROFILE_LIMITS, engine_requests=True))
+        assert health.probe_services(config, ROOT, "secret")["services"]["search"]["ready"] is False
+        routes["/bizdar/search-profile"] = response(PROFILE_LIMITS)
         routes["/health"] = response(
             {"ready": True, "model_id": config.model.id, "model_revision": "wrong"}
         )
