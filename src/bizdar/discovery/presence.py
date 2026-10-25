@@ -20,16 +20,9 @@ from bizdar.discovery.identity import (
 )
 from bizdar.discovery.preview import canonical, strict_json
 
-POLICY = "bounded-website-presence-v1"
+POLICY = "bounded-website-presence-v2"
 COUNTRIES = {"CA": "Canada", "US": "United States", "GB": "United Kingdom", "AU": "Australia"}
-LISTING_HOSTS = NON_OFFICIAL_HOSTS - {
-    "google.com",
-    "bing.com",
-    "ontario.ca",
-    "data.ontario.ca",
-    "canada.ca",
-    "open.canada.ca",
-}
+LISTING_HOSTS = NON_OFFICIAL_HOSTS - {"google.com", "bing.com"}
 
 
 def queries(row):

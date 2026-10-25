@@ -143,3 +143,20 @@ def test_third_party_directory_is_never_a_company_site():
     ):
         assert not discovery_site(url)
     assert discovery_site("https://www.thepumpshop.ca/")
+
+
+def test_registry_result_is_context_but_does_not_replace_two_named_providers(researched):
+    row, searches, store = researched
+    response = {
+        "results": [
+            {"url": "https://files.ontario.ca/contractors.csv", "title": "Government of Ontario"},
+            *searches[0]["report"]["candidates"],
+        ],
+        "unresponsive_engines": [],
+    }
+    searches[0]["report"]["artifact"] = store.add(canonical(response))
+    assert evaluate(row, searches, store) is not None
+    response["results"] = response["results"][:2]
+    for search in searches:
+        search["report"]["artifact"] = store.add(canonical(response))
+    assert evaluate(row, searches, store) is None

@@ -59,6 +59,12 @@ BUSINESS_TYPES = {
     "Store",
 }
 NON_OFFICIAL_HOSTS = {
+    "whitepagescanada.ca",
+    "ibegin.com",
+    "kompass.com",
+    "cdncompanies.com",
+    "canada-listing.com",
+    "zipleaf.ca",
     "dnb.com",
     "infobel.ca",
     "infobel.com",

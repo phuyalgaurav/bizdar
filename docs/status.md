@@ -42,7 +42,7 @@ Use the workbench and `bizdar engine status` for current runtime state.
 
 ## Latest combined checks
 
-`make check` passed 603 unit tests, lint/format checks, documentation links,
+`make check` passed 604 unit tests, lint/format checks, documentation links,
 29 shared contracts and Go tests/vet. The disposable PostgreSQL suite passed
 300 tests with 14 explicit opt-in skips in 214.93 seconds, including actual pinned
 K2 and an independent recovery peer. Private sparse APFS test storage preserved
