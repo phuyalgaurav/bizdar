@@ -256,6 +256,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	previewSource := flags.String("preview-catalog-run", "", "evaluate verified catalog candidates and capture policy-permitted distributions")
 	policyPath := flags.String("source-policy", "config/discovery/source-policy.v1.json", "trusted versioned research-preview rules")
 	previewLimit := flags.Int("preview-limit", 4, "maximum distribution probes (1–20)")
+	previewSkip := flags.String("preview-skip", "", "private JSON list of previously admitted candidate IDs to skip")
 	enqueueCycle := flags.Bool("enqueue-catalog-cycle", false, "enqueue a durable catalog cycle from shipped entrypoints")
 	workJobs := flags.Int("work-catalog-jobs", 0, "process up to this many ready durable catalog checkpoints (1–100)")
 	cycleKey := flags.String("catalog-cycle", time.Now().UTC().Format("2006-01-02"), "stable refresh-cycle key, normally a UTC date")
@@ -393,9 +394,20 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		if err != nil {
 			return err
 		}
+		skipped := map[string]bool{}
+		if *previewSkip != "" {
+			var ids []string
+			if _, err := readJSON(*previewSkip, &ids, 128<<10); err != nil {
+				return err
+			}
+			skipped, err = previewSkips(planned, ids)
+			if err != nil {
+				return err
+			}
+		}
 		allowed := false
 		for _, r := range planned.Results {
-			if r.Status == "preview_allowed" {
+			if r.Status == "preview_allowed" && !skipped[r.Admission.Candidate.CandidateID] {
 				allowed = true
 				break
 			}
@@ -407,7 +419,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 			}
 			defer conn.Close(context.Background())
 			defer client.Close()
-			planned = acquirePreviews(ctx, planned, *previewLimit, client)
+			planned = acquirePreviews(ctx, planned, *previewLimit, client, skipped)
 		}
 		encoder := json.NewEncoder(out)
 		encoder.SetIndent("", "  ")

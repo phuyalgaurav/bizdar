@@ -7,13 +7,14 @@ Use the workbench and `bizdar engine status` for current runtime state.
 
 - Catalog acquisition, policy-gated mapping/ingestion, shared budgets and leases,
   retained artifacts, and bounded static website capture are implemented.
-- The recorded live import contains 629 Ontario licensed well-contractor business
-  records from one publisher. This is neither 629 qualified leads nor broad
-  international coverage.
-- The recorded supervised run reached 84 corroborated/audited sites and one
-  current qualified repair prospect. A later controller check still showed one
-  current opportunity and a shared transfer-budget hold. Continuous operation
-  now replaces the former three-result daily quota.
+- The first timed benchmark began with 1,390 imported businesses and no current
+  qualified repair prospects. Imports are not leads. Current evidence is still
+  concentrated in Canadian registries, without broad international coverage.
+- Continuous operation replaces the former three-result daily quota. Catalog
+  acquisition commits durable probes, identity research yields on shared search
+  cooldowns, and retained captures enter bounded K2 assessment batches. The
+  controller publishes research rankings only after current measured repair
+  qualification and model checks; empty lists remain valid empty results.
 - The former Pump Shop target was a false positive for sales qualification: its
   footer Contact endpoint was missing, but its main Contact page, phone and email
   were available. The HTTP observation was real; promoting it to a target was too
@@ -28,12 +29,11 @@ Use the workbench and `bizdar engine status` for current runtime state.
 
 ## Latest combined checks
 
-The repair-target precision update passed `make check`: 568 unit tests, lint and
-format checks, documentation links, 29 shared contracts, and Go tests/vet. Source
-and wheel builds and JavaScript syntax also passed.
+The connected-pipeline update passed `make check`: 568 unit tests, lint and
+format checks, documentation links, 29 shared contracts, and Go tests/vet.
 
-The disposable PostgreSQL suite passed 274 tests with 14 explicit opt-in skips in
-204.42 seconds, with actual pinned K2 and an independent recovery peer enabled.
+The disposable PostgreSQL suite passed 280 tests with 14 explicit opt-in skips in
+212.75 seconds, with actual pinned K2 and an independent recovery peer enabled.
 The suite ran on a private sparse APFS test volume to retain the ordinary storage
 headroom guard. The first host-temp run hit that guard; it was not a passing run.
 The production guard and resource budgets were not reduced.
@@ -43,6 +43,13 @@ link, offered phone/email, unchecked and external alternatives, forms, legacy
 proof exclusion, and restricted SQL publication. Fully checked missing customer
 paths still qualify in synthetic fixtures. These checks establish this exclusion
 behavior, not population lead quality or new useful-business yield.
+
+The new tests exercise identity → score queue → retained assessment → restricted
+rank publication, negative-site exclusion despite a high model score, suppression
+clearing the current list, regional English and unsupported languages, recovery
+of a committed catalog probe, bounded preview resume without repeated downloads,
+and continued site work when acquisition fails. See [benchmarks](../benchmark.md)
+for the separate timed live result and its coverage limits.
 
 The earlier repository integration also verified migration immutability, locked
 packaging in a fresh environment, Go race checks, and actual-model tests. Applied
@@ -60,7 +67,8 @@ excludes it. The stricter migration is applied and automatic research is resumed
 2. Broaden source, market, language, and service coverage. Current evidence is
    concentrated in one registry; static HTTP faults cover only part of service need.
 3. Complete acquisition/identity publication through restricted fenced writer
-   interfaces, and the full autonomous acquisition-to-model-shortlist handoff.
+   interfaces. Exercise the connected handoff on sustained newly acquired cohorts,
+   beyond retained evidence and synthetic integration cases.
 4. Independently evaluate need/intent/ranking on frozen held-out data. Purchase
    probabilities, comparative model superiority, and commercial lift are unproven.
 5. Commission production hardware, all-producer memory/backlog admission,

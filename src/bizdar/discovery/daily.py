@@ -17,6 +17,7 @@ from pydantic import Field
 
 from bizdar.contracts.common import Record
 from bizdar.discovery.delivery import deliver_current
+from bizdar.discovery.intelligence import score_sites
 from bizdar.discovery.pipeline import _audit, acquire, daily_budget
 from bizdar.discovery.research import research
 from bizdar.discovery.site_audit import audit_sites
@@ -171,7 +172,12 @@ def budget_status(conn, config):
 
 
 def external_stage(conn):
-    for name in ("bizdar.acquisition", "bizdar.identity_research", "bizdar.customer_path_audit"):
+    for name in (
+        "bizdar.acquisition",
+        "bizdar.identity_research",
+        "bizdar.customer_path_audit",
+        "bizdar.site_intelligence",
+    ):
         if not conn.execute(
             "SELECT pg_try_advisory_lock(hashtext(%s),hashtext(current_database())) acquired",
             (name,),
@@ -231,25 +237,39 @@ def run_cycle(conn, root, runtime, config, options, report, *, expected_signatur
             result.update(state="waiting_for_existing_work", waiting_for=active)
         else:
             admit_resources(runtime, config)
+            # Retained evidence must keep progressing even while discovery waits
+            # on slow upstream catalogs or the shared search cooldown.
+            stage("scoring_sites")
+            result["intelligence"] = score_sites(root, runtime, businesses=2)
             sources = conn.execute(
                 "SELECT (SELECT count(*) FROM businesses) AS n,"
-                "(SELECT max(captured_at) FROM source_releases) AS captured_at"
+                "(SELECT max(captured_at) FROM source_releases) AS captured_at,"
+                "EXISTS(SELECT 1 FROM jobs WHERE job_type='catalog_search' "
+                "AND (status IN ('pending','running') OR (status='succeeded' AND NOT EXISTS "
+                "(SELECT 1 FROM audit_events a WHERE a.action='discovery.catalog_preview_enqueued' "
+                "AND a.entity_id=jobs.id)))) AS catalog_pending"
             ).fetchone()
             budget = budget_status(conn, config)
             if (
                 not sources["n"]
                 or sources["captured_at"] is None
                 or sources["captured_at"] < datetime.now(UTC) - timedelta(days=1)
+                or sources["catalog_pending"]
             ):
                 if (
                     budget["kind_remaining"].get("catalog", 0) == 0
                     or budget["requests_remaining"] < 2
                     or budget["bytes_remaining"] < 16 << 20
                 ):
-                    result.update(state="budget_held", budget=budget)
+                    result["acquisition_held"] = {"reason": "source_allowance", "budget": budget}
                 else:
                     stage("acquiring_sources")
-                    acquire(root, runtime, pages=24, previews=8, jobs=8)
+                    try:
+                        acquire(root, runtime, pages=24, previews=2, jobs=8)
+                    except (OSError, ValueError, RuntimeError, psycopg.DatabaseError) as error:
+                        # A catalog outage cannot prevent affordable retained-site
+                        # audits, identity research or model/ranking work.
+                        result["acquisition_held"] = {"error_type": type(error).__name__}
             if result["state"] != "budget_held":
                 for number in range(options.batches + 1):
                     budget = budget_status(conn, config)
@@ -271,6 +291,8 @@ def run_cycle(conn, root, runtime, config, options, report, *, expected_signatur
                     delivered = deliver_current(root, runtime)
                     result["new_deliveries"] += delivered["new_deliveries"]
                     result["qualified_today"] = daily_count(conn)
+                    stage("scoring_sites")
+                    result["intelligence"] = score_sites(root, runtime, businesses=2)
                     if audited.get("budget_held") or result.get("research_budget_held"):
                         result.update(state="budget_held", budget=budget_status(conn, config))
                         break
@@ -289,7 +311,7 @@ def run_cycle(conn, root, runtime, config, options, report, *, expected_signatur
                         break
                     admit_resources(runtime, config)
                     stage("researching_identities", batch=number + 1)
-                    researched = research(root, runtime, businesses=size)
+                    researched = research(root, runtime, businesses=size, wait=False)
                     result["batches_completed"] += 1
                     result["last_researched_businesses"] = researched["processed"]
                     result["research_budget_held"] = researched.get("budget_held", False)

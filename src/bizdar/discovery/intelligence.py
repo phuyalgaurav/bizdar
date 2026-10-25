@@ -1,0 +1,380 @@
+"""Connect corroborated captures to the score queue and fenced research ranking.
+
+Healthy sites are assessed too. A model score never overrides the measured repair
+qualification, grants contact permission, or establishes a purchase probability.
+"""
+
+import hashlib
+import io
+import json
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4, uuid5
+
+from bs4 import BeautifulSoup
+
+from bizdar.contracts.acquisition import BusinessEvidence
+from bizdar.contracts.intelligence import ScoreJobInput
+from bizdar.contracts.jobs import JobEnvelope
+from bizdar.contracts.registry import validate_message
+from bizdar.discovery.delivery import qualify_repair
+from bizdar.discovery.pipeline import NAMESPACE, _audit
+from bizdar.discovery.preview import canonical
+from bizdar.discovery.site_audit import current_identity
+from bizdar.features.assess import ServiceAssessment, validate_assessment
+from bizdar.features.worker import run_once
+from bizdar.models.client import LocalDecisionClient
+from bizdar.platform.artifacts import ArtifactStore
+from bizdar.platform.config import load_config
+from bizdar.platform.database import connect
+from bizdar.platform.fingerprints import job_fingerprint
+from bizdar.platform.jobs import JobQueue
+from bizdar.platform.ranks import RankPublicationInput, enqueue_rank_publication, publish_rank
+from bizdar.platform.services import service_environment
+from bizdar.ranking.provisional import RankCandidate, rank_provisional
+
+CAMPAIGN_ID = uuid5(NAMESPACE, "automatic-website-repair-research")
+POLICY = "automatic-repair-intelligence-v1"
+
+
+def recipe(root, config):
+    return hashlib.sha256(
+        canonical(
+            {
+                "policy": POLICY,
+                "model_revision": config.model.revision,
+                "components": {
+                    name: hashlib.sha256((root / name).read_bytes()).hexdigest()
+                    for name in (
+                        "src/bizdar/discovery/intelligence.py",
+                        "src/bizdar/features/worker.py",
+                        "src/bizdar/features/assess.py",
+                        "src/bizdar/evidence/extract.py",
+                        "src/bizdar/evidence/packets.py",
+                    )
+                },
+            }
+        )
+    ).hexdigest()
+
+
+def enqueue_sites(conn, store, recipe_sha256, *, limit):
+    """One stable job per current identity/capture/recipe, including negative cases."""
+    rows = conn.execute(
+        "WITH latest AS (SELECT DISTINCT ON (entity_id) entity_id,payload,recorded_at "
+        "FROM audit_events WHERE action='discovery.identity_checked' "
+        "ORDER BY entity_id,recorded_at DESC,id DESC) "
+        "SELECT * FROM latest i WHERE payload->>'outcome'='verified' AND NOT EXISTS "
+        "(SELECT 1 FROM jobs j WHERE j.job_type='score' AND j.entity_id=i.entity_id "
+        "AND j.extensions->>'identity_ref'=i.payload->>'result_ref' "
+        "AND j.extensions->>'producer_recipe'=%s) AND NOT EXISTS "
+        "(SELECT 1 FROM audit_events h WHERE h.entity_id=i.entity_id "
+        "AND h.action='discovery.score_input_held' "
+        "AND h.recorded_at>clock_timestamp()-interval '1 hour' "
+        "AND h.payload->>'identity_ref'=i.payload->>'result_ref' "
+        "AND h.payload->>'recipe_sha256'=%s) ORDER BY recorded_at DESC,entity_id LIMIT %s",
+        (recipe_sha256, recipe_sha256, max(50, limit * 10)),
+    ).fetchall()
+    queued, held = [], 0
+    for row in rows:
+        if len(queued) == limit:
+            break
+        try:
+            identity = current_identity(conn, store, row["entity_id"])
+        except ValueError:
+            _audit(
+                conn,
+                row["entity_id"],
+                "discovery.score_input_held",
+                {
+                    "identity_ref": row["payload"]["result_ref"],
+                    "recipe_sha256": recipe_sha256,
+                    "reason": "identity_requires_refresh",
+                },
+            )
+            held += 1
+            continue
+        # Do not label French/unknown-language captures as English to force inference.
+        html = BeautifulSoup(identity.body, "html.parser").find("html")
+        language = (html.get("lang", "und") if html else "und").strip().lower() or "und"
+        if not 2 <= len(language) <= 20:
+            language = "und"
+        # BCP-47 regional English tags (including en-CA) use the English policy.
+        if language.split("-", 1)[0] == "en":
+            language = "en"
+        active = conn.execute(
+            "SELECT id FROM opportunities WHERE business_id=%s AND service='website_repair' "
+            "AND location_id IS NULL AND state='active'",
+            (identity.business_id,),
+        ).fetchone()
+        payload = ScoreJobInput(
+            schema_version="1.0",
+            business=BusinessEvidence(
+                schema_version="1.0",
+                business_id=identity.business_id,
+                canonical_name=identity.row["canonical_name"],
+                country=identity.row["country"],
+                identity_state="verified",
+                official_url=identity.payload["identity"]["website_url"],
+                identity_evidence_refs=[
+                    UUID(identity.row["fields"]["evidence_artifact_id"]),
+                    identity.artifact.artifact_id,
+                ],
+                artifacts=[identity.artifact],
+                missing_fields=[],
+            ),
+            source_id=identity.row["source_id"],
+            opportunity_id=(
+                active["id"]
+                if active
+                else uuid5(NAMESPACE, "repair-research:" + str(identity.business_id))
+            ),
+            service="website_repair",
+            language=language,
+            cutoff_at=row["recorded_at"],
+            extensions={"identity_ref": identity.payload["result_ref"]},
+        )
+        saved = store.put(
+            io.BytesIO(canonical(payload.model_dump(mode="json"))), max_bytes=256 << 10
+        )
+        queued.append(
+            JobQueue(conn).enqueue(
+                JobEnvelope(
+                    schema_version="1.0",
+                    job_id=uuid4(),
+                    job_type="score",
+                    entity_id=identity.business_id,
+                    payload_ref=saved.ref,
+                    input_fingerprint=job_fingerprint(
+                        "score", saved.ref, saved.sha256, recipe_sha256
+                    ),
+                    available_at=datetime.now(UTC),
+                    extensions={
+                        "identity_ref": identity.payload["result_ref"],
+                        "producer_recipe": recipe_sha256,
+                        "producer": POLICY,
+                    },
+                )
+            )
+        )
+    return {"enqueued": len(queued), "identity_held": held}
+
+
+def publish_pending(conn, worker, store):
+    """Resume queued publication before producing another snapshot of the same cohort."""
+    for _ in range(2):
+        queue = JobQueue(worker)
+        claim = queue.claim(
+            "automatic-research-rank", lease_seconds=120, job_types=["rank_refresh"]
+        )
+        if claim is None:
+            break
+        try:
+            manifest = RankPublicationInput.model_validate_json(
+                store.read(claim.payload_ref[11:], max_bytes=2 << 20)
+            )
+            snapshot = validate_message(
+                "intelligence/rank-snapshot",
+                json.loads(store.read(manifest.snapshot_ref[11:], max_bytes=8 << 20)),
+            )
+            if snapshot.campaign_id == CAMPAIGN_ID:
+                for entry in snapshot.entries:
+                    event = conn.execute(
+                        "SELECT id,entity_id,payload FROM audit_events "
+                        "WHERE action='discovery.site_audited' AND entity_id=%s "
+                        "ORDER BY recorded_at DESC,id DESC LIMIT 1",
+                        (entry.business_id,),
+                    ).fetchone()
+                    if event is None:
+                        raise ValueError("repair proof is unavailable")
+                    qualify_repair(conn, store, event)
+            publish_rank(worker, claim, store)
+        except (ValueError, OSError) as error:
+            queue.fail(
+                claim.job_id,
+                claim.lease_token,
+                kind="rank_replay_or_qualification_held",
+                retryable=isinstance(error, OSError),
+                available_at=datetime.now(UTC) + timedelta(minutes=1),
+            )
+
+
+def publish_sites(conn, worker, store, recipe_sha256):
+    """Publish a research cohort only after replay and current measured qualification."""
+    rows = conn.execute(
+        "SELECT DISTINCT ON (entity_id) id,entity_id,result_ref,payload_ref,extensions "
+        "FROM jobs WHERE job_type='score' AND status='succeeded' "
+        "AND extensions->>'producer'=%s AND extensions->>'producer_recipe'=%s "
+        "ORDER BY entity_id,completed_at DESC,id DESC LIMIT 10000",
+        (POLICY, recipe_sha256),
+    ).fetchall()
+    candidates, references, cohort = [], {}, []
+    held = 0
+    for row in rows:
+        try:
+            identity = current_identity(conn, store, row["entity_id"])
+            if identity.payload["result_ref"] != row["extensions"]["identity_ref"]:
+                raise ValueError("score identity changed")
+            assessed = ServiceAssessment.model_validate_json(
+                store.read(row["result_ref"][11:], max_bytes=256 << 10)
+            )
+            validate_assessment(assessed)
+            if (
+                assessed.packet.business_id != identity.business_id
+                or assessed.packet.canonical_name != identity.row["canonical_name"]
+                or assessed.packet.captures != [identity.artifact]
+            ):
+                raise ValueError("assessment business differs")
+            event = conn.execute(
+                "SELECT id,entity_id,payload FROM audit_events "
+                "WHERE action='discovery.site_audited' AND entity_id=%s "
+                "ORDER BY recorded_at DESC,id DESC LIMIT 1",
+                (identity.business_id,),
+            ).fetchone()
+            eligible = False
+            context = None
+            if event:
+                try:
+                    _, context = qualify_repair(conn, store, event)
+                    eligible = True
+                except ValueError:
+                    pass
+            cohort.append(
+                [
+                    str(row["id"]),
+                    row["result_ref"],
+                    eligible,
+                    event["payload"].get("result_ref") if event else None,
+                ]
+            )
+            if not conn.execute(
+                "SELECT 1 FROM audit_events WHERE action='discovery.service_assessed' "
+                "AND entity_id=%s LIMIT 1",
+                (row["id"],),
+            ).fetchone():
+                _audit(
+                    conn,
+                    row["id"],
+                    "discovery.service_assessed",
+                    {
+                        "business_id": str(identity.business_id),
+                        "result_ref": row["result_ref"],
+                        "outcome": assessed.outcome,
+                        "model_exercised": assessed.raw_decision is not None,
+                        "severity": assessed.prediction.severity,
+                    },
+                    reason="Retained K2 assessment; qualification and contact remain separate",
+                )
+            if not eligible:
+                continue
+            conn.execute(
+                "INSERT INTO opportunities(id,business_id,service) VALUES (%s,%s,'website_repair') "
+                "ON CONFLICT DO NOTHING",
+                (assessed.prediction.opportunity_id, identity.business_id),
+            )
+            candidates.append(
+                RankCandidate(
+                    assessment=assessed,
+                    account_id=UUID(context["account_id"]),
+                    research_allowed=True,
+                    operating_state=identity.row["operating_state"],
+                )
+            )
+            references[assessed.prediction.prediction_id] = row["result_ref"]
+        except ValueError:
+            held += 1
+    cohort_hash = hashlib.sha256(canonical([recipe_sha256, sorted(cohort)])).hexdigest()
+    publish_pending(conn, worker, store)
+    head = conn.execute(
+        "SELECT r.snapshot FROM campaign_rank_heads h JOIN ranking_runs r ON r.id=h.run_id "
+        "WHERE h.campaign_id=%s AND h.mode='need'",
+        (CAMPAIGN_ID,),
+    ).fetchone()
+    if not cohort and not head:
+        return {"assessed": 0, "ranked_entries": 0, "published": False, "held": held}
+    if head and head["snapshot"].get("extensions", {}).get("cohort_hash") == cohort_hash:
+        return {
+            "assessed": len(cohort),
+            "published": False,
+            "held": held,
+            "ranked_entries": len(head["snapshot"]["entries"]),
+        }
+    # Research lists do not require an invented commercial offer or outreach channel.
+    conn.execute(
+        "INSERT INTO campaigns(id,name) VALUES (%s,'Website repair research') "
+        "ON CONFLICT DO NOTHING",
+        (CAMPAIGN_ID,),
+    )
+    snapshot = rank_provisional(
+        candidates, run_id=uuid4(), campaign_id=CAMPAIGN_ID, cutoff_at=datetime.now(UTC)
+    )
+    snapshot.extensions.update(
+        cohort_hash=cohort_hash,
+        assessed_businesses=len(cohort),
+        measured_need_excluded=len(cohort) - len(candidates),
+    )
+    selected = {entry.prediction_id for entry in snapshot.entries}
+    enqueue_rank_publication(
+        conn, store, snapshot, [references[p] for p in selected], recipe_sha256=recipe_sha256
+    )
+    publish_pending(conn, worker, store)
+    published = (
+        conn.execute(
+            "SELECT 1 FROM ranking_runs WHERE id=%s AND status='published'", (snapshot.run_id,)
+        ).fetchone()
+        is not None
+    )
+    return {
+        "assessed": len(cohort),
+        "ranked_entries": len(snapshot.entries),
+        "published": bool(published),
+        "held": held,
+    }
+
+
+class CountingBackend:
+    def __init__(self, backend):
+        self.backend, self.calls = backend, 0
+
+    def decide(self, request):
+        self.calls += 1
+        return self.backend.decide(request)
+
+
+def score_sites(root, runtime, *, businesses=2, backend=None):
+    if not 1 <= businesses <= 12:
+        raise ValueError("score batch must be in 1..12")
+    config = load_config(root / "config/runtime.toml")
+    artifacts = runtime / config.data_directory / "artifacts"
+    admin = service_environment(runtime)["BIZDAR_DATABASE_URL"]
+    worker_dsn = service_environment(runtime, role="worker")["BIZDAR_DATABASE_URL"]
+    counted = CountingBackend(backend or LocalDecisionClient(config.model.base_url, timeout=12))
+    with (
+        connect(admin) as conn,
+        connect(worker_dsn) as worker,
+        ArtifactStore(artifacts, storage_policy=config.storage) as store,
+    ):
+        if not conn.execute(
+            "SELECT pg_try_advisory_lock(hashtext('bizdar.site_intelligence'),"
+            "hashtext(current_database())) AS acquired"
+        ).fetchone()["acquired"]:
+            return {"state": "waiting_for_score_worker", "model_calls": 0}
+        signature = recipe(root, config)
+        result = enqueue_sites(conn, store, signature, limit=businesses)
+        JobQueue(worker).reap_expired()
+        completed = 0
+        for _ in range(businesses):
+            if not run_once(worker_dsn, artifacts, counted, storage_policy=config.storage):
+                break
+            completed += 1
+        result.update(publish_sites(conn, worker, store, signature))
+        queue = conn.execute(
+            "SELECT count(*) FILTER(WHERE status IN ('pending','running')) AS pending,"
+            "count(*) FILTER(WHERE status='dead') AS dead FROM jobs WHERE job_type='score'"
+        ).fetchone()
+        result.update(
+            state="score_work_pending" if queue["pending"] else "completed",
+            score_queue=queue,
+            claimed_score_jobs=completed,
+            model_calls=counted.calls,
+        )
+        return result

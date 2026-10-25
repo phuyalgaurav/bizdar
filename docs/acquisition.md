@@ -13,6 +13,13 @@ Read [starter.md](starter.md) for the system map. The source configuration is
 1. Freeze the mission, policy, configuration, and processing recipe as artifacts.
 2. Run the Go catalog crawler against bounded configured roots and permitted
    linked catalogs. CKAN, STAC, DCAT-style JSON, and bounded RDF/XML have adapters.
+   By default, commit one durable catalog checkpoint per invocation and preview
+   its new events immediately. The frontier resumes on the next invocation;
+   `--pages` bounds the cycle, while `--catalog-jobs` bounds this batch. Use
+   `--catalog-jobs 0` to run the whole frontier at once.
+   Committed probes remain pending until their previews reach ingestion. Bounded
+   preview batches retain a candidate cursor and skip already admitted captures;
+   a timeout cannot silently discard the remaining distributions.
 3. Check explicit source policy before previewing a supported distribution.
 4. Validate and map supported CSV, JSON, RDF/XML, or XLSX through versioned rules.
    Catalog metadata and an HTTP 200 alone establish neither permission nor valid
@@ -20,6 +27,7 @@ Read [starter.md](starter.md) for the system map. The source configuration is
 5. Enqueue immutable ingestion packets. The Python ingestion worker replays the
    original source, mapping, policy, and mission before publishing source releases,
    source records, business identities, and locations under the active lease.
+   Already queued ingestion is drained before new catalog requests.
 
 Source-scoped identities make a repeated import idempotent. Source/business
 records retain original provenance and meaningful operating status. They start

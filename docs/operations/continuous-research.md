@@ -1,8 +1,9 @@
 # Continuous research
 
 This path runs acquisition, registry/site corroboration, customer-path HTTP audits,
-and current repair qualification. It does not generate K2 predictions. Existing
-saved model ranks keep their separate semantics; see [ranking](../ranking.md).
+current repair qualification, and bounded K2 assessment batches. Saved model ranks
+admit candidates passing both the measured repair gate and model checks; see
+[ranking](../ranking.md). Empty and unknown results remain visible as such.
 
 ## Run bounded stages
 
@@ -12,6 +13,7 @@ From a configured source checkout with the private infrastructure already runnin
 uv run --extra intelligence bizdar research --businesses 6
 uv run --extra intelligence bizdar audit-sites --businesses 6
 uv run --extra intelligence bizdar deliver
+uv run --extra intelligence bizdar score-sites --businesses 2
 ```
 
 For a separate runtime, append `--runtime-root /path/to/existing/runtime` to each

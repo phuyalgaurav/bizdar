@@ -76,15 +76,15 @@ verify a fresh running heartbeat afterward. Do not restart healthy services just
 to manufacture a cold run.
 
 Inside the timer, snapshot business/qualified-candidate/ranking IDs and counts,
-source records, artifacts, predictions, and queue status. Attempt the real stages:
-1. discover --pages 24 --previews 8 --jobs 8 (25 s maximum)
-2. research --businesses 12 (30 s maximum)
-3. audit-sites --businesses 12 (25 s maximum)
-4. deliver (5 s maximum)
-5. the existing K2 score worker --once (3 s maximum)
-6. the existing fenced rank-publication worker (3 s maximum).
+source records, artifacts, predictions, and queue status. Use bounded protocol v2:
+1. discover --pages 24 --catalog-jobs 1 --previews 1 --jobs 8 (35 s maximum)
+2. research --businesses 2 --no-wait (15 s maximum)
+3. audit-sites --businesses 2 (18 s maximum)
+4. deliver (3 s maximum)
+5. score-sites --businesses 2 (22 s maximum). This production handoff submits
+   real retained captures, runs K2 workers, and queues/publishes research ranks.
 Use the repository's configured local runtime and restricted roles. Reserve the
-remaining 9 seconds for snapshots/cleanup. Stop only owned benchmark process
+remaining 7 seconds for snapshots/cleanup. Stop only owned benchmark process
 groups when their time expires. Keep every stage inside the overall deadline;
 record a timeout or unvisited stage instead of silently extending it.
 
@@ -93,6 +93,11 @@ budgets, refund uncertain requests, weaken storage guards, contact businesses,
 or count existing records as newly found. Do not replace a missing production
 handoff with a mock. Missing score/rank inputs mean end-to-end coverage is not
 demonstrated. Report model calls separately from model availability.
+Report successful assessments with a retained model response separately from
+attempted model requests. An empty published list is zero ranked businesses.
+Track whether newly acquired businesses actually reached each downstream stage;
+processing previously retained businesses does not prove a new-cohort full cycle.
+Disclose protocol and batch-size changes when comparing entries.
 
 Take the final snapshot before the deadline. Report distinct new businesses,
 new/lost/current qualified candidates, completed identity jobs, audit events,

@@ -71,7 +71,13 @@ def main():
         config = load_config(Path(os.environ.get("BIZDAR_CONFIG", root / "config/runtime.toml")))
         backend = LocalDecisionClient(config.model.base_url)
         while True:
-            claimed = run_once(dsn, args.artifact_directory, backend, worker_id=args.worker_id)
+            claimed = run_once(
+                dsn,
+                args.artifact_directory,
+                backend,
+                worker_id=args.worker_id,
+                storage_policy=config.storage,
+            )
             if args.once:
                 result = {"claimed_score_job": claimed}
                 break
