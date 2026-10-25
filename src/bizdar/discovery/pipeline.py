@@ -360,6 +360,13 @@ def acquire(root: Path, runtime_root: Path, *, pages=24, previews=8, jobs=8, cat
             skip_path = folder / "preview-skip.json"
             skip_path.write_bytes(canonical(skipped))
             skip_path.chmod(0o600)
+            # Checkpoints retain the bootstrap that admitted their metadata.
+            # A newly edited catalogue list cannot replace those replay inputs.
+            # The current independently reviewed source policy still controls
+            # every distribution download and subsequent ingestion.
+            bootstrap_path = folder / "catalog-bootstrap.json"
+            bootstrap_path.write_bytes(store.read(catalog["bootstrap_sha256"], max_bytes=1 << 20))
+            bootstrap_path.chmod(0o600)
             preview, _, preview_exit = _stage(
                 binary,
                 root,
@@ -368,6 +375,8 @@ def acquire(root: Path, runtime_root: Path, *, pages=24, previews=8, jobs=8, cat
                 "previews",
                 [
                     *common,
+                    "--bootstrap",
+                    str(bootstrap_path),
                     "--preview-catalog-run",
                     str(catalog_path),
                     "--preview-limit",

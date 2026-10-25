@@ -8,6 +8,7 @@ import ipaddress
 import math
 import re
 import unicodedata
+from datetime import date
 from typing import Literal
 from urllib.parse import urlsplit, urlunsplit
 from uuid import NAMESPACE_URL, uuid5
@@ -102,7 +103,52 @@ class SourceRowGate(Record):
     domestic_column: str
 
 
-def _source_row_gate(columns) -> SourceRowGate | None:
+class LicenceRowGate(Record):
+    rule: Literal["ontario-licensed-businesses-v1"] = "ontario-licensed-businesses-v1"
+    evaluated_on: date
+    status_column: str
+    expiry_column: str
+    operating_name_column: str
+
+
+LICENCE_COLUMNS = {
+    "legal_name",
+    "operating_name",
+    "address",
+    "city",
+    "province",
+    "postal_code",
+    "country",
+    "telephone",
+    "website",
+    "email",
+    "licence_type",
+    "licence_number",
+    "licence_status",
+    "expiry_date",
+}
+
+
+def _licence_columns(columns) -> bool:
+    names = [key(c.name) for c in columns]
+    return set(names) == LICENCE_COLUMNS and len(names) == len(LICENCE_COLUMNS)
+
+
+def _source_row_gate(columns, *, evaluated_on: date | None = None):
+    if any(key(c.name) in {"licence_status", "expiry_date"} for c in columns):
+        if not _licence_columns(columns):
+            raise ValueError("licence_gate_missing_or_ambiguous_columns")
+        if evaluated_on is None:
+            raise ValueError("licence_gate_requires_capture_date")
+        names = {key(c.name): c.name for c in columns}
+        if any(c.types != ["string"] for c in columns):
+            raise ValueError("licence_gate_requires_text_columns")
+        return LicenceRowGate(
+            evaluated_on=evaluated_on,
+            status_column=names["licence_status"],
+            expiry_column=names["expiry_date"],
+            operating_name_column=names["operating_name"],
+        )
     status = [c.name for c in columns if key(c.name) == "msb_registration_status"]
     if not status:
         return None
@@ -115,13 +161,15 @@ def _source_row_gate(columns) -> SourceRowGate | None:
 
 
 class MappingRecipe(Record):
-    version: Literal["declarative-mapping-v2", "declarative-mapping-v3"] = VERSION
+    version: Literal[
+        "declarative-mapping-v2", "declarative-mapping-v3", "declarative-mapping-v4"
+    ] = VERSION
     source_schema_hash: Sha256
     bindings: list[Binding]
     evidence_refs: list[str]
     source_countries: list[str] = Field(default_factory=list)
     country_from_canadian_address: bool = False
-    source_row_gate: SourceRowGate | None = None
+    source_row_gate: SourceRowGate | LicenceRowGate | None = None
 
     @model_serializer(mode="wrap")
     def _serialize(self, handler):
@@ -158,6 +206,8 @@ def schema_request(preview: Preview, *, language: str = "en") -> SchemaDecisionR
     columns = []
     for column in preview.columns:
         matches = [target for target, names in ALIASES.items() if key(column.name) in names]
+        if _licence_columns(preview.columns) and key(column.name) == "telephone":
+            matches.append("business_phone")
         samples = []
         for row in preview.sample:
             value = row.values.get(column.name)
@@ -193,6 +243,7 @@ def propose_mapping(
     language: str = "en",
     decision: SchemaDecisionResult | None = None,
     source_countries: list[str] | None = None,
+    evaluated_on: date | None = None,
 ) -> MappingProposal:
     request = schema_request(preview, language=language)
     if {key(c.name) for c in preview.columns} & AGGREGATE_COLUMNS:
@@ -257,13 +308,14 @@ def propose_mapping(
             request=request,
         )
     try:
-        row_gate = _source_row_gate(preview.columns)
+        row_gate = _source_row_gate(preview.columns, evaluated_on=evaluated_on)
     except ValueError as error:
         return MappingProposal(
             status="mapping_pending", reasons=[str(error)], recipe=None, request=request
         )
     types = {c.name: c.types for c in preview.columns}
     recipe = MappingRecipe(
+        version="declarative-mapping-v4" if isinstance(row_gate, LicenceRowGate) else VERSION,
         source_schema_hash=preview.schema_hash,
         bindings=[
             Binding(
@@ -280,6 +332,37 @@ def propose_mapping(
         source_row_gate=row_gate,
     )
     return MappingProposal(status="ready", reasons=[], recipe=recipe, request=request)
+
+
+def _licence_assertions(row: SampleRow, gate: LicenceRowGate):
+    status = row.values.get(gate.status_column)
+    expiry = row.values.get(gate.expiry_column)
+    assertions, errors = {}, []
+    statuses = {"issued", "appointed (bailiff)", "appointed bailiff"}
+    if not isinstance(status, str) or status.strip().casefold() not in statuses:
+        errors.append("source_row_gate:licence_status")
+    else:
+        assertions["licence_status"] = status.strip()
+    expiry_text = expiry.strip() if isinstance(expiry, str) else ""
+    if (
+        expiry_text == "N/A"
+        and isinstance(status, str)
+        and status.strip().casefold() in statuses - {"issued"}
+    ):
+        assertions["licence_expiry_declaration"] = expiry_text
+    else:
+        try:
+            if not re.fullmatch(r"\d{1,2}/\d{1,2}/\d{4}", expiry_text):
+                raise ValueError("invalid_date")
+            month, day, year = map(int, expiry_text.split("/"))
+            expiry_date = date(year, month, day)
+            if expiry_date < gate.evaluated_on:
+                raise ValueError("expired")
+            assertions["licence_expiry_date"] = expiry_date.isoformat()
+        except ValueError:
+            errors.append("source_row_gate:licence_expiry")
+    assertions["licence_evaluated_on"] = gate.evaluated_on.isoformat()
+    return assertions, errors
 
 
 def _text(value, max_length: int) -> str:
@@ -386,9 +469,19 @@ def _apply_rows(
     if recipe.source_schema_hash != preview.schema_hash:
         raise ValueError("schema_drift_requires_resampling")
     columns = {c.name: c for c in preview.columns}
-    expected_gate = _source_row_gate(preview.columns)
-    if recipe.source_row_gate != expected_gate or (
-        recipe.version == "declarative-mapping-v2" and expected_gate is not None
+    gate_date = (
+        recipe.source_row_gate.evaluated_on
+        if isinstance(recipe.source_row_gate, LicenceRowGate)
+        else None
+    )
+    expected_gate = _source_row_gate(preview.columns, evaluated_on=gate_date)
+    if (
+        recipe.source_row_gate != expected_gate
+        or (recipe.version == "declarative-mapping-v2" and expected_gate is not None)
+        or (
+            isinstance(expected_gate, LicenceRowGate)
+            != (recipe.version == "declarative-mapping-v4")
+        )
     ):
         raise ValueError("source_row_gate_mismatch")
     expected_transform = (
@@ -406,7 +499,12 @@ def _apply_rows(
             or binding.source_column in sources
             or columns[binding.source_column].types != binding.observed_types
             or binding.target_field not in ALIASES
-            or key(binding.source_column) not in ALIASES[binding.target_field]
+            or not (
+                key(binding.source_column) in ALIASES[binding.target_field]
+                or isinstance(expected_gate, LicenceRowGate)
+                and binding.target_field == "business_phone"
+                and key(binding.source_column) == "telephone"
+            )
         ):
             raise ValueError("invalid_mapping_recipe")
         targets.add(binding.target_field)
@@ -432,7 +530,9 @@ def _apply_rows(
             pass
     for row in source_rows:
         fields, missing, errors, derived, assertions = {}, [], [], {}, {}
-        if expected_gate is not None:
+        if isinstance(expected_gate, LicenceRowGate):
+            assertions, errors = _licence_assertions(row, expected_gate)
+        elif expected_gate is not None:
             for column, required, assertion in (
                 (expected_gate.status_column, "registered", "registration_status"),
                 (expected_gate.domestic_column, "no", "foreign_msb_indicator"),
@@ -444,6 +544,14 @@ def _apply_rows(
                     assertions[assertion] = value.strip()
         for binding in recipe.bindings:
             value = row.values.get(binding.source_column)
+            if (
+                isinstance(expected_gate, LicenceRowGate)
+                and binding.target_field in {"website", "business_phone"}
+                and isinstance(value, str)
+                and value.strip() == "N/A"
+            ):
+                assertions[binding.target_field + "_declaration"] = value.strip()
+                value = None
             if value is None or isinstance(value, str) and not value.strip():
                 missing.append(binding.target_field)
                 if binding.target_field in REQUIRED:
@@ -453,10 +561,21 @@ def _apply_rows(
                 fields[binding.target_field] = _convert(
                     binding.target_field,
                     value,
-                    display_whitespace=recipe.version == "declarative-mapping-v3",
+                    display_whitespace=recipe.version != "declarative-mapping-v2",
                 )
             except ValueError:
                 errors.append("invalid_value:" + binding.target_field)
+        if isinstance(expected_gate, LicenceRowGate) and "name" in fields:
+            try:
+                operating = _text(row.values.get(expected_gate.operating_name_column), 500)
+                assertions["legal_name"] = fields["name"]
+                assertions["operating_name"] = operating
+                if operating != "N/A":
+                    fields["name"] = _text(
+                        f"Legal Name: {fields['name']}, Operating Name: {operating}", 500
+                    )
+            except ValueError:
+                errors.append("source_row_gate:operating_name")
         if ("latitude" in fields) != ("longitude" in fields):
             errors.append("unpaired_coordinates")
         if derived_country:
@@ -497,6 +616,9 @@ def refresh_mapping(
         source_countries=previous.source_countries
         if source_countries is None
         else source_countries,
+        evaluated_on=previous.source_row_gate.evaluated_on
+        if isinstance(previous.source_row_gate, LicenceRowGate)
+        else None,
     )
     if proposal.recipe is None:
         return proposal

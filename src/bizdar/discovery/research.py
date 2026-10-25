@@ -104,6 +104,9 @@ def registry_record(conn, source_record_id):
     ).fetchone()["blocked"]:
         raise ValueError("identity business is suppressed")
     fields = row["fields"]
+    expiry = fields.get("source_assertions", {}).get("licence_expiry_date")
+    if expiry is not None and date.fromisoformat(expiry) < datetime.now(UTC).date():
+        raise ValueError("identity source licence has expired")
     if (
         not isinstance(fields.get("normalized"), dict)
         or not isinstance(fields.get("raw_artifact_sha256"), str)
@@ -158,6 +161,8 @@ def enqueue_research(conn, store, recipe_sha256, countries, limit, *, now=None):
         "WHERE b.country=ANY(%s::text[]) AND b.operating_state NOT IN ('closed','disputed') "
         "AND s.policy_status='allowed' AND (s.policy_valid_until IS NULL OR "
         "s.policy_valid_until>clock_timestamp()) "
+        "AND COALESCE(r.fields->'source_assertions'->>'licence_expiry_date','9999-12-31') "
+        ">= (clock_timestamp() AT TIME ZONE 'UTC')::date::text "
         "ORDER BY b.id,rel.captured_at DESC,r.id), eligible AS ("
         "SELECT candidate.*,previous.*,CASE WHEN readiness.payload->>'outcome'='pre_launch' "
         "AND (readiness.payload->>'valid_until')::timestamptz<=%s THEN 0 "

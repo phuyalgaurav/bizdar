@@ -1,10 +1,38 @@
 package catalogs
 
 import (
+	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestReviewedOntarioBusinessRuleUsesCapturedPublisherAndExcludesIndividuals(t *testing.T) {
+	raw, err := os.ReadFile("../../config/discovery/source-policy.v1.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var policy SourcePolicy
+	if err := json.Unmarshal(raw, &policy); err != nil {
+		t.Fatal(err)
+	}
+	c, _, _ := sourceFixture()
+	c.Title = "Select Licence and Registration Data"
+	c.Publisher = "Government and Consumer Services"
+	c.CatalogURL = "https://data.ontario.ca/api/3/action/package_search?q=select+licence+registration"
+	c.Extensions["acquisition.declared_license"] = "OGL-ON-1.0"
+	u := "https://data.ontario.ca/dataset/synthetic/resource/synthetic/mpbsdp-licensed_businesses-en.csv"
+	c.DistributionURL = &u
+	now := time.Date(2026, 10, 25, 0, 0, 0, 0, time.UTC)
+	if got := policy.PermitPreview(c, now); got.Status != "preview_allowed" {
+		t.Fatalf("reviewed business schema source blocked: %+v", got)
+	}
+	u = strings.Replace(u, "licensed_businesses", "licensed_individuals", 1)
+	if got := policy.PermitPreview(c, now); got.Status != "rejected" || got.Approval != nil {
+		t.Fatalf("individual file inherited business rule: %+v", got)
+	}
+}
 
 func sourceFixture() (Candidate, SourcePolicy, time.Time) {
 	now := time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC)

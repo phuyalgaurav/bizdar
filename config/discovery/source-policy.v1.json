@@ -58,6 +58,20 @@
       "policy_evidence_url": "https://admin.opendatani.gov.uk/dataset/food-premise-hygiene-ratings",
       "valid_until": "2027-01-21T00:00:00Z",
       "attribution_notice": "Contains public sector information licensed under the Open Government Licence v3.0. Source: Belfast City Council via OpenDataNI. Research only; personal data and third-party rights are excluded. No endorsement, verified current trading status or permission to contact is implied."
+    },
+    {
+      "id": "ontario-business-licences-ogl-research-2026-10",
+      "catalog_origin": "https://data.ontario.ca",
+      "publisher": "Government and Consumer Services",
+      "license_ids": [
+        "OGL-ON-1.0"
+      ],
+      "distribution_origins": [
+        "https://data.ontario.ca"
+      ],
+      "policy_evidence_url": "https://www.ontario.ca/page/open-government-licence-ontario",
+      "valid_until": "2027-01-20T00:00:00Z",
+      "attribution_notice": "Contains information licensed under the Open Government Licence - Ontario. Source: Select Licence and Registration Data, business distributions only. Research only; personal information and third-party rights are excluded. Licence status does not establish trading, website absence or permission to contact."
     }
   ]
 }

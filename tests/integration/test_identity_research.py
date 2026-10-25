@@ -421,3 +421,19 @@ def test_legacy_identity_input_still_serializes_without_a_refresh_field(identity
     old = packet.model_dump(mode="json")
     old.pop("refresh_day", None)
     assert IdentityInput.model_validate(old).model_dump(mode="json") == old
+
+
+def test_elapsed_licence_expiry_blocks_identity_replay_and_new_research(
+    database, identity_candidate
+):
+    store, _, packet, _, _, _ = identity_candidate
+    expired = (datetime.now(UTC) - timedelta(days=1)).date().isoformat()
+    with database.connect() as conn:
+        conn.execute(
+            "UPDATE source_records SET fields=jsonb_set(fields,'{source_assertions}',"
+            "jsonb_build_object('licence_expiry_date',%s::text)) WHERE id=%s",
+            (expired, packet.source_record_id),
+        )
+        with pytest.raises(ValueError, match="licence has expired"):
+            registry_record(conn, packet.source_record_id)
+        assert enqueue_research(conn, store, "b" * 64, ["CA"], 1) == []
