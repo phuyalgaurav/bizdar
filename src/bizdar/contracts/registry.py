@@ -71,6 +71,27 @@ def schema_for(name: str) -> dict[str, Any]:
                 "else": {"properties": {"official_url": {"type": "null"}}},
             }
         )
+        rules.append(
+            {
+                "if": {"properties": {"identity_state": {"const": "business_verified"}}},
+                "then": {
+                    "required": ["extensions"],
+                    "properties": {
+                        "identity_evidence_refs": {"minItems": 2, "uniqueItems": True},
+                        "extensions": {
+                            "required": ["bizdar.identity_scope", "bizdar.identity_valid_until"],
+                            "properties": {
+                                "bizdar.identity_scope": {"const": "registry_directory_business"},
+                                "bizdar.identity_valid_until": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                },
+                            },
+                        },
+                    },
+                },
+            }
+        )
     if name == "intelligence/service-prediction":
         rules.extend(
             [

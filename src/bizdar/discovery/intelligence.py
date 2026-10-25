@@ -8,6 +8,7 @@ import hashlib
 import io
 import json
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from uuid import UUID, uuid4, uuid5
 
 from bs4 import BeautifulSoup
@@ -17,6 +18,7 @@ from bizdar.contracts.intelligence import ScoreJobInput
 from bizdar.contracts.jobs import JobEnvelope
 from bizdar.contracts.registry import validate_message
 from bizdar.discovery.delivery import qualify_repair
+from bizdar.discovery.gap_scoring import PROOF_KEY, business_evidence, language, validate_input
 from bizdar.discovery.pipeline import NAMESPACE, _audit
 from bizdar.discovery.preview import canonical
 from bizdar.discovery.readiness import POLICY as READINESS_POLICY
@@ -51,6 +53,8 @@ def recipe(root, config):
                     for name in (
                         "src/bizdar/discovery/intelligence.py",
                         "src/bizdar/discovery/readiness.py",
+                        "src/bizdar/discovery/directory_presence.py",
+                        "src/bizdar/discovery/gap_scoring.py",
                         "src/bizdar/features/worker.py",
                         "src/bizdar/features/assess.py",
                         "src/bizdar/evidence/extract.py",
@@ -191,13 +195,86 @@ def enqueue_sites(conn, store, recipe_sha256, *, limit):
     return {"enqueued": len(queued), "identity_held": held}
 
 
-def qualify_service(conn, store, business_id, service):
+def enqueue_directory_gaps(conn, store, root, artifacts, recipe_sha256, *, limit):
+    """Prioritize a measured website gap without inventing an official website."""
+    from bizdar.discovery.directory_presence import current_snapshot
+
+    rows = conn.execute(
+        "WITH latest AS (SELECT DISTINCT ON(entity_id) entity_id,payload FROM audit_events "
+        "WHERE action='discovery.directory_presence_checked' "
+        "ORDER BY entity_id,recorded_at DESC,id DESC) SELECT * FROM latest i "
+        "WHERE payload->>'outcome'='no_website_listed' AND NOT EXISTS(SELECT 1 FROM jobs j "
+        "WHERE j.job_type='score' AND j.entity_id=i.entity_id "
+        "AND j.extensions->>%s=i.payload->>'proof_ref' "
+        "AND j.extensions->>'producer_recipe'=%s) ORDER BY entity_id LIMIT %s",
+        (PROOF_KEY, recipe_sha256, max(50, limit * 10)),
+    ).fetchall()
+    queued, held = 0, 0
+    for row in rows:
+        if queued == limit:
+            break
+        try:
+            snapshot = current_snapshot(conn, store, root, artifacts, row["entity_id"])
+            active = conn.execute(
+                "SELECT id FROM opportunities WHERE business_id=%s "
+                "AND service='website_creation' AND location_id IS NULL AND state='active'",
+                (snapshot.business_id,),
+            ).fetchone()
+            extensions = {
+                "identity_ref": snapshot.proof["identity_ref"],
+                PROOF_KEY: snapshot.proof_ref,
+            }
+            payload = ScoreJobInput(
+                schema_version="1.0",
+                business=business_evidence(snapshot),
+                source_id=snapshot.row["source_id"],
+                opportunity_id=active["id"]
+                if active
+                else uuid5(NAMESPACE, "website_creation-research:" + str(snapshot.business_id)),
+                service="website_creation",
+                language=language(snapshot.body),
+                cutoff_at=snapshot.recorded_at,
+                extensions=extensions,
+            )
+            _, packet = prepare_evidence(payload, store)
+            if not packet.coverage_complete or not packet.observations:
+                raise ValueError("incomplete directory evidence packet")
+            saved = store.put(
+                io.BytesIO(canonical(payload.model_dump(mode="json"))), max_bytes=256 << 10
+            )
+            JobQueue(conn).enqueue(
+                JobEnvelope(
+                    schema_version="1.0",
+                    job_id=uuid4(),
+                    job_type="score",
+                    entity_id=snapshot.business_id,
+                    payload_ref=saved.ref,
+                    input_fingerprint=job_fingerprint(
+                        "score", saved.ref, saved.sha256, recipe_sha256
+                    ),
+                    available_at=datetime.now(UTC),
+                    extensions=dict(extensions, producer_recipe=recipe_sha256, producer=POLICY),
+                )
+            )
+            queued += 1
+        except (ValueError, KeyError, TypeError, RuntimeError):
+            held += 1
+    return {"enqueued": queued, "identity_held": held}
+
+
+def qualify_service(conn, store, business_id, service, *, directory=None):
     """Select the service's measured gap independently of its model assessment."""
     if service == "website_creation":
-        identity = current_identity(conn, store, business_id)
-        proof = evaluate_readiness(identity.artifact, identity.body)
-        if not proof or datetime.fromisoformat(proof["valid_until"]) <= datetime.now(UTC):
-            raise ValueError("a current placeholder homepage is required")
+        if directory is not None:
+            if directory.business_id != business_id:
+                raise ValueError("directory qualification business differs")
+            proof = dict(directory.proof, proof_ref=directory.proof_ref)
+        else:
+            identity = current_identity(conn, store, business_id)
+            proof = evaluate_readiness(identity.artifact, identity.body)
+            if not proof or datetime.fromisoformat(proof["valid_until"]) <= datetime.now(UTC):
+                raise ValueError("a current placeholder homepage is required")
+            proof = dict(proof, identity_ref=identity.payload["result_ref"])
         root = conn.execute(
             "WITH RECURSIVE ancestry AS (SELECT id,parent_id FROM businesses WHERE id=%s "
             "UNION SELECT b.id,b.parent_id FROM businesses b JOIN ancestry a ON b.id=a.parent_id) "
@@ -206,9 +283,7 @@ def qualify_service(conn, store, business_id, service):
         ).fetchone()
         if root is None:
             raise ValueError("business account is unavailable")
-        return dict(proof, identity_ref=identity.payload["result_ref"]), {
-            "account_id": str(root["id"])
-        }
+        return proof, {"account_id": str(root["id"])}
     if service != "website_repair":
         raise ValueError("automatic research does not qualify this service")
     event = conn.execute(
@@ -222,7 +297,7 @@ def qualify_service(conn, store, business_id, service):
     return {"result_ref": event["payload"]["result_ref"]}, context
 
 
-def publish_pending(conn, worker, store):
+def publish_pending(conn, worker, store, *, source_root=None, artifacts=None):
     """Resume queued publication before producing another snapshot of the same cohort."""
     for _ in range(2):
         queue = JobQueue(worker)
@@ -240,6 +315,12 @@ def publish_pending(conn, worker, store):
                 json.loads(store.read(manifest.snapshot_ref[11:], max_bytes=8 << 20)),
             )
             if snapshot.campaign_id in {CAMPAIGN_ID, LEGACY_CAMPAIGN_ID}:
+                assessments = {}
+                for ref in manifest.assessment_refs:
+                    assessed = ServiceAssessment.model_validate_json(
+                        store.read(ref[11:], max_bytes=256 << 10)
+                    )
+                    assessments[assessed.prediction.prediction_id] = (ref, assessed)
                 for entry in snapshot.entries:
                     opportunity = conn.execute(
                         "SELECT service FROM opportunities WHERE id=%s AND business_id=%s",
@@ -250,7 +331,41 @@ def publish_pending(conn, worker, store):
                         and opportunity["service"] != "website_repair"
                     ):
                         raise ValueError("automatic research opportunity differs")
-                    qualify_service(conn, store, entry.business_id, opportunity["service"])
+                    directory = None
+                    selected = assessments.get(entry.prediction_id)
+                    if selected is None:
+                        raise ValueError("rank assessment is missing")
+                    assessment_ref, assessment = selected
+                    if assessment.packet.official_url is None:
+                        admitted = conn.execute(
+                            "SELECT payload_ref FROM jobs WHERE job_type='score' "
+                            "AND status='succeeded' AND result_ref=%s "
+                            "AND entity_id=%s ORDER BY completed_at DESC,id DESC LIMIT 1",
+                            (assessment_ref, entry.business_id),
+                        ).fetchone()
+                        if admitted is None:
+                            raise ValueError("directory assessment lacks its admitted score job")
+                        payload = ScoreJobInput.model_validate_json(
+                            store.read(admitted["payload_ref"][11:], max_bytes=256 << 10)
+                        )
+                        directory = validate_input(
+                            conn,
+                            store,
+                            source_root or Path(__file__).resolve().parents[3],
+                            artifacts
+                            or Path(source_root or Path(__file__).resolve().parents[3])
+                            / "data/artifacts",
+                            payload,
+                        )
+                        if assessment.packet != prepare_evidence(payload, store)[1]:
+                            raise ValueError("directory ranking evidence differs")
+                    qualify_service(
+                        conn,
+                        store,
+                        entry.business_id,
+                        opportunity["service"],
+                        directory=directory,
+                    )
             publish_rank(worker, claim, store)
         except (ValueError, OSError) as error:
             queue.fail(
@@ -262,7 +377,7 @@ def publish_pending(conn, worker, store):
             )
 
 
-def publish_sites(conn, worker, store, recipe_sha256):
+def publish_sites(conn, worker, store, recipe_sha256, *, source_root=None, artifacts=None):
     """Publish a research cohort only after replay and current measured qualification."""
     rows = conn.execute(
         "SELECT DISTINCT ON (entity_id) id,entity_id,result_ref,payload_ref,extensions "
@@ -275,23 +390,36 @@ def publish_sites(conn, worker, store, recipe_sha256):
     held = 0
     for row in rows:
         try:
-            identity = current_identity(conn, store, row["entity_id"])
-            if identity.payload["result_ref"] != row["extensions"]["identity_ref"]:
-                raise ValueError("score identity changed")
+            requested = ScoreJobInput.model_validate_json(
+                store.read(row["payload_ref"][11:], max_bytes=256 << 10)
+            )
+            directory = None
+            if PROOF_KEY in requested.extensions:
+                directory = validate_input(
+                    conn,
+                    store,
+                    source_root or Path(__file__).resolve().parents[3],
+                    artifacts
+                    or Path(source_root or Path(__file__).resolve().parents[3]) / "data/artifacts",
+                    requested,
+                )
+                identity = directory
+            else:
+                identity = current_identity(conn, store, row["entity_id"])
+                if identity.payload["result_ref"] != row["extensions"]["identity_ref"]:
+                    raise ValueError("score identity changed")
             assessed = ServiceAssessment.model_validate_json(
                 store.read(row["result_ref"][11:], max_bytes=256 << 10)
             )
             validate_assessment(assessed)
+            if directory is not None and assessed.packet != prepare_evidence(requested, store)[1]:
+                raise ValueError("directory assessment differs from its admitted packet")
             if (
                 assessed.packet.business_id != identity.business_id
                 or assessed.packet.canonical_name != identity.row["canonical_name"]
                 or assessed.packet.captures != [identity.artifact]
             ):
                 raise ValueError("assessment business differs")
-            requested = validate_message(
-                "intelligence/score-job-input",
-                json.loads(store.read(row["payload_ref"][11:], max_bytes=256 << 10)),
-            )
             if (
                 requested.service != assessed.prediction.service
                 or requested.opportunity_id != assessed.prediction.opportunity_id
@@ -302,7 +430,7 @@ def publish_sites(conn, worker, store, recipe_sha256):
             proof = None
             try:
                 proof, context = qualify_service(
-                    conn, store, identity.business_id, requested.service
+                    conn, store, identity.business_id, requested.service, directory=directory
                 )
                 eligible = True
             except ValueError:
@@ -353,7 +481,7 @@ def publish_sites(conn, worker, store, recipe_sha256):
         except ValueError:
             held += 1
     cohort_hash = hashlib.sha256(canonical([recipe_sha256, sorted(cohort)])).hexdigest()
-    publish_pending(conn, worker, store)
+    publish_pending(conn, worker, store, source_root=source_root, artifacts=artifacts)
     head = conn.execute(
         "SELECT r.snapshot FROM campaign_rank_heads h JOIN ranking_runs r ON r.id=h.run_id "
         "WHERE h.campaign_id=%s AND h.mode='need'",
@@ -386,7 +514,7 @@ def publish_sites(conn, worker, store, recipe_sha256):
     enqueue_rank_publication(
         conn, store, snapshot, [references[p] for p in selected], recipe_sha256=recipe_sha256
     )
-    publish_pending(conn, worker, store)
+    publish_pending(conn, worker, store, source_root=source_root, artifacts=artifacts)
     published = (
         conn.execute(
             "SELECT 1 FROM ranking_runs WHERE id=%s AND status='published'", (snapshot.run_id,)
@@ -440,16 +568,26 @@ def score_sites(root, runtime, *, businesses=2, backend=None):
 
         readiness = review_sites(conn, store)
         directory_gaps = review_records(conn, store, root, crawler_binary(root), artifacts)
-        result = enqueue_sites(conn, store, signature, limit=businesses)
+        gap_inputs = enqueue_directory_gaps(
+            conn, store, root, artifacts, signature, limit=businesses
+        )
+        result = enqueue_sites(conn, store, signature, limit=businesses - gap_inputs["enqueued"])
+        result["enqueued"] += gap_inputs["enqueued"]
+        result["identity_held"] += gap_inputs["identity_held"]
+        result["directory_score_inputs"] = gap_inputs
         result["website_readiness"] = readiness
         result["directory_website_gaps"] = directory_gaps
         JobQueue(worker).reap_expired()
         completed = 0
         for _ in range(businesses if model["ready"] else 0):
-            if not run_once(worker_dsn, artifacts, counted, storage_policy=config.storage):
+            if not run_once(
+                worker_dsn, artifacts, counted, storage_policy=config.storage, source_root=root
+            ):
                 break
             completed += 1
-        result.update(publish_sites(conn, worker, store, signature))
+        result.update(
+            publish_sites(conn, worker, store, signature, source_root=root, artifacts=artifacts)
+        )
         queue = conn.execute(
             "SELECT count(*) FILTER(WHERE status IN ('pending','running')) AS pending,"
             "count(*) FILTER(WHERE status='dead') AS dead FROM jobs WHERE job_type='score'"

@@ -231,7 +231,7 @@ def test_queued_creation_publication_rechecks_capture_expiry(
     with database.connect() as conn, runtime_roles.connect("worker") as worker:
         # Simulate interruption after the real publication job has been queued.
         with monkeypatch.context() as pause:
-            pause.setattr(intelligence, "publish_pending", lambda *args: None)
+            pause.setattr(intelligence, "publish_pending", lambda *args, **kwargs: None)
             report = intelligence.publish_sites(conn, worker, store, "e" * 64)
             assert not report["published"]
         pending = conn.execute(

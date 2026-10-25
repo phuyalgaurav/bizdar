@@ -181,8 +181,11 @@ def publish_rank(conn: psycopg.Connection, claim: ClaimedJob, store: ArtifactSto
                 "identity_state": a.packet.identity_state,
                 "language": a.packet.language,
                 "evidence_expires_at": (
-                    min(c.captured_at for c in a.packet.captures)
-                    + timedelta(days=a.packet.max_age_days)
+                    min(
+                        min(c.captured_at for c in a.packet.captures)
+                        + timedelta(days=a.packet.max_age_days),
+                        a.packet.identity_valid_until or datetime.max.replace(tzinfo=UTC),
+                    )
                 ).isoformat(),
                 "official_domain": urlsplit(str(a.packet.official_url)).hostname,
             },

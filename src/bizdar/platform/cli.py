@@ -50,7 +50,9 @@ def main() -> None:
     )
     audits.add_argument("--runtime-root", type=Path)
     audits.add_argument("--businesses", type=int, default=6)
-    scores = sub.add_parser("score-sites", help="assess retained sites and publish repair research")
+    scores = sub.add_parser(
+        "score-sites", help="assess retained sites and directory gaps; publish need research"
+    )
     scores.add_argument("--runtime-root", type=Path)
     scores.add_argument("--businesses", type=int, default=2)
     delivery = sub.add_parser(

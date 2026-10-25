@@ -106,6 +106,7 @@ def run_once(
     worker_id="intelligence-score",
     lease_seconds=120,
     storage_policy=None,
+    source_root=None,
 ):
     """Finish with an immutable assessment artifact reference, for C's validated ingestion.
 
@@ -143,6 +144,19 @@ def run_once(
             )
             if not eligible_business_ids(conn, [claimed.entity_id], domain=domain):
                 raise ScoreRejected("score_suppressed")
+            from bizdar.discovery.gap_scoring import requires_replay, validate_input
+
+            def check_gap():
+                if requires_replay(payload):
+                    validate_input(
+                        conn,
+                        store,
+                        source_root or Path(__file__).resolve().parents[3],
+                        artifacts,
+                        payload,
+                    )
+
+            check_gap()
             with _LeaseRenewal(dsn, claimed, lease_seconds) as renewal:
                 interpreted, packet = prepare_evidence(payload, store)
                 assessed = assess_service(
@@ -172,6 +186,7 @@ def run_once(
                     conn, claimed.entity_id, payload.source_id
                 ) or not eligible_business_ids(conn, [claimed.entity_id], domain=domain):
                     raise ScoreRejected("score_source_or_suppression_changed")
+                check_gap()
                 import io
 
                 result = store.put(

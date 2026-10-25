@@ -92,6 +92,8 @@ def assess_service(
 ) -> ServiceAssessment:
     if service not in {"website_creation", "website_repair", "local_search", "digital_marketing"}:
         raise ValueError("unsupported service")
+    if packet.identity_state == "business_verified" and service != "website_creation":
+        raise ValueError("registered-business gap evidence supports website-creation research")
     packet = EvidencePacket.model_validate(packet.model_dump(mode="json"))
     structures = _validate_html_bundle(packet, html_structure) if html_structure is not None else []
     policy = policy or AssessmentPolicy()
@@ -99,7 +101,7 @@ def assess_service(
     outcome = "unknown"
     if packet.language.lower() not in {"en", "en-us", "en-gb"}:
         reasons, outcome = ["unsupported_language"], "unsupported_language"
-    elif packet.identity_state != "verified":
+    elif packet.identity_state not in {"verified", "business_verified"}:
         reasons = ["identity_not_verified"]
     elif not packet.coverage_complete or not packet.observations:
         reasons = ["incomplete_or_missing_evidence", *packet.missing_fields]
@@ -249,6 +251,8 @@ def validate_assessment(assessment: ServiceAssessment) -> None:
     """Recheck saved semantic decisions before a consumer can publish ranks."""
     a = ServiceAssessment.model_validate(assessment.model_dump(mode="json"))
     p = a.prediction
+    if a.packet.identity_state == "business_verified" and p.service != "website_creation":
+        raise ValueError("registered-business assessment service differs")
     if a.html_structure:
         _validate_html_bundle(a.packet, a.html_structure)
     if (
@@ -275,7 +279,7 @@ def validate_assessment(assessment: ServiceAssessment) -> None:
     if (
         a.raw_decision is None
         or not a.packet.coverage_complete
-        or a.packet.identity_state != "verified"
+        or a.packet.identity_state not in {"verified", "business_verified"}
         or not a.packet.observations
         or a.packet.language.lower() not in {"en", "en-us", "en-gb"}
     ):

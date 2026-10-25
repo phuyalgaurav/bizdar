@@ -83,6 +83,14 @@ replays assessments and captures and stores relational predictions/entries.
 See [database](database.md). The API reads the saved snapshot; filters and cursor
 pagination preserve its original positions.
 
+An explicit directory website gap can enter website-creation need research with
+`business_verified` identity. This corroborates the registered business without
+claiming an owned website. The official URL/domain stays empty; captured directory
+text remains third-party evidence and buying intent stays unknown. The worker
+and publisher replay the current registry, literal website field, complete
+counter-search, and original proof expiry. Model confidence thresholds still apply.
+Search-only absence findings are not admitted through this path.
+
 A historical rank never authorizes a current sales action. The action gate
 rechecks business/source/identity, evidence, policy, offer, route, review context,
 and suppression. A formerly eligible record can be held while its historical

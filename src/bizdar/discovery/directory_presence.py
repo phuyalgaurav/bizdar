@@ -8,6 +8,7 @@ import hashlib
 import io
 import re
 import tempfile
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID
@@ -25,6 +26,82 @@ from bizdar.discovery.preview import canonical, strict_json
 POLICY = "explicit-directory-website-gap-v2"
 LEGACY_POLICY = "explicit-directory-website-gap-v1"
 DIRECTORY_HOST = "ibegin.com"
+
+
+@dataclass(frozen=True)
+class DirectorySnapshot:
+    business_id: UUID
+    row: dict
+    proof: dict
+    proof_ref: str
+    artifact: EvidenceArtifact
+    body: bytes
+    recorded_at: datetime
+
+
+def current_snapshot(conn, store, root, artifact_root, business_id, *, expected_ref=None):
+    """Replay one current finding. Business corroboration does not verify a website."""
+    try:
+        return _current_snapshot(conn, store, root, artifact_root, business_id, expected_ref)
+    except (KeyError, TypeError) as error:
+        raise ValueError("directory finding context is incomplete or malformed") from error
+
+
+def _current_snapshot(conn, store, root, artifact_root, business_id, expected_ref):
+    from bizdar.discovery.pipeline import crawler_binary
+    from bizdar.discovery.research import registry_record
+
+    event = conn.execute(
+        "SELECT payload,recorded_at FROM audit_events WHERE entity_id=%s "
+        "AND action='discovery.directory_presence_checked' "
+        "ORDER BY recorded_at DESC,id DESC LIMIT 1",
+        (business_id,),
+    ).fetchone()
+    if (
+        event is None
+        or event["payload"].get("version") not in {POLICY, LEGACY_POLICY}
+        or event["payload"].get("outcome") != "no_website_listed"
+        or (expected_ref is not None and event["payload"].get("proof_ref") != expected_ref)
+    ):
+        raise ValueError("current explicit directory finding is unavailable")
+    payload = event["payload"]
+    current = head(conn, business_id)
+    if current is None or current["payload"].get("result_ref") != payload["identity_ref"]:
+        raise ValueError("directory finding identity changed")
+    proof_ref = payload["proof_ref"]
+    if not proof_ref.startswith("urn:sha256:"):
+        raise ValueError("directory proof is not content addressed")
+    proof = strict_json(store.read(proof_ref[11:], max_bytes=256 << 10).decode())
+    if proof.get("version") != payload["version"] or datetime.fromisoformat(
+        proof["valid_until"]
+    ) <= datetime.now(UTC):
+        raise ValueError("directory proof is expired or differs")
+    with tempfile.TemporaryDirectory(prefix="bizdar-directory-replay-") as temporary:
+        replay = derive(
+            conn,
+            store,
+            root,
+            crawler_binary(root),
+            artifact_root,
+            Path(temporary),
+            current,
+            policy_version=proof["version"],
+        )
+    if replay != proof:
+        raise ValueError("directory evidence no longer reproduces its finding")
+    source = registry_record(conn, proof["source_record_id"])
+    artifact = artifact_row(conn, proof["source_artifact_id"])
+    if artifact is None:
+        raise ValueError("directory capture is no longer current")
+    return DirectorySnapshot(
+        UUID(str(business_id)),
+        source,
+        proof,
+        proof_ref,
+        artifact,
+        store.read(artifact.sha256, max_bytes=2 << 20),
+        event["recorded_at"],
+    )
 
 
 def listing(row, artifact, body, *, now=None):
@@ -315,61 +392,30 @@ def review_records(conn, store, root, binary, artifact_root, *, limit=50):
 
 
 def current_reviews(conn, store, root, artifact_root):
-    from bizdar.discovery.pipeline import crawler_binary
-    from bizdar.discovery.research import registry_record
-
     rows = conn.execute(
-        "SELECT DISTINCT ON(entity_id) entity_id,payload FROM audit_events "
+        "SELECT DISTINCT entity_id FROM audit_events "
         "WHERE action='discovery.directory_presence_checked' "
         "AND payload->>'version'=ANY(%s::text[]) "
-        "AND payload->>'outcome'='no_website_listed' ORDER BY entity_id,recorded_at DESC,id DESC",
+        "AND payload->>'outcome'='no_website_listed'",
         ([POLICY, LEGACY_POLICY],),
     ).fetchall()
-    if not rows:
-        return []
-    binary = crawler_binary(root)
     leads = []
-    with tempfile.TemporaryDirectory(prefix="bizdar-directory-replay-") as temporary:
-        for row in rows:
-            try:
-                current = head(conn, row["entity_id"])
-                if (
-                    current is None
-                    or current["payload"]["result_ref"] != row["payload"]["identity_ref"]
-                ):
-                    continue
-                proof = strict_json(
-                    store.read(row["payload"]["proof_ref"][11:], max_bytes=256 << 10).decode()
+    for row in rows:
+        try:
+            snapshot = current_snapshot(conn, store, root, artifact_root, row["entity_id"])
+            source = snapshot.row
+            leads.append(
+                dict(
+                    snapshot.proof,
+                    kind="no_website_review",
+                    business_id=str(snapshot.business_id),
+                    canonical_name=source["canonical_name"],
+                    country=source["country"],
+                    display_name=trading_names(source["canonical_name"])[0],
+                    domain=None,
+                    summary={"label": snapshot.proof["label"]},
                 )
-                if datetime.fromisoformat(proof["valid_until"]) <= datetime.now(UTC):
-                    continue
-                if (
-                    derive(
-                        conn,
-                        store,
-                        root,
-                        binary,
-                        artifact_root,
-                        Path(temporary),
-                        current,
-                        policy_version=proof["version"],
-                    )
-                    != proof
-                ):
-                    continue
-                source = registry_record(conn, proof["source_record_id"])
-                leads.append(
-                    dict(
-                        proof,
-                        kind="no_website_review",
-                        business_id=str(row["entity_id"]),
-                        canonical_name=source["canonical_name"],
-                        country=source["country"],
-                        display_name=trading_names(source["canonical_name"])[0],
-                        domain=None,
-                        summary={"label": proof["label"]},
-                    )
-                )
-            except (ValueError, OSError, KeyError, TypeError, RuntimeError):
-                continue
+            )
+        except (ValueError, OSError, KeyError, TypeError, RuntimeError):
+            continue
     return leads
