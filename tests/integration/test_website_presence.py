@@ -155,7 +155,7 @@ def test_presence_disappears_if_registry_source_changes(absence_proof):
     assert current_reviews(conn, store, context[0], context[2]) == []
 
 
-def test_missing_site_research_prioritizes_previously_unresolved_businesses(
+def test_missing_site_research_revisits_unresolved_after_fresh_businesses(
     database, ingest_snapshot, tmp_path
 ):
     from test_acquisition_ingest import queued
@@ -215,13 +215,18 @@ def test_missing_site_research_prioritizes_previously_unresolved_businesses(
             },
             reason="Synthetic previous research",
         )
-        jobs = enqueue_research(conn, store, "c" * 64, ["CA"], 1)
-        assert (
-            conn.execute("SELECT entity_id FROM jobs WHERE id=%s", (jobs[0],)).fetchone()[
-                "entity_id"
-            ]
-            == business
-        )
+        fresh = conn.execute(
+            "SELECT id FROM businesses WHERE canonical_name='Synthetic Fresh Cafe'"
+        ).fetchone()["id"]
+        for capacity, expected in [(1, fresh), (2, business), (3, ambiguous)]:
+            jobs = enqueue_research(conn, store, "c" * 64, ["CA"], capacity)
+            assert len(jobs) == 1
+            assert (
+                conn.execute("SELECT entity_id FROM jobs WHERE id=%s", (jobs[0],)).fetchone()[
+                    "entity_id"
+                ]
+                == expected
+            )
 
 
 def test_phone_search_cooldown_preserves_pending_job_and_first_query(
