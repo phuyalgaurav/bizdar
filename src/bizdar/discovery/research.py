@@ -6,7 +6,7 @@ import os
 import re
 import sys
 import time
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urljoin, urlsplit
@@ -46,6 +46,7 @@ class IdentityInput(Record):
     source_fields_sha256: Sha256
     business_identity_revision: int = Field(ge=1)
     recipe_sha256: Sha256
+    refresh_day: date | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 def recipe(root: Path, binary: Path) -> str:
@@ -124,7 +125,11 @@ def registry_record(conn, source_record_id):
     return row
 
 
-def enqueue_research(conn, store, recipe_sha256, countries, limit):
+def enqueue_research(conn, store, recipe_sha256, countries, limit, *, now=None):
+    now = now or datetime.now(UTC)
+    if now.tzinfo is None:
+        raise ValueError("identity refresh requires an aware timestamp")
+    now = now.astimezone(UTC)
     candidates = conn.execute(
         "WITH current_releases AS (SELECT DISTINCT ON (source_id) id,source_id,captured_at "
         "FROM source_releases ORDER BY source_id,captured_at DESC,id DESC), "
@@ -138,12 +143,24 @@ def enqueue_research(conn, store, recipe_sha256, countries, limit):
         "AND s.policy_status='allowed' AND (s.policy_valid_until IS NULL OR "
         "s.policy_valid_until>clock_timestamp()) "
         "ORDER BY b.id,rel.captured_at DESC,r.id) SELECT record_id,business_id "
-        "FROM current_businesses candidate WHERE NOT EXISTS (SELECT 1 FROM jobs j "
+        "FROM current_businesses candidate LEFT JOIN LATERAL "
+        "(SELECT max(recorded_at) AS checked_at "
+        "FROM audit_events WHERE entity_id=candidate.business_id "
+        "AND action IN ('discovery.identity_checked','discovery.identity_reused')) "
+        "previous ON true "
+        "LEFT JOIN LATERAL (SELECT payload FROM audit_events "
+        "WHERE entity_id=candidate.business_id AND action='discovery.website_readiness_checked' "
+        "ORDER BY recorded_at DESC,id DESC LIMIT 1) readiness ON true "
+        "WHERE NOT EXISTS (SELECT 1 FROM jobs j "
         "WHERE j.job_type='identity_resolve' AND j.entity_id=candidate.business_id AND "
         "j.extensions->>'identity.recipe_sha256'=%s AND "
-        "j.extensions->>'identity.source_record_id'=candidate.record_id::text) "
-        "ORDER BY registry_website DESC,canonical_name,business_id LIMIT %s",
-        (countries, recipe_sha256, limit),
+        "j.extensions->>'identity.source_record_id'=candidate.record_id::text "
+        "AND (j.status IN ('pending','running') OR j.created_at>=%s)) "
+        "ORDER BY (readiness.payload->>'outcome'='pre_launch' AND "
+        "(readiness.payload->>'valid_until')::timestamptz<=%s) DESC NULLS LAST,"
+        "previous.checked_at ASC NULLS FIRST,registry_website DESC,"
+        "canonical_name,business_id LIMIT %s",
+        (countries, recipe_sha256, now - timedelta(days=1), now, limit),
     ).fetchall()
     ids = []
     for candidate in candidates:
@@ -157,6 +174,7 @@ def enqueue_research(conn, store, recipe_sha256, countries, limit):
             source_fields_sha256=hashlib.sha256(canonical(row["fields"])).hexdigest(),
             business_identity_revision=row["identity_revision"],
             recipe_sha256=recipe_sha256,
+            refresh_day=now.date(),
         )
         payload = store.put(
             io.BytesIO(canonical(packet.model_dump(mode="json"))), max_bytes=64 << 10
@@ -180,6 +198,7 @@ def enqueue_research(conn, store, recipe_sha256, countries, limit):
                     extensions={
                         "identity.recipe_sha256": recipe_sha256,
                         "identity.source_record_id": str(row["source_record_id"]),
+                        "identity.refresh_day": now.date().isoformat(),
                     },
                 ),
                 max_attempts=20,
@@ -415,6 +434,14 @@ def reuse_identity(conn, store, claim, packet):
             != packet.source_fields_sha256
         ):
             return None
+        # Pre-launch leads have a one-day evidence lifetime. A still-valid
+        # seven-day identity must not keep replaying that older homepage and
+        # prevent a real recapture after the lead expires.
+        if identity.artifact.captured_at <= datetime.now(UTC) - timedelta(days=1):
+            from bizdar.discovery.readiness import evaluate
+
+            if evaluate(identity.artifact, identity.body) is not None:
+                return None
         reference = identity.payload["result_ref"]
         # Use the shared fenced primitive inside this publication transaction.
         # No new identity_checked event is written: downstream proof references

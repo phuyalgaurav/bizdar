@@ -83,6 +83,13 @@ rendered visibility, business impact, or lost revenue. Buying intent stays unkno
 and purchase probability null. Ordering is defined in [ranking](../ranking.md).
 
 Fresh reusable reports preserve original timestamps; replay does not renew proof.
+Unchanged source/recipe inputs can enter a new identity-research job after one
+day. Current pending/running jobs retain their retry deadlines and are never
+duplicated merely because a day passed. Each refresh has a content-addressed UTC
+day in its input, while old job inputs still replay without that additive field.
+Expired placeholder leads receive refresh priority, followed by never-checked
+and least recently researched businesses. An expired placeholder capture cannot
+reuse its longer-lived identity to avoid making a real new website capture.
 An unfunded or never-dispatched capture emits a hold without replacing the current
 site observation. Completed audits can still be qualified before the controller
 reports the remaining resource hold. A newer actual contradictory/inconclusive

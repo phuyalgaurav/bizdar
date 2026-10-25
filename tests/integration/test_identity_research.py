@@ -386,3 +386,33 @@ def test_identity_publication_cannot_bypass_replay_lease_or_current_source(
         assert not conn.execute(
             "SELECT id FROM evidence_artifacts WHERE id=%s", (artifacts[0].artifact_id,)
         ).fetchone()
+
+
+def test_unchanged_source_is_researched_again_after_one_day_but_live_retry_is_not_duplicated(
+    database, identity_candidate
+):
+    store, claim, packet, row, result, artifacts = identity_candidate
+    with database.connect() as conn:
+        publish_identity(conn, store, claim, packet, row, result, artifacts)
+        assert enqueue_research(conn, store, "a" * 64, ["CA"], 1) == []
+        later = datetime.now(UTC) + timedelta(days=1, minutes=1)
+        refreshed = enqueue_research(conn, store, "a" * 64, ["CA"], 1, now=later)
+        assert len(refreshed) == 1 and refreshed[0] != claim.job_id
+        job = conn.execute("SELECT payload_ref FROM jobs WHERE id=%s", (refreshed[0],)).fetchone()
+        new = IdentityInput.model_validate_json(
+            store.read(job["payload_ref"][11:], max_bytes=65536)
+        )
+        assert new.refresh_day == later.date()
+        assert new.source_record_id == packet.source_record_id
+        assert new.recipe_sha256 == packet.recipe_sha256
+        # An active job retains its retry deadline and spending even across days.
+        assert (
+            enqueue_research(conn, store, "a" * 64, ["CA"], 1, now=later + timedelta(days=1)) == []
+        )
+
+
+def test_legacy_identity_input_still_serializes_without_a_refresh_field(identity_candidate):
+    _, _, packet, _, _, _ = identity_candidate
+    old = packet.model_dump(mode="json")
+    old.pop("refresh_day", None)
+    assert IdentityInput.model_validate(old).model_dump(mode="json") == old

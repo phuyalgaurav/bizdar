@@ -84,3 +84,59 @@ def test_prelaunch_review_is_replayed_and_excluded_when_held(
         assert data["prospects"][0]["kind"] == "website_build_review"
         assert data["prospects"][0]["quote"] == "Coming Soon"
         assert not data["daily_deliveries"]
+
+
+def test_expired_placeholder_capture_is_not_reused_as_a_fresh_lead(database, identity_candidate):
+    from datetime import timedelta
+
+    from bizdar.discovery.research import IdentityInput, enqueue_research, reuse_identity
+    from bizdar.platform.jobs import JobQueue
+
+    store, claim, packet, row, _, _ = identity_candidate
+    body = (
+        b'<meta property="og:site_name" content="Synthetic Cafe">'
+        b"<h1>Coming Soon</h1><p>519-217-2389</p>"
+    )
+    saved = store.put(io.BytesIO(body), max_bytes=4096)
+    artifact = EvidenceArtifact(
+        artifact_id=uuid4(),
+        sha256=saved.sha256,
+        path=saved.path,
+        source_url="https://example.com/",
+        captured_at=datetime.now(UTC) - timedelta(days=2),
+        mime_type="text/html",
+        byte_count=saved.byte_count,
+    )
+    check = verify_site_identity(
+        business_id=packet.business_id,
+        source_record_id=packet.source_record_id,
+        registry_artifact_id=row["fields"]["evidence_artifact_id"],
+        name=row["canonical_name"],
+        country=row["country"],
+        phone="5192172389",
+        artifact=artifact,
+        body=body,
+    )
+    with database.connect() as conn:
+        publish_identity(
+            conn,
+            store,
+            claim,
+            packet,
+            row,
+            {"outcome": "verified", "identity": check.model_dump(mode="json")},
+            [artifact],
+        )
+        enqueue_research(conn, store, "b" * 64, ["CA"], 1)
+        refresh = JobQueue(conn).claim("refresh-test", job_types=["identity_resolve"])
+        payload = IdentityInput.model_validate_json(
+            store.read(refresh.payload_ref[11:], max_bytes=65536)
+        )
+        assert reuse_identity(conn, store, refresh, payload) is None
+        assert (
+            conn.execute("SELECT status FROM jobs WHERE id=%s", (refresh.job_id,)).fetchone()[
+                "status"
+            ]
+            == "running"
+        )
+        assert store.read(saved.sha256, max_bytes=4096) == body
