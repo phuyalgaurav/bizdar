@@ -686,6 +686,42 @@ controller and snapshots. Model revision:
 `0648c43e30d20d85b621e3604c397f8af4d5b1de`. Driver, snapshots, logs and restoration:
 `data/benchmarks/2026-10-25-model-restored-controller-100s/`.
 
+## 2026-10-25 20:54:24 NPT, IFM/K2-Type-0.9B, 51c5c2cc28f11608dace316375794b9b03c3f26a
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no frozen independent labels | 90.995 s; 59 new businesses, 28 first-time identity assessments, 0 new distinct useful leads | N/A — 6 published empty ranking runs, 0 new ranked entries |
+
+**Result: more real inputs reached assessment; useful-lead yield still fails.**
+The reviewed source's 81 website values were all bare hostnames. A versioned
+binding now turns valid public hostnames into HTTPS candidates while retaining
+the original declaration. Older strict-URL bindings keep their replay behavior.
+Actual acquisition took 4.931 s, importing 59 additional businesses and 290
+source records; business count rose from 1,621 to 1,680. These are not 59 leads.
+The 290-row release combines earlier businesses with the newly admissible rows.
+
+The controller completed 29 identity jobs, including 28 first-time checks, before
+its 85 s allocation expired. It was stopped at that boundary, so the cycle is
+partial. Fourteen score jobs completed with 13 retained actual K2 responses;
+one completed assessment did not require a model response. The aggregate command
+JSON was unavailable after interruption: total attempted model calls are **N/A**,
+not zero. The local model was ready at both snapshots. No new relational prediction
+or ranking entry appeared; registered artifacts increased by 47.
+
+Protocol `live-registry-hostname-controller-v11` allows eight 50-business batches,
+with 16 GiB/eight-worker shared I/O admission and one serial model worker.
+Allocations are 10/85/5 seconds. Batch sizes, source admission and cohorts differ
+from previous entries; there is no paired speedup claim. The final snapshot still
+showed four current review leads. A later dashboard check showed six, including
+two older findings already present in the baseline's historical IDs. Those are
+not new discoveries and are excluded from yield. The interrupted process group
+was stopped; background research was restored with the same 50-business/eight-batch
+configuration after the snapshot. Model revision remains
+`0648c43e30d20d85b621e3604c397f8af4d5b1de`.
+
+Private snapshots, driver, logs and original/corrected interruption counters:
+`data/benchmarks/2026-10-25-registry-hostnames-100s/`.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
@@ -750,7 +786,9 @@ For parallel runs, record `--ram-gb`, the worker limit, actual admitted worker
 counts, submitted tasks, and whether stages overlap. Count actual shared active
 workers separately from per-stage outstanding futures. Accumulate model counters
 across every scoring pass, and independently count newly completed score jobs
-with retained raw model responses before the final snapshot. Do not describe the RAM
+with retained raw model responses before the final snapshot. If an interrupted
+controller never emitted its aggregate counters, report attempted model calls as
+N/A with the completed-response lower bound; do not default missing totals to zero. Do not describe the RAM
 budget as an OS-enforced memory cap. Freeze the protocol and cohort before a
 paired serial/parallel comparison; warm-cache differences and absent model work
 must not be reported as a concurrency speedup. Wait for the owned engine stop to
