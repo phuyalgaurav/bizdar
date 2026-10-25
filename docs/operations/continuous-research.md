@@ -95,7 +95,12 @@ day. Current pending/running jobs retain their retry deadlines and are never
 duplicated merely because a day passed. Each refresh has a content-addressed UTC
 day in its input, while old job inputs still replay without that additive field.
 Expired placeholder leads receive refresh priority, followed by never-checked
-and least recently researched businesses. An expired placeholder capture cannot
+and least recently researched businesses. Within each priority band, intake
+interleaves registry-supplied websites with phone/search candidates. Refill
+accounts for both lanes already occupying the bounded queue, so waiting searches
+cannot consume every new slot while direct website checks remain untouched.
+Previously unresolved zero-capture records retain preference only within the
+revisit band; they cannot outrank never-checked businesses. An expired placeholder capture cannot
 reuse its longer-lived identity to avoid making a real new website capture.
 An unfunded or never-dispatched capture emits a hold without replacing the current
 site observation. Completed audits can still be qualified before the controller
