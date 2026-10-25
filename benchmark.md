@@ -864,6 +864,63 @@ Validation: 699 unit tests, 58 focused disposable PostgreSQL regressions, 34 sha
 Python/Go contract fixtures, Go tests/vet, docs and source/wheel build. Private
 receipts: `data/benchmarks/2026-10-26-query-rotation-100s/`.
 
+## 2026-10-26 04:28:03 NPT, IFM/K2-Type-0.9B, 5221f7a9ac47b3ceb7e6e43c292295938abf89e9
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no independent held-out labels | 9.730 s; 0 new businesses or distinct useful leads; 2 retained identity assessments and 2 real K2 responses | N/A — 0 ranked entries and no independent relevance labels |
+
+**Result: the new bounded-search transport is deployed; lead yield and ranking
+still fail.** Protocol `live-bounded-search-v15` used clean production main,
+16 GiB RAM and eight I/O workers, with the existing warm model and retained
+captures. Research took 3.439 s and the normal controller took 6.155 s. Baseline
+and final SQL snapshots are included in the total; report serialization is not.
+The managed engine was stopped for timing and restored afterward. This is a
+retained-work run under an exhausted byte allowance, not a measured fresh-search
+speedup or a complete new-business pipeline pass.
+
+| Count | Before | After | Change |
+|---|---:|---:|---:|
+| Distinct businesses | 1,680 | 1,680 | 0 |
+| Source records | 5,577 | 5,577 | 0 |
+| Predictions / ranked entries | 0 / 0 | 0 / 0 | 0 / 0 |
+| Published rank snapshots | 290 | 291 | +1 empty snapshot |
+| New distinct useful leads against historical IDs | — | — | 0 |
+
+Research submitted 50 tasks, with eight peak outstanding futures; only two
+retained identity jobs completed and 48 remained pending. Both completed jobs
+reused existing business-specific searches and directory captures. These are
+historical businesses, not new leads. Two city/trade scopes (Owen Sound and
+Bracebridge plumbing) were held without network dispatch; their audit entries
+are not completed searches. Two real model responses were retained, both
+unknown. There was one admitted model worker. No predictions or nonempty ranks
+were published. The post-run authenticated discovery API still showed seven
+website-build review candidates, including two explicit directory website gaps,
+and zero confirmed repair candidates. PumpShop was absent from prospects.
+These review counts are separate from model-supported rankings.
+
+Every resource-budget row was identical before and after. The current window
+had 314,672 bytes remaining, below even the new search reservation, and resets
+at 2026-10-26 00:00 UTC / 05:45 NPT. No allowance, attempt or expiry was reset,
+refunded or enlarged. Thus live provider capture with the new profile and its
+actual lead throughput remain unverified in this window.
+
+The deployed image now enforces provider body/header bounds, rejects redirects
+and extra engine requests, and exposes a checked profile before query funding.
+New two-engine captures reserve 6,815,745 bytes instead of 18,874,368 bytes;
+legacy captures retain their original receipts and expiry. This is conservative
+accounting, not measured wire bytes. Actual-image tests used networking disabled
+and local fixture servers, proving overflow/redirect/retry/subrequest rejection
+without external provider calls. They are transport regressions, not business
+quality evidence. Validation: 708 unit tests, 348 disposable PostgreSQL tests
+with 14 explicit skips, 34 shared contract fixtures, Go tests/vet, docs and
+source/wheel build. Production readiness verified the new profile, both enabled
+search engines, pinned model availability and 25 migrations without a provider
+query. PostgreSQL and Valkey container identities were unchanged on deployment.
+Private run receipts: `data/benchmarks/2026-10-26-bounded-search-100s/`;
+transport/test/deployment receipts:
+`data/acceptance/bounded-search-2026-10-26/`.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
@@ -958,7 +1015,12 @@ retained responses, unknown assessments, and nonempty published need ranks. A
 verified registered business is not a verified official website. An empty rank
 snapshot and a later retry outside the measured window cannot pass that window.
 Report cached bootstrap scopes separately from newly dispatched city/trade
-queries, and planned scopes separately from businesses or leads. Verify that
+queries, and planned scopes separately from businesses or leads.
+For bounded-search runs, record the deployed profile and capture-report version.
+Keep legacy reservations unchanged. A healthy profile probe is not a provider
+query; a held scope is not a dispatched search. Report fresh v2 captures and
+retained v1 cache hits separately. Never reset a daily allowance to make the
+benchmark pass; record its real remaining bytes and reset time. Verify that
 query rotation and reused hints preserve original capture expiry and do not
 restart because a registry capture ID or identity-check outcome changed.
 
