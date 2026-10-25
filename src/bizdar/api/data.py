@@ -25,6 +25,7 @@ class WorkbenchData:
     artifacts: Path
     service_probe: Callable[[], dict] | None = field(default=None, repr=False)
     daily_status: Callable[[], dict] | None = field(default=None, repr=False)
+    source_root: Path = field(default_factory=lambda: Path(__file__).resolve().parents[3])
 
     def discovery(self):
         """Acquisition progress is separate from evidence-qualified daily delivery."""
@@ -189,17 +190,20 @@ class WorkbenchData:
                     )
                     > 1
                 )
+            from bizdar.discovery.presence import current_reviews as presence_reviews
             from bizdar.discovery.readiness import current_reviews
 
             with ArtifactStore(self.artifacts) as store:
                 build_reviews = current_reviews(conn, store)
-            prospects = current_deliveries + build_reviews
+                absent_reviews = presence_reviews(conn, store, self.source_root, self.artifacts)
+            prospects = current_deliveries + absent_reviews + build_reviews
             return {
                 "mode": "continuous",
                 "daily_target": None,
                 "qualified_count": len(prospects),
                 "confirmed_repair_count": len(current_deliveries),
-                "website_build_review_count": len(build_reviews),
+                "website_build_review_count": len(build_reviews) + len(absent_reviews),
+                "no_website_review_count": len(absent_reviews),
                 "prospects": prospects,
                 "qualified_today": sum(d["first_seen_today"] for d in current_deliveries),
                 "qualification_state": "qualified_results_available"

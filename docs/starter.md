@@ -37,6 +37,7 @@ or a need to rebuild the entire site.
 | Captured evidence | Retained bytes, source, time, and checksums that can be inspected and replayed. |
 | Qualified repair prospect | Current identity plus all known offered customer paths repeatedly missing, without working, direct-contact, or unchecked alternatives. |
 | Website build lead | A corroborated business has a short placeholder homepage with no offered product/service route, form, app control or embedded product. The concrete gap is an unlaunched website; buying intent is unknown. |
+| No website found | A registered business has no supplied website; complete name and phone searches find matching listings from two providers and no possible company site. This is a bounded search finding, with one-day evidence expiry. |
 | Provisional model rank | A reproducible ordering of supported assessments under a declared policy. |
 | Sales eligibility | Current identity, evidence, route, policy, review, and suppression checks permit the proposed action. |
 | Payment outcome | An operator-recorded, attributable monetary event. A score or quote is not a payment. |
@@ -61,6 +62,8 @@ flowchart TD
     Identity --> Audit[Customer-path HTTP audits]
     Identity --> Readiness[Explicit pre-launch homepage review]
     Readiness --> App
+    Search --> Presence[Name and phone searches for a missing website]
+    Presence --> App
     Audit --> Delivery[Current repair qualification and daily delivery]
     Delivery --> App[FastAPI API and browser workbench]
     Identity --> Packets[Immutable score-job evidence packets]
@@ -83,12 +86,14 @@ in the separate filesystem store; search and model servers are private loopback
 HTTP services. Python invokes the Go crawler as a subprocess using immutable
 inputs and JSON reports.
 
-There are two connected result paths. The repair path runs acquisition → identity →
-HTTP audit → qualification → delivery using literal measurements. The controller
-also submits verified captures to K2, retains service assessments, and publishes
-a saved research ranking. Only candidates that pass the measured repair gate
-can enter that ranking. Healthy sites and unknown assessments do not become
-targets. Neither path establishes buying intent or permission to contact.
+The repair path runs acquisition → identity → HTTP audit → qualification →
+delivery. Website creation results come from explicit placeholder homepages or
+bounded searches that find no company website. The controller also submits
+verified website captures to K2 and publishes assessments that pass the matching
+creation or repair evidence gate. Healthy sites and unknown assessments stay out
+of that ranking. Missing-website search findings have no first-party website
+capture and are currently displayed without a model rank. These paths establish
+a service gap or research finding, not buying intent or permission to contact.
 
 ### 1. Configuration and orchestration
 
@@ -122,9 +127,19 @@ website identity. See [acquisition](acquisition.md).
 
 [research.py](../src/bizdar/discovery/research.py) searches business names through
 the private SearXNG instance and inspects candidate sites through Go's transport.
-The present identity rule requires a supported full registry-phone match and a
-matching first-party ownership declaration, with a usable trading name. Search
-snippets and directory mentions do not establish identity.
+The site identity rule requires an owned business name plus either a supported
+registry-phone match or an exact registry-supplied website host. Search snippets
+and directory mentions do not establish first-party site identity.
+
+[presence.py](../src/bizdar/discovery/presence.py) handles businesses without a
+registry website and with a supported phone. The first search combines the trading name and phone, dropping legal suffixes;
+a phone-only search checks for sites missed by the name query. Both selected
+engines must respond successfully to both searches. Every raw result is checked,
+including results beyond the crawler's ten-candidate discovery shortlist. A
+possible company domain, empty response, single-provider match or unavailable
+engine holds the result. Matching listings from two providers, with the registered full phone visible
+in at least one matching result, support the precise finding “No website found.” The API replays the retained responses, SQL charges,
+current source, identity revision, suppression and one-day expiry before display.
 
 [site_audit.py](../src/bizdar/discovery/site_audit.py) checks the verified entry
 page and a bounded selection of source-linked customer paths. A confirmed missing

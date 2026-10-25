@@ -55,6 +55,12 @@ before storing entries. Unknown model answers remain excluded, even when a
 measured problem is visible in Opportunities. Existing repair-only snapshots keep
 their original semantics; neither list establishes purchasing intent.
 
+“No website found” results replay complete name and phone searches against the
+current registry record. They appear in Opportunities with their listing links
+and check time. They currently have no model rank: the automatic score producer
+requires a corroborated first-party website capture. Do not report these results
+as model-ranked entries or purchasing probabilities.
+
 | Mode | Ordering before stable identifiers |
 |---|---|
 | Need | Severity descending, latest supporting evidence descending, fewer missing fields. |

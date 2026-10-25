@@ -173,7 +173,7 @@ function renderResearchStatus(progress) {
 }
 function renderProspects() {
   const root = $("discovery-content"), query = $("prospect-search").value.trim().toLowerCase();
-  const all = state.discovery?.prospects || [], leads = all.filter(lead => `${lead.canonical_name} ${lead.domain} ${lead.country}`.toLowerCase().includes(query));
+  const all = state.discovery?.prospects || [], leads = all.filter(lead => `${lead.canonical_name} ${lead.domain || ""} ${lead.country}`.toLowerCase().includes(query));
   $("result-count").textContent = `${leads.length} ${leads.length === 1 ? "opportunity" : "opportunities"}`;
   root.replaceChildren();
   if (!leads.length) {
@@ -182,14 +182,23 @@ function renderProspects() {
   }
   for (const lead of leads.slice(0, state.prospectLimit || 25)) {
     const buildReview = lead.kind === "website_build_review";
+    const noWebsite = lead.kind === "no_website_review";
     const article = el("article", null, "prospect-row");
-    const name = el("div", null, "prospect-name"); name.append(el("strong", lead.display_name || lead.canonical_name.split(/\s+(?:o\s*\/\s*a|t\s*\/\s*a|operating as|trading as)\s+/i).at(-1)), endpointLink(`https://${lead.domain}`, lead.domain));
-    const issue = el("span", buildReview ? "Placeholder homepage" : `${lead.summary.distinct_failed_endpoints} broken ${lead.summary.distinct_failed_endpoints === 1 ? "link" : "links"}`, "issue-tag");
+    const name = el("div", null, "prospect-name"); name.append(el("strong", lead.display_name || lead.canonical_name.split(/\s+(?:o\s*\/\s*a|t\s*\/\s*a|operating as|trading as)\s+/i).at(-1)));
+    if (lead.domain) name.append(endpointLink(`https://${lead.domain}`, lead.domain));
+    const issue = el("span", noWebsite ? "No website found" : buildReview ? "Placeholder homepage" : `${lead.summary.distinct_failed_endpoints} broken ${lead.summary.distinct_failed_endpoints === 1 ? "link" : "links"}`, "issue-tag");
     const button = actionButton(state.prospect === lead.business_id ? "Close" : "View details", () => { state.prospect = state.prospect === lead.business_id ? null : lead.business_id; renderProspects(); });
     button.setAttribute("aria-expanded", state.prospect === lead.business_id ? "true" : "false");
     const row = el("div", null, "prospect-heading"); row.append(name, el("span", lead.country, "muted"), issue, button); article.append(row);
     if (state.prospect === lead.business_id) {
       const detail = el("div", null, "prospect-evidence");
+      if (noWebsite) {
+        detail.append(el("h3", "Website creation"), el("p", "No website in the source record. Name and phone searches returned only listings or social profiles."));
+        if (lead.phone) detail.append(el("p", lead.phone));
+        for (const listing of lead.listings || []) detail.append(endpointLink(listing.url, listing.title));
+        for (const query of lead.queries || []) detail.append(el("small", `Searched: ${query}`));
+        detail.append(el("small", `Checked ${date(lead.checked_at)}`)); article.append(detail); root.append(article); continue;
+      }
       if (buildReview) {
         detail.append(el("h3", "Website not launched"), el("p", `The homepage says “${lead.quote}” and offers no product or service pages.`));
         if (/^[a-f0-9-]{36}$/i.test(lead.source_artifact_id || "")) detail.append(actionButton("View evidence", () => showCapturedSource(lead.source_artifact_id)));

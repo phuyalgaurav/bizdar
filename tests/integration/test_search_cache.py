@@ -35,7 +35,7 @@ def cached_query(database, tmp_path, acquisition_binary):
     request = {
         "version": "local-business-search-v1",
         "origin": "http://127.0.0.1:1",
-        "query": '"Synthetic Cafe" CA',
+        "query": 'synthetic cafe "519-217-2389" Canada',
         "engines": ["brave", "duckduckgo"],
     }
     with ArtifactStore(artifact_root) as store, database.connect() as conn:
