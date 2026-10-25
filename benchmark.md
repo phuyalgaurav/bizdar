@@ -336,6 +336,65 @@ query results and prior work may be reused; their original times and charges
 remain authoritative. Background research was restored after timing. The Pump
 Shop remains excluded. Private raw results: `data/benchmarks/2026-10-25-presence-v3-100s/`.
 
+## 2026-10-25 12:55:36 NPT, IFM/K2-Type-0.9B, eb6989937d1525a8607280d9aba1e6d4d3979fe3
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| Post-run source check: 1/1 new directory finding corroborated; held-out accuracy N/A | 28.954 s within 100 s; 1 new lead from retained evidence | N/A — 0 model-ranked entries; the new directory lead has no model rank |
+
+**All five bounded stage commands completed. One new missing-website lead was
+published.** This passes the nonzero new-lead check for this run; ranking quality
+and a newly imported cohort remain unproven. One score job was still pending at
+the final snapshot.
+
+| Count | Before | After | Net change |
+|---|---:|---:|---:|
+| Distinct businesses | 1,390 | 1,390 | 0 |
+| Current leads | 2 | 3 | +1 |
+| Explicit missing-website listings | 0 | 1 | +1 |
+| New model predictions | — | — | 0 |
+| Ranked entries | 0 | 0 | 0 |
+| Registered evidence artifacts | 3820 | 3828 | +8 |
+
+The new lead is **Limlaw Well Drilling Inc.** Its captured iBegin record explicitly
+states “Website URL: n/a” and matches the full phone in the Ontario contractor
+source. The complete retained counter-search contains matching listing providers
+and no possible company site. This is an explicit missing-field finding, with
+original capture age and one-day expiry; it does not turn a blank registry field
+or failed request into a target. The two existing placeholder leads remain.
+The Pump Shop stays excluded.
+
+After timing, the new claim was corroborated against the
+[iBegin record](https://www.ibegin.com/directory/ca/ontario/eganville/michael-limlaw-well-drilling-rr-4/),
+[YellowPages listing](https://www.yellowpages.ca/bus/Ontario/Eganville/Limlaw-Well-Drilling-Inc./960576.html)
+and the retained
+[Ontario 2026 contractor file](https://files.ontario.ca/moe_mapping/downloads/2Water/Well_Contractors/Water_Well_Contractors_EN_2026b.csv).
+This one-item, post-selection source check is not population accuracy or a frozen
+independent holdout. It does not establish purchasing intent.
+
+| Stage | Time | Result |
+|---|---:|---|
+| Acquisition/ingestion | 0.534 s | Completed; no new business or source-record rows |
+| Identity research | 18.049 s | 2 unresolved outcomes; 46 obsolete jobs superseded; 1 retained-query reuse |
+| HTTP audits | 0.374 s | Completed; no newly corroborated site cohort |
+| Repair qualification | 0.433 s | Completed; no new repair lead |
+| K2/rank handoff and retained directory review | 8.932 s | 50 retained unresolved records reviewed; 1 new directory lead; 2 K2 calls, 1 completed assessment with a retained response; 1 pending score job; 1 empty ranking |
+
+Protocol v4 uses 20/40/10/3/22-second allocations plus 5 seconds for snapshots.
+The changed allocations and qualification path prevent a like-for-like speed
+comparison with prior entries. Runtime: clean checkout, `deep`, warm local
+services and retained evidence; no concurrent disposable test suite. The model
+revision remains `0648c43e30d20d85b621e3604c397f8af4d5b1de`.
+
+The new qualification replayed an earlier directory capture and metered search.
+Its network collection is not credited as fresh work in this run. The directory
+lead currently appears in Opportunities without a model assessment/rank because
+the automatic model producer requires a first-party website capture. All source,
+accounting, suppression and storage gates remain in force. Automatic research
+was restored and its heartbeat verified after timing. Raw evidence, the driver
+and post-run source check remain private under
+`data/benchmarks/2026-10-25-explicit-directory-100s/`.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
@@ -382,7 +441,11 @@ failed captures and inconclusive searches are not proof of no website or no
 digital presence. Keep uncertain businesses out of Opportunities. Preserve
 working alternatives as counterevidence. Record current counts separately for
 website-build gaps and confirmed repair prospects. Freeze the qualification
-policy version. For “No website found,” report the policy version, source phone,
+policy version. Separate explicit “No website listed” findings from search-only
+“No website found” findings. The explicit path requires the captured scoped
+website field, matching registry name/phone/country, and a complete counter-search;
+quote the field and retain its original time. Post-run source corroboration is
+not held-out accuracy. For “No website found,” report the policy version, source phone,
 complete name/phone query coverage, matching provider count and visible full-phone
 corroboration. Inspect every raw result for possible company sites; the ten-item
 discovery shortlist cannot establish absence. Keep these findings separate from

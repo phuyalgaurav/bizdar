@@ -67,10 +67,14 @@ missing-site research merely because they have more diagnostic history.
 
 The Pump Shop remains excluded. Passing these regressions is not an independent
 lead-accuracy measurement. Live K2 creation answers remained unknown; the direct
-Belfast feed returned 404. The latest 21.761-second timed attempt kept two existing leads and found no new
-leads; identity research hit its 15-second allocation. This remains an incomplete
-lead-yield result. See [benchmarks](../benchmark.md) for timed live counts
-and coverage limits. Raw logs and evidence stay under ignored `data/`.
+Belfast feed returned 404. The latest 28.954-second run completed all five bounded commands and increased
+current leads from two to three. Limlaw Well Drilling Inc. was newly qualified
+from retained explicit missing-website evidence and corroborated after timing.
+No new businesses were imported; no model rank was produced for the new directory
+lead. One score job remained pending at the snapshot. This is improved lead yield,
+not a completed fresh-cohort or ranking-quality demonstration. See
+[benchmarks](../benchmark.md) for the raw-count summary and limits. Evidence stays
+under ignored `data/`.
 
 ## Remaining product and deployment work
 
