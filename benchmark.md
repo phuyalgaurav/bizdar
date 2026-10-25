@@ -722,6 +722,62 @@ configuration after the snapshot. Model revision remains
 Private snapshots, driver, logs and original/corrected interruption counters:
 `data/benchmarks/2026-10-25-registry-hostnames-100s/`.
 
+## 2026-10-25 21:50:11 NPT, IFM/K2-Type-0.9B, c47f661caaf3ce8841052205526f614a2f5ec850
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no independent human-labelled holdout; the new candidate's literal field and registry match were source-checked | 91.387 s; first new useful review lead at 27.681 s; 1 new distinct website-gap lead | N/A — 4 empty ranking publications, 0 ranked entries |
+
+**Result: passes the primary new-lead bar; model ranking and new-cohort full-cycle
+acceptance remain incomplete.** Current review leads increased from 6 to 7. The
+new business is Steve Rosenburg Custom Plumbing, licence 6291. Its name and full
+phone match the primary registry and the captured iBegin business card. That
+card explicitly says `Website URL: n/a`; the complete retained business-specific
+counter-search returned directory/social profiles, including N49's third-party
+business profile. A Facebook profile is present. This is an owned-website review
+lead, not a claim of zero digital presence or willingness to buy.
+
+The two generic gap queries select research candidates from exact registry
+name/full-phone matches; snippets never qualify a lead. Three registry records
+were suggested. Limlaw was already historical output and is not new yield.
+The existing captured-field, identity/source freshness, complete-search and
+counterevidence checks still control admission. Presence v3 and directory v1
+proofs retain their original replay behavior; new versions recognize scoped
+N49 `/biz/` directory profiles. Unknown company hosts still prevent absence claims.
+
+| Stage/result | Measurement |
+|---|---|
+| Actual catalogue acquisition and source recheck | 5.333 s; 0 new businesses, 290 source records under a new captured release |
+| Streamed controller | 85.151 s; interrupted at its allocation |
+| Identity processing | 5 completed jobs, including 2 first-time assessments |
+| New useful output | 1 new distinct directory-backed website-gap review lead |
+| Model processing | 6 completed score jobs, all with retained real K2 responses |
+| Ranking | 4 published empty runs; 0 new predictions or ranked entries |
+| Evidence | 12 additional registered artifacts |
+
+Business count remained 1,680. K2 was ready at both snapshots, revision
+`0648c43e30d20d85b621e3604c397f8af4d5b1de`. The no-website review finding itself
+did not reach K2/ranking: the current producer expects a corroborated website.
+Other retained businesses exercised those downstream stages. Total attempted
+model calls are N/A because the interrupted controller did not emit aggregate
+JSON; six retained responses establish completed inference separately.
+
+Protocol `live-gap-first-controller-v12` allocates 10/85/5 seconds to acquisition,
+controller and snapshots, using 16 GiB/eight-worker shared I/O and up to eight
+50-business batches. Generic discovery reports and business-specific searches
+were retained before timing; the new directory HTML capture and qualification
+occurred within the window. This is a warm run, with changed intake/policy and
+no paired speedup claim. Shared allowances were not reset or enlarged.
+The owned process group was stopped at the stage deadline and background research
+was restored afterward. The final snapshot was taken within 100 seconds.
+
+An agent source check, frozen before the run, corroborated the contractor against
+its current registry row, iBegin field and the 2025–2026 trade directory. This is
+a development case review, not independent held-out accuracy, verified trading,
+buying intent or a commercial-quality percentage. The Pump Shop remained excluded.
+Private inputs, snapshots, logs, new-lead source check and restoration receipt:
+`data/benchmarks/2026-10-25-gap-first-100s/`.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:

@@ -1,0 +1,123 @@
+"""Priority hints over the real source registry; synthetic search inputs only."""
+
+import hashlib
+import io
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from test_daily_delivery import repair_prospects as repair_prospects
+from test_identity_research import identity_candidate as identity_candidate
+from test_identity_research import ingest_snapshot as ingest_snapshot
+
+from bizdar.discovery import gap_candidates, research
+from bizdar.discovery.budget_gate import AcquisitionBudgetHeld
+from bizdar.discovery.preview import canonical
+from bizdar.platform.jobs import JobQueue
+from tests.support.paths import ROOT
+
+pytestmark = pytest.mark.integration
+
+
+def test_unfunded_hint_search_does_not_block_normal_registry_research(
+    database, identity_candidate, tmp_path, monkeypatch
+):
+    store, _, _, _, _, _ = identity_candidate
+
+    def held(*args):
+        raise AcquisitionBudgetHeld(datetime.now(UTC) + timedelta(days=1))
+
+    monkeypatch.setattr(research, "search_query", held)
+    with database.connect() as conn:
+        assert (
+            gap_candidates.discover(
+                conn,
+                store,
+                ROOT,
+                None,
+                {"BIZDAR_SEARCH_ORIGIN": "http://127.0.0.1:8888"},
+                tmp_path,
+                None,
+                ["CA"],
+            )
+            == []
+        )
+        assert len(research.enqueue_research(conn, store, "d" * 64, ["CA"], 1)) == 1
+
+
+def test_discovered_gap_hint_matches_registry_and_never_publishes_a_lead(
+    database, identity_candidate, tmp_path, monkeypatch
+):
+    store, _, packet, _, _, _ = identity_candidate
+    calls = []
+    body = canonical(
+        {
+            "results": [
+                {
+                    "title": "Synthetic Cafe in Ontario",
+                    "url": "https://www.ibegin.com/directory/ca/ontario/city/synthetic-cafe/",
+                    "content": "Telephone: 519-217-2389 · Website URL: n/a",
+                }
+            ]
+        }
+    )
+    artifact = store.put(io.BytesIO(body), max_bytes=4096)
+
+    def search(*args):
+        request = args[6]
+        calls.append(request["query"])
+        return {
+            "status": "captured",
+            "artifact": {"sha256": artifact.sha256, "byte_count": artifact.byte_count},
+            "input_ref": "urn:sha256:" + hashlib.sha256(canonical(request)).hexdigest(),
+        }, False
+
+    monkeypatch.setattr(research, "search_query", search)
+    with database.connect() as conn:
+        args = (
+            conn,
+            store,
+            ROOT,
+            None,
+            {"BIZDAR_SEARCH_ORIGIN": "http://127.0.0.1:8888"},
+            tmp_path,
+            None,
+            ["CA"],
+        )
+        assert gap_candidates.discover(*args) == [packet.source_record_id]
+        assert gap_candidates.discover(*args) == [packet.source_record_id]
+        assert calls == list(gap_candidates.QUERIES) * 2
+        assert (
+            conn.execute(
+                "SELECT count(*) AS n FROM audit_events "
+                "WHERE action='discovery.gap_candidates_found'"
+            ).fetchone()["n"]
+            == 2
+        )
+        assert (
+            conn.execute(
+                "SELECT count(*) AS n FROM audit_events WHERE action IN "
+                "('discovery.identity_checked','discovery.directory_presence_checked')"
+            ).fetchone()["n"]
+            == 0
+        )
+
+
+def test_gap_candidates_move_to_front_without_duplicating_jobs(database, repair_prospects):
+    store, _ = repair_prospects
+    with database.connect() as conn:
+        selected = conn.execute(
+            "SELECT b.id,r.id AS record_id FROM businesses b JOIN source_records r "
+            "ON r.business_id=b.id ORDER BY b.canonical_name DESC LIMIT 1"
+        ).fetchone()
+        ids = research.enqueue_research(
+            conn, store, "c" * 64, ["CA"], 1, preferred_records=[selected["record_id"]]
+        )
+        assert len(ids) == 1
+        job = JobQueue(conn).claim("priority-test", job_types=["identity_resolve"])
+        assert job.entity_id == selected["id"]
+        assert (
+            research.enqueue_research(
+                conn, store, "c" * 64, ["CA"], 1, preferred_records=[selected["record_id"]]
+            )
+            == []
+        )

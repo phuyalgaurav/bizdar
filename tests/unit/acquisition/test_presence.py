@@ -68,6 +68,33 @@ def test_complete_name_and_phone_searches_support_only_the_bounded_finding(resea
     assert datetime.fromisoformat(proof["valid_until"]) < datetime.now(UTC) + timedelta(days=1)
 
 
+def test_n49_business_profile_is_third_party_and_legacy_policy_keeps_its_semantics(researched):
+    from bizdar.discovery.presence import LEGACY_POLICY, POLICY, listing_host
+
+    row, searches, store = researched
+    current = evaluate(row, searches, store)
+    assert evaluate(row, searches, store, policy_version=LEGACY_POLICY) == dict(
+        current, version=LEGACY_POLICY
+    )
+    response = {
+        "results": [
+            {
+                "url": "https://www.n49.com/biz/123/synthetic/",
+                "title": "Synthetic Plumbing",
+                "content": "519-217-2389",
+            },
+            {"url": "https://www.canpages.ca/synthetic", "title": "Synthetic Plumbing"},
+        ],
+        "unresponsive_engines": [],
+    }
+    for search in searches:
+        search["report"]["artifact"] = store.add(canonical(response))
+    assert evaluate(row, searches, store)["version"] == POLICY
+    assert evaluate(row, searches, store, policy_version=LEGACY_POLICY) is None
+    assert listing_host("https://www.n49.com/") is None
+    assert listing_host("https://n49.com.example.com/biz/123/") is None
+
+
 @pytest.mark.parametrize(
     "case",
     [

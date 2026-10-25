@@ -121,6 +121,8 @@ def host(url: str) -> str:
 
 def discovery_site(url: str) -> bool:
     domain = host(url)
+    if domain == "n49.com" and urlsplit(url).path.startswith("/biz/"):
+        return False
     return bool(domain) and not any(
         domain == d or domain.endswith("." + d) for d in NON_OFFICIAL_HOSTS
     )

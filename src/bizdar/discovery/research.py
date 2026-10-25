@@ -67,6 +67,7 @@ def recipe(root: Path, binary: Path) -> str:
                         "src/bizdar/discovery/research.py",
                         "src/bizdar/discovery/search_cache.py",
                         "src/bizdar/discovery/budget_gate.py",
+                        "src/bizdar/discovery/gap_candidates.py",
                         "config/runtime.toml",
                         "config/discovery/mission.v1.json",
                         "infra/searxng/Dockerfile",
@@ -133,7 +134,9 @@ def registry_record(conn, source_record_id):
     return row
 
 
-def enqueue_research(conn, store, recipe_sha256, countries, limit, *, now=None):
+def enqueue_research(
+    conn, store, recipe_sha256, countries, limit, *, now=None, preferred_records=()
+):
     now = now or datetime.now(UTC)
     if now.tzinfo is None:
         raise ValueError("identity refresh requires an aware timestamp")
@@ -164,7 +167,8 @@ def enqueue_research(conn, store, recipe_sha256, countries, limit, *, now=None):
         "AND COALESCE(r.fields->'source_assertions'->>'licence_expiry_date','9999-12-31') "
         ">= (clock_timestamp() AT TIME ZONE 'UTC')::date::text "
         "ORDER BY b.id,rel.captured_at DESC,r.id), eligible AS ("
-        "SELECT candidate.*,previous.*,CASE WHEN readiness.payload->>'outcome'='pre_launch' "
+        "SELECT candidate.*,previous.*,CASE WHEN candidate.record_id=ANY(%s::uuid[]) THEN -1 "
+        "WHEN readiness.payload->>'outcome'='pre_launch' "
         "AND (readiness.payload->>'valid_until')::timestamptz<=%s THEN 0 "
         "WHEN previous.checked_at IS NULL THEN 1 ELSE 2 END AS priority "
         "FROM current_businesses candidate LEFT JOIN LATERAL "
@@ -193,6 +197,7 @@ def enqueue_research(conn, store, recipe_sha256, countries, limit, *, now=None):
         "LIMIT %s",
         (
             countries,
+            list(preferred_records),
             now,
             recipe_sha256,
             now - timedelta(days=1),
@@ -956,7 +961,21 @@ def research(
         budget = daily_budget(conn, "automatic-discovery", config.limits)
         queue = JobQueue(conn)
         queue.reap_expired()
-        ids = enqueue_research(conn, store, recipe_sha256, mission["countries"], businesses)
+        from bizdar.discovery.gap_candidates import discover
+
+        gap_folder = runtime_root / config.data_directory / "discovery" / "gap-candidates"
+        gap_folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+        preferred = discover(
+            conn, store, root, binary, environment, gap_folder, budget, mission["countries"]
+        )
+        ids = enqueue_research(
+            conn,
+            store,
+            recipe_sha256,
+            mission["countries"],
+            businesses,
+            preferred_records=preferred,
+        )
         results = []
         deferred = 0
         superseded = 0
@@ -1033,6 +1052,7 @@ def research(
         return {
             "parallel": resource_plan,
             "enqueued": len(ids),
+            "gap_candidates": len(preferred),
             "processed": len(results),
             "superseded_jobs": superseded,
             "budget_held": budget_hold is not None,
