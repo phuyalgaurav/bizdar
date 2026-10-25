@@ -46,6 +46,15 @@ evidence, disallowed research, suppression, and closed/disputed businesses.
 Sales mode additionally requires contact eligibility and excludes negative intent.
 The current implementation excludes severity-zero cases in both modes.
 
+Automatic “Website problem research” scores current placeholder homepages for
+`website_creation` and other corroborated sites for `website_repair`. Ranking
+requires a supported model assessment plus the matching independently replayed
+problem: an unlaunched placeholder homepage for creation, or the stricter blocked
+customer-journey proof for repair. A resumed publication rechecks the problem
+before storing entries. Unknown model answers remain excluded, even when a
+measured problem is visible in Opportunities. Existing repair-only snapshots keep
+their original semantics; neither list establishes purchasing intent.
+
 | Mode | Ordering before stable identifiers |
 |---|---|
 | Need | Severity descending, latest supporting evidence descending, fewer missing fields. |
