@@ -507,6 +507,38 @@ counter-search requirements and working-website exclusions were preserved.
 Private evidence: `data/benchmarks/2026-10-25-fresh-intake-100s/` and
 `data/benchmarks/2026-10-25-fresh-controller-100s/`.
 
+## 2026-10-25 14:12:05 NPT, IFM/K2-Type-0.9B, production source 8f15fed311f91efee82e3795df91db4b384aebe5 — continuous observation
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — post-discovery source check supports one concrete homepage problem; not a frozen human-labelled holdout | New Lunara Finance review visible **86.573 s after identity enqueue**; model job complete at **126.787 s** | N/A — model decision unknown; no ranked entry |
+
+This is a retrospective latency observation from the automatic running engine,
+**outside both timed runs above**. It does not change their zero-new-lead results
+or establish a prospective full-pipeline run under 100 seconds. The production
+research recipe is unchanged from the tested source commit above.
+
+The engine newly checked LUNARA FINANCE INC. and captured its declared
+[homepage](https://lunara.finance/) at 08:27:04.977 UTC. Its identity job was queued
+at 08:25:38.613 UTC, and its concrete-problem review was published at
+08:27:05.186 UTC. The 1,250-byte page declares “Coming Soon”, offers no links/forms,
+and names Lunara Finance Inc. with business details. The retained
+[FINTRAC register](https://fintrac-canafe.canada.ca/msb-esm/reg-eng.xlsx), captured
+October 24, lists that declared website, registration N300002028, status Registered
+and foreign indicator No. A separate bounded HTTP read after discovery returned
+200 and the same visible placeholder/name. This supports a homepage-not-launched
+review; it does not establish buying intent or independently verified trading.
+
+Current problem reviews increased **3 → 4**. The later score job completed at
+08:27:45.400 UTC, retained a real 4.8-second K2 response and returned **unknown**.
+Its prediction was not promoted to a ranked entry. Queue and stage waiting account
+for much more elapsed time than inference itself; the full model handoff still
+exceeds the requested 100 seconds. The next performance work must address that
+waiting without turning the unknown model response into invented confidence.
+
+Private proof, job timestamps, original capture checksum and source-check limits:
+`data/benchmarks/2026-10-25-fresh-controller-100s/post-run-new-lead.json`.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
