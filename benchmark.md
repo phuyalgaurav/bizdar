@@ -458,6 +458,55 @@ all-day rate. Shared budgets, cooldowns and exclusion rules were unchanged.
 
 Private evidence: `data/benchmarks/2026-10-25-parallel-continuous-100s/`.
 
+## 2026-10-25 13:57:46 / 14:00:14 NPT, IFM/K2-Type-0.9B, 8f15fed311f91efee82e3795df91db4b384aebe5
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no independent frozen labels; no new lead to judge | Overlapped batch: **42.089 s**, 4 first-time identity checks; controller cycle: **27.549 s**, 3 first-time identity checks; **0 new useful leads** | N/A — 0 new ranked entries and no independent relevance labels |
+
+These clean-source runs test fresh, balanced intake with the 16 GiB budget and
+eight-worker cap. Intake prioritizes never-checked businesses ahead of repeated
+unresolved work, after expired concrete-gap refreshes. It interleaves declared
+websites and phone/search work and accounts for both lanes already waiting in
+the bounded queue. The first-time counts compare business IDs against all
+pre-baseline identity events; they are identity checks, not K2 assessments or new
+business imports.
+
+| Measurement | v5 overlapping batch | v6 actual controller cycle |
+|---|---:|---:|
+| Distinct businesses in database | 1,390 → 1,390 | 1,390 → 1,390 |
+| First-time identity checks | 4 | 3 |
+| Verified first-party sites | 2 | 1 |
+| Completed website audits | 0 | 1 |
+| Registered evidence artifacts added | 10 | 5 |
+| Current problem reviews | 3 → 3 | 3 → 3 |
+| New distinct useful leads | 0 | 0 |
+| New model predictions / ranked entries | 0 / 0 | 0 / 0 |
+
+The v5 run retains the 20-second acquisition / 75-second overlapping-batch
+allocations, using 12 research slots and at most eight audits. It superseded 11
+obsolete jobs, completed four identity results and left eight pending. Auditing
+and scoring ran before the new identities finished, so this one batch does not
+prove their downstream handoff.
+
+The v6 protocol runs one actual `daily run --businesses 8 --batches 1 --ram-gb 16
+--workers 8` controller cycle with a 95-second process allowance and five seconds
+for snapshots. It includes the final audit/scoring pass after research and
+returned `batch_limit_reached`, with seven research jobs and one scoring job still
+pending. Acquisition may be skipped by the controller when its source state is
+current. **Zero new K2 calls were reported and zero completed model assessments
+were recorded during either run.** A successful bounded command is not completion
+of all queued work. The full newly imported business-to-ranked-output path and
+new useful-lead yield remain unproven. Neither run meets acceptance.
+
+The disposable integration suite was running concurrently; available RAM still
+admitted the configured worker windows. These different cohorts/protocols are not
+a paired latency comparison. Existing budgets, source/identity checks, complete
+counter-search requirements and working-website exclusions were preserved.
+
+Private evidence: `data/benchmarks/2026-10-25-fresh-intake-100s/` and
+`data/benchmarks/2026-10-25-fresh-controller-100s/`.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
