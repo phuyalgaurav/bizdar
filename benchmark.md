@@ -654,6 +654,38 @@ protocols and are not paired speed comparisons. A subsequent local health check
 found no listener on K2's configured port; failed calls do not measure inference
 latency. Model recovery is outside these recorded windows.
 
+## 2026-10-25 20:45:29 NPT, IFM/K2-Type-0.9B, 8f59cf4562a52f4a3df4bc73dc71161057eb18ed
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no frozen independent labels | 61.959 s; 3 identity jobs, 20 completed K2 assessments, 0 new useful leads | N/A — 10 published empty ranking runs, 0 new ranked entries |
+
+**Result: model processing restored; useful-lead yield still fails.** The pinned
+local model was ready at both snapshots. Twenty actual model calls produced
+20 newly completed score jobs with 20 retained raw model responses. The ranking
+handoff completed ten times, each with an empty list. None of this establishes
+model accuracy or good rankings.
+
+Acquisition took 4.856 s; the controller took 56.201 s. It used up to eight
+24-business batches with shared 16 GiB/eight-worker I/O admission and serial K2.
+This differs from the earlier single-batch protocols. It completed before the
+100-second cap with 24 research jobs still pending. Two businesses reached their
+first identity assessment; one belongs to the 231-business licence cohort imported
+in the preceding run. No newly acquired cohort completed a full pipeline here.
+
+Business count remained 1,621; rechecking the same source created 231 source
+records under a new captured release, not 231 new businesses. Current review
+leads remained at 4. Registered artifacts rose by 6; no new relational prediction
+or ranking entry appeared. The local integration test runner was started near
+the beginning, then paused during this live run and resumed afterward; this is
+not an isolated or paired throughput measurement. No test fixtures entered the
+live database. Native K2 recovery happened before timing.
+
+Protocol `live-model-ready-controller-v10` allocates 10/85/5 seconds to acquisition,
+controller and snapshots. Model revision:
+`0648c43e30d20d85b621e3604c397f8af4d5b1de`. Driver, snapshots, logs and restoration:
+`data/benchmarks/2026-10-25-model-restored-controller-100s/`.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:

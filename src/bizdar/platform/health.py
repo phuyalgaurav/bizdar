@@ -126,6 +126,14 @@ def _model(config: RuntimeConfig, timeout: float) -> dict:
     }
 
 
+def model_readiness(config: RuntimeConfig, *, timeout: float = 1) -> dict:
+    """Bounded local readiness for admission; never consumes a score attempt."""
+    try:
+        return _model(config, timeout)
+    except (OSError, ValueError):
+        return {"ready": False, "reason": "model_unavailable", "inference_probed": False}
+
+
 def probe_services(
     config: RuntimeConfig,
     root: Path,

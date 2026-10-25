@@ -514,10 +514,16 @@ def run_daily(root: Path, runtime: Path, options: DailyOptions, *, watch=False):
     try:
         with Progress(root, runtime, instance) as progress:
             frozen = progress.value["code_signature"]
+            next_model_check = 0
             while True:
                 if code_signature(root) != frozen:
                     progress.update(state="code_changed_restart_required")
                     raise RuntimeError("daily source changed; restart required")
+                if watch and time.monotonic() >= next_model_check:
+                    from bizdar.platform.native_model import ensure_local_model
+
+                    progress.update(model=ensure_local_model(runtime, config))
+                    next_model_check = time.monotonic() + 60
                 try:
                     with connect(environment["BIZDAR_DATABASE_URL"]) as conn:
                         result = run_cycle(

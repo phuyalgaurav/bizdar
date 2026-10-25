@@ -13,8 +13,67 @@ from bizdar.contracts.api import SuppressionCommand
 from bizdar.discovery.intelligence import CAMPAIGN_ID, enqueue_sites, publish_sites
 from bizdar.features.worker import run_once
 from bizdar.platform.suppressions import suppress
+from tests.support.paths import ROOT
 
 pytestmark = pytest.mark.integration
+
+
+@pytest.mark.parametrize("repair_prospects", [{"html_language": "en"}], indirect=True)
+def test_model_outage_preserves_attempts_then_resumes_real_score_queue(
+    database, repair_prospects, tmp_path, monkeypatch
+):
+    from types import SimpleNamespace
+
+    from bizdar.discovery import intelligence
+    from bizdar.platform.config import load_config
+
+    config = load_config(ROOT / "config/runtime.toml")
+    monkeypatch.setattr(
+        intelligence,
+        "load_config",
+        lambda root: SimpleNamespace(
+            data_directory=".",
+            storage=config.storage,
+            model=config.model,
+        ),
+    )
+    monkeypatch.setattr(
+        intelligence,
+        "service_environment",
+        lambda *args, **kwargs: {
+            "BIZDAR_DATABASE_URL": database.dsn,
+        },
+    )
+    monkeypatch.setattr(
+        intelligence,
+        "model_readiness",
+        lambda config: {
+            "ready": False,
+            "reason": "model_unavailable",
+        },
+    )
+    first = intelligence.score_sites(ROOT, tmp_path, businesses=2)
+    assert first["state"] == "waiting_for_model"
+    assert first["enqueued"] == 2
+    assert first["model_calls"] == first["claimed_score_jobs"] == 0
+    with database.connect() as conn:
+        rows = conn.execute(
+            "SELECT status,attempt_count FROM jobs WHERE job_type='score'"
+        ).fetchall()
+        assert len(rows) == 2
+        assert all(row == {"status": "pending", "attempt_count": 0} for row in rows)
+    backend = BoundaryBackend()
+    monkeypatch.setattr(intelligence, "model_readiness", lambda config: {"ready": True})
+    monkeypatch.setattr(intelligence, "LocalDecisionClient", lambda *args, **kwargs: backend)
+    recovered = intelligence.score_sites(ROOT, tmp_path, businesses=2)
+    assert recovered["claimed_score_jobs"] == recovered["model_calls"] == backend.calls == 2
+    with database.connect() as conn:
+        assert (
+            conn.execute(
+                "SELECT count(*) AS n FROM jobs WHERE job_type='score' AND status='succeeded'"
+            ).fetchone()["n"]
+            == 2
+        )
 
 
 @pytest.mark.parametrize(
