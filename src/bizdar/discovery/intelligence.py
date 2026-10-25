@@ -21,7 +21,7 @@ from bizdar.discovery.pipeline import NAMESPACE, _audit
 from bizdar.discovery.preview import canonical
 from bizdar.discovery.site_audit import current_identity
 from bizdar.features.assess import ServiceAssessment, validate_assessment
-from bizdar.features.worker import run_once
+from bizdar.features.worker import prepare_evidence, run_once
 from bizdar.models.client import LocalDecisionClient
 from bizdar.platform.artifacts import ArtifactStore
 from bizdar.platform.config import load_config
@@ -133,6 +133,22 @@ def enqueue_sites(conn, store, recipe_sha256, *, limit):
             cutoff_at=row["recorded_at"],
             extensions={"identity_ref": identity.payload["result_ref"]},
         )
+        _, packet = prepare_evidence(payload, store)
+        if not packet.coverage_complete or not packet.observations:
+            _audit(
+                conn,
+                identity.business_id,
+                "discovery.score_input_held",
+                {
+                    "identity_ref": identity.payload["result_ref"],
+                    "recipe_sha256": recipe_sha256,
+                    "reason": "incomplete_evidence_packet",
+                    "missing_fields": packet.missing_fields,
+                },
+                reason="Model admission held by the same replayable coverage guard as the worker",
+            )
+            held += 1
+            continue
         saved = store.put(
             io.BytesIO(canonical(payload.model_dump(mode="json"))), max_bytes=256 << 10
         )

@@ -92,6 +92,10 @@ def repair_prospects(database, ingest_snapshot, tmp_path, request):
                 )
             elif counterevidence == "unverified_contact":
                 body += b'<a href="https://contact.example.net/">Contact us</a>'
+            if getattr(request, "param", {}).get("html_padding"):
+                body += (
+                    "<p>" + " ".join(f"{i:04x} business" for i in range(220)) + "</p>"
+                ).encode()
             saved = store.put(io.BytesIO(body), max_bytes=4096)
             artifact = EvidenceArtifact(
                 artifact_id=uuid4(),
