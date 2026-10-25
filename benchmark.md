@@ -58,6 +58,65 @@ Private raw snapshots, stage logs, and the driver are retained under
 `data/benchmarks/2026-10-25-first-100s/`. They remain excluded from Git. See
 [evaluation](docs/evaluation.md) for the independent quality requirements.
 
+## 2026-10-25 08:26:51 NPT, IFM/K2-Type-0.9B, 407cbc1d0b395a1ce86c7c1bc84bb267bf460800
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no independent labelled holdout; 0 businesses independently judged | 17.392 s within the 100 s cap; 0 new businesses/s; 2 score jobs completed with retained K2 responses | N/A — 0 ranked entries and no independent relevance labels |
+
+**Result: all five bounded stage attempts completed, including the production
+K2-to-rank handoff. Useful yield remains unproven.** A newly acquired business
+was not followed through the whole pipeline: acquisition produced no new rows,
+identity/audit work reused retained evidence, and one score job remained pending.
+The published ranking was empty. This is not a successful lead-quality benchmark.
+
+Configured model revision: `0648c43e30d20d85b621e3604c397f8af4d5b1de`.
+Actual K2 requests: **2**; completed score assessments with retained model
+responses: **2**, both `unknown`. One completed a pre-existing retry from an
+earlier producer recipe; one belonged to the current recipe and entered its
+ranking cohort. Neither became a target. No model predictions were inserted
+into the relational ranking tables because no assessment was selected.
+
+Runtime: `deep`, clean checkout, warm services and retained captures. Protocol v2
+uses smaller durable batches than the first entry; the timings are **not a
+like-for-like throughput comparison**. Source/wheel packaging and the new module's
+wheel inclusion were verified before timing. Resource policies remained intact.
+
+| Count | Before | After | Net change |
+|---|---:|---:|---:|
+| Distinct businesses | 1,390 | 1,390 | 0 |
+| Source records | 2,648 | 2,648 | 0 |
+| Policy-qualified “worth-it” candidates | 0 | 0 | 0 |
+| Published ranking runs, including empty runs | 2 | 3 | +1 |
+| Ranked entries | 0 | 0 | 0 |
+| Relational model predictions | 0 | 0 | 0 |
+| Registered evidence artifacts | 3,281 | 3,281 | 0 |
+
+The baseline includes earlier development/debug activity; none of it is credited
+to this run. “Worth-it” remains the repair-qualification proxy, with commercial
+value unmeasured. An empty ranking is zero ranked businesses, not a good ranking.
+The Pump Shop remained excluded from current repair qualification.
+
+| Stage | Time | Result |
+|---|---:|---|
+| Acquisition and ingestion | 3.232 s | 1 durable catalog checkpoint completed; 0 distribution captures, ingestion jobs, or new businesses; remaining discovery can resume |
+| Identity research | 2.260 s | 2 verified outcomes reused retained identities; 0 newly corroborated sites; 97 obsolete queued inputs superseded |
+| Customer-path audits | 0.839 s | 2 audit events reused retained HTTP observations; both `no_confirmed_fault` |
+| Repair qualification | 0.517 s | 0 qualified candidates |
+| K2 scoring and rank publication | 10.375 s | 2 real K2 responses, 1 empty ranking published; 1 score job pending at the final snapshot |
+
+The remaining 0.169 s covers snapshots and orchestration overhead. No phase was
+interrupted. Allocations were 35/15/18/3/22 seconds, reserving 7 seconds for
+snapshots/cleanup. Audit captures retained their original 24 October timestamps;
+their speed does not establish fresh network-audit throughput. No frozen human
+labels were available, so accuracy, precision/recall, NDCG@10, and precision@10
+remain N/A rather than inferred from policy compliance or model output.
+
+Raw snapshots, logs, and the driver remain private under
+`data/benchmarks/2026-10-25-connected-100s/`. The owned background controller was
+paused for attribution, then restored and verified running with a fresh heartbeat
+and login startup enabled. Its later work is outside these counts.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
