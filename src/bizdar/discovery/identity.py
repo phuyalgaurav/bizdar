@@ -13,7 +13,7 @@ from bizdar.contracts.acquisition import EvidenceArtifact
 from bizdar.contracts.common import Record
 from bizdar.evidence.extract import extract_capture
 
-POLICY = "registry-site-identity-v1"
+POLICY = "registry-site-identity-v2"
 GENERIC = {
     "inc",
     "incorporated",
@@ -59,6 +59,16 @@ BUSINESS_TYPES = {
     "Store",
 }
 NON_OFFICIAL_HOSTS = {
+    "allbiz.ca",
+    "showmelocal.com",
+    "vymaps.com",
+    "cylex-canada.ca",
+    "tssa.org",
+    "411.ca",
+    "411directoryassistance.ca",
+    "canadianbusinessdirectory.ca",
+    "canada247.info",
+    "canadaverified.info",
     "facebook.com",
     "instagram.com",
     "linkedin.com",
@@ -117,11 +127,18 @@ def _tokens(value):
     return re.findall(r"[^\W_]+", unicodedata.normalize("NFKC", value).casefold())
 
 
-def trading_names(name: str) -> list[str]:
+def trading_names(name: str, *, parse_labels=True) -> list[str]:
     # A numbered legal corporation alone is never used as a website identity.
-    aliases = re.split(r"\s+(?:o\s*/\s*a|t\s*/\s*a|operating as|trading as)\s+", name, flags=re.I)
-    if len(aliases) > 1:
-        aliases = aliases[1:]
+    labelled = re.fullmatch(r"Legal Name:\s*(.*?)\s*,\s*Operating Name:\s*(.*)", name, re.I | re.S)
+    if labelled and parse_labels:
+        # FINTRAC explicitly labels legal and operating names in this one field.
+        aliases = [labelled[1], *re.split(r"[,;\n]", labelled[2])]
+    else:
+        aliases = re.split(
+            r"\s+(?:o\s*/\s*a|t\s*/\s*a|operating as|trading as)\s+", name, flags=re.I
+        )
+        if len(aliases) > 1:
+            aliases = aliases[1:]
     return [
         a.strip()
         for a in aliases
@@ -130,9 +147,9 @@ def trading_names(name: str) -> list[str]:
     ]
 
 
-def name_matches(source: str, declared: str) -> bool:
+def name_matches(source: str, declared: str, *, parse_labels=True) -> bool:
     actual = _tokens(declared)
-    for alias in trading_names(source):
+    for alias in trading_names(source, parse_labels=parse_labels):
         expected = _tokens(alias)
         distinctive = {t for t in expected if t not in GENERIC and len(t) > 1 and not t.isdecimal()}
         if not distinctive:
@@ -171,7 +188,7 @@ def normalized_phone(value: str, country: str) -> str | None:
 
 
 class IdentityCheck(Record):
-    version: Literal["registry-site-identity-v1"] = POLICY
+    version: Literal["registry-site-identity-v1", "registry-site-identity-v2"] = POLICY
     business_id: UUID
     source_record_id: UUID
     registry_artifact_id: UUID
@@ -187,6 +204,22 @@ class IdentityCheck(Record):
     scope: str = (
         "Registry/site identity only; current trading status and contact permission unknown"
     )
+
+
+def _registry_website_matches(value, source_url):
+    if not value:
+        return False
+    try:
+        parsed = urlsplit(value)
+        return (
+            parsed.scheme in {"http", "https"}
+            and not (parsed.username or parsed.password)
+            and parsed.port in {None, 443 if parsed.scheme == "https" else 80}
+            and discovery_site(value)
+            and host(value) == host(source_url)
+        )
+    except ValueError:
+        return False
 
 
 def _declared_names(soup, url):
@@ -246,14 +279,19 @@ def verify_site_identity(
     phone: str,
     artifact: EvidenceArtifact,
     body: bytes,
+    registry_website: str | None = None,
+    policy_version: str = POLICY,
     now: datetime | None = None,
 ) -> IdentityCheck:
+    if policy_version not in {"registry-site-identity-v1", POLICY}:
+        raise ValueError("unsupported identity policy")
     now = now or datetime.now(UTC)
     if now.tzinfo is None:
         raise ValueError("identity cutoff must be timezone aware")
     if hashlib.sha256(body).hexdigest() != artifact.sha256 or len(body) != artifact.byte_count:
         raise ValueError("identity capture checksum/size mismatch")
     base = dict(
+        version=policy_version,
         business_id=business_id,
         source_record_id=source_record_id,
         registry_artifact_id=registry_artifact_id,
@@ -275,22 +313,43 @@ def verify_site_identity(
 
     analysis = extract_capture(business_id, artifact, body)
     soup = BeautifulSoup(body, "html.parser")
+    names = list(_declared_names(soup, str(artifact.source_url)))
+    registry_matches = policy_version == POLICY and _registry_website_matches(
+        registry_website, str(artifact.source_url)
+    )
+    if registry_matches:
+        for tag in soup.find_all(["title", "h1"], limit=5):
+            title = re.split(r"\s+[|–—-]\s+|\|", tag.get_text(" ", strip=True), maxsplit=1)[0]
+            names.append((title, "registry_site:" + tag.name))
     declared = next(
         (
             (n, reason)
-            for n, reason in _declared_names(soup, str(artifact.source_url))
-            if name_matches(name, n)
+            for n, reason in names
+            if name_matches(name, n, parse_labels=policy_version == POLICY)
         ),
         None,
     )
     text = analysis.document.text
     base["normalized_text_sha256"] = analysis.document.text_sha256
+    parked = r"domain (?:is )?for sale|buy this domain|permanently closed"
+    if policy_version == "registry-site-identity-v1":
+        parked += r"|website coming soon"
     if analysis.document.truncated or re.search(
-        r"domain (?:is )?for sale|buy this domain|website coming soon|permanently closed",
+        parked,
         text,
         re.I,
     ):
         return IdentityCheck(**{**base, "reasons": ["parked_closed_or_incomplete_site"]})
+    if registry_matches and declared is not None:
+        return IdentityCheck(
+            **{
+                **base,
+                "outcome": "verified",
+                "reasons": ["registry_website_and_owned_name_match"],
+                "matched_name": declared[0],
+                "ownership_indicator": declared[1],
+            }
+        )
     phone_key = normalized_phone(phone, country)
     if phone_key is None:
         return IdentityCheck(**{**base, "reasons": ["registry_phone_missing_or_unsupported"]})

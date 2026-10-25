@@ -94,3 +94,26 @@ def test_french_evidence_is_retained_without_english_inference(
     backend = BoundaryBackend()
     assert run_once(database.dsn, tmp_path / "artifacts", backend)
     assert backend.calls == 0
+
+
+@pytest.mark.parametrize(
+    "repair_prospects", [{"html_language": "en", "html_padding": True}], indirect=True
+)
+def test_context_overflow_is_held_before_queueing_and_does_not_starve_next_candidates(
+    database, repair_prospects
+):
+    store, _ = repair_prospects
+    with database.connect() as conn:
+        report = enqueue_sites(conn, store, "e" * 64, limit=2)
+        assert report == {"enqueued": 0, "identity_held": 5}
+        assert (
+            conn.execute("SELECT count(*) n FROM jobs WHERE job_type='score'").fetchone()["n"] == 0
+        )
+        assert enqueue_sites(conn, store, "e" * 64, limit=2) == {"enqueued": 0, "identity_held": 0}
+        assert (
+            conn.execute(
+                "SELECT count(*) n FROM audit_events WHERE action='discovery.score_input_held' "
+                "AND payload->>'reason'='incomplete_evidence_packet'"
+            ).fetchone()["n"]
+            == 5
+        )

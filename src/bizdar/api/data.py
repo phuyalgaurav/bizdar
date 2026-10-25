@@ -189,14 +189,21 @@ class WorkbenchData:
                     )
                     > 1
                 )
+            from bizdar.discovery.readiness import current_reviews
+
+            with ArtifactStore(self.artifacts) as store:
+                build_reviews = current_reviews(conn, store, current_checks)
+            prospects = current_deliveries + build_reviews
             return {
                 "mode": "continuous",
                 "daily_target": None,
-                "qualified_count": len(current_deliveries),
-                "prospects": current_deliveries,
+                "qualified_count": len(prospects),
+                "confirmed_repair_count": len(current_deliveries),
+                "website_build_review_count": len(build_reviews),
+                "prospects": prospects,
                 "qualified_today": sum(d["first_seen_today"] for d in current_deliveries),
                 "qualification_state": "qualified_results_available"
-                if current_deliveries
+                if prospects
                 else "identity_and_evidence_pending",
                 "automatic_daily_delivery_active": controller.get("running", False),
                 "controller": controller,

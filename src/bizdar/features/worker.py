@@ -69,6 +69,35 @@ def _admitted(conn, business_id, source_id):
     ).fetchone()["admitted"]
 
 
+def prepare_evidence(payload, store):
+    """Reproduce the worker packet for admission without model calls or writes."""
+    interpreted = [
+        extract_capture(
+            payload.business.business_id,
+            artifact,
+            store.read(artifact.sha256, max_bytes=8 * 1024 * 1024),
+        )
+        for artifact in payload.business.artifacts
+    ]
+    packet = build_packet(
+        payload.business,
+        [item.document for item in interpreted],
+        language=payload.language,
+        cutoff_at=payload.cutoff_at,
+    )
+    if "packet_context_limit" in packet.missing_fields:
+        refined = build_packet(
+            payload.business,
+            [item.document for item in interpreted],
+            language=payload.language,
+            cutoff_at=payload.cutoff_at,
+            packet_version="evidence-packet-v4",
+        )
+        if refined.coverage_complete:
+            packet = refined
+    return interpreted, packet
+
+
 def run_once(
     dsn: str,
     artifacts: Path,
@@ -115,30 +144,7 @@ def run_once(
             if not eligible_business_ids(conn, [claimed.entity_id], domain=domain):
                 raise ScoreRejected("score_suppressed")
             with _LeaseRenewal(dsn, claimed, lease_seconds) as renewal:
-                interpreted = [
-                    extract_capture(
-                        payload.business.business_id,
-                        artifact,
-                        store.read(artifact.sha256, max_bytes=8 * 1024 * 1024),
-                    )
-                    for artifact in payload.business.artifacts
-                ]
-                packet = build_packet(
-                    payload.business,
-                    [item.document for item in interpreted],
-                    language=payload.language,
-                    cutoff_at=payload.cutoff_at,
-                )
-                if "packet_context_limit" in packet.missing_fields:
-                    refined = build_packet(
-                        payload.business,
-                        [item.document for item in interpreted],
-                        language=payload.language,
-                        cutoff_at=payload.cutoff_at,
-                        packet_version="evidence-packet-v4",
-                    )
-                    if refined.coverage_complete:
-                        packet = refined
+                interpreted, packet = prepare_evidence(payload, store)
                 assessed = assess_service(
                     packet,
                     service=payload.service,

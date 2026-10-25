@@ -19,6 +19,10 @@ NOW = datetime(2026, 10, 21, 12, tzinfo=UTC)
         ("Ontario Well Drilling Services", []),
         ("12345 Ontario Inc. o/a Upper Grand Plumbing", ["Upper Grand Plumbing"]),
         ("The Pump Shop", ["The Pump Shop"]),
+        (
+            "Legal Name: 12345 ONTARIO INC., Operating Name: Upper Grand Plumbing, Grand Pumps",
+            ["Upper Grand Plumbing", "Grand Pumps"],
+        ),
         ("１２３４５ Ontario Limited", []),
     ],
 )
@@ -33,6 +37,8 @@ def check(
     phone="(519) 217-2389",
     url="https://example.com/",
     at=NOW,
+    registry_website=None,
+    policy_version="registry-site-identity-v2",
 ):
     body = html.encode()
     sha = hashlib.sha256(body).hexdigest()
@@ -55,6 +61,8 @@ def check(
         artifact=artifact,
         body=body,
         now=NOW,
+        registry_website=registry_website,
+        policy_version=policy_version,
     )
 
 
@@ -136,3 +144,48 @@ def test_checksum_failure_is_not_an_identity_abstention():
             body=b"changed!",
             now=NOW,
         )
+
+
+def test_registry_listed_website_plus_owned_name_verifies_without_phone():
+    body = '<meta property="og:site_name" content="Upper Grand Plumbing Solutions">'
+    result = check(body, phone="", registry_website="https://example.com/")
+    assert result.outcome == "verified"
+    assert result.reasons == ["registry_website_and_owned_name_match"]
+    assert result.phone_quote is None
+    assert (
+        check(
+            "<title>Upper Grand Plumbing Solutions | Contact</title>",
+            phone="",
+            registry_website="https://example.com/",
+        ).outcome
+        == "verified"
+    )
+    assert check(body, phone="", registry_website="https://other.example/").outcome == "unresolved"
+    assert (
+        check(
+            "<p>Upper Grand Plumbing Solutions</p>",
+            phone="",
+            registry_website="https://example.com/",
+        ).outcome
+        == "unresolved"
+    )
+
+
+def test_legacy_identity_replays_phone_requirement_and_coming_soon_hold():
+    body = '<meta property="og:site_name" content="Upper Grand Plumbing Solutions">'
+    assert (
+        check(
+            body,
+            phone="",
+            registry_website="https://example.com/",
+            policy_version="registry-site-identity-v1",
+        ).outcome
+        == "unresolved"
+    )
+    placeholder = body + "<p>Website coming soon. Call 519-217-2389.</p>"
+    assert check(placeholder, registry_website="https://example.com/").outcome == "verified"
+    assert check(placeholder, policy_version="registry-site-identity-v1").outcome == "unresolved"
+    assert (
+        check(body + "<p>Buy this domain</p>", registry_website="https://example.com/").outcome
+        == "unresolved"
+    )

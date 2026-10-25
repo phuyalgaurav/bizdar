@@ -117,6 +117,92 @@ Raw snapshots, logs, and the driver remain private under
 paused for attribution, then restored and verified running with a fresh heartbeat
 and login startup enabled. Its later work is outside these counts.
 
+## 2026-10-25 09:48:56 NPT, IFM/K2-Type-0.9B, 7a687fc3ac4f6189056b72c2a4adb6d6dca05305
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no independent labelled holdout; both returned homepages were separately inspected as a development check | **6.850 s; 2 newly visible website-build leads** from retained real captures; 0 new imported businesses | N/A — 0 model-ranked entries; build leads have a deterministic name ordering |
+
+This was the first nonzero visible lead yield: two corroborated businesses with
+explicit placeholder homepages. Captures predated the timer; reviewing them did
+not renew their timestamps. Both businesses already existed in the corpus, but
+had not appeared as leads. Buying intent and commercial worth remain unknown.
+
+Counts: businesses 1,390→1,390; visible build leads 0→2; confirmed repair prospects
+0→0; artifacts 3,469→3,470; ranking runs 25→26, with an empty new run; ranked
+entries and predictions stayed at zero. All five stage attempts completed:
+acquisition 1.224 s, identity 2.009 s, audit 0.814 s, qualification 0.500 s,
+readiness/score/rank 1.752 s. The score stage reviewed 50 current captures and
+claimed two score jobs, but both abstained before inference because their
+packets exceeded the context coverage limit. **Fresh K2 responses: 0.** This
+exposed the score-admission issue fixed in the subsequent commit.
+
+Protocol v3 preserves v2's stage allocations and adds production visible-lead
+snapshots. No fixture businesses or hardcoded candidate IDs were inserted.
+Private raw report/driver: `data/benchmarks/2026-10-25-useful-leads-100s/`.
+
+## 2026-10-25 09:57:49 NPT, IFM/K2-Type-0.9B, 475531d972f3e83b8eee649a01587f917e36a591
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no independent holdout; current evidence-gap leads retained | **54.255 s; 2 current leads, 0 new distinct leads**; 1 retained K2 response | N/A — 0 model-ranked entries |
+
+The admission fix held oversized evidence before queueing. Acquisition completed
+in 30.697 s; identity hit its 15 s cap; audit took 0.729 s, qualification 0.513 s,
+and scoring/ranking 6.742 s. Thus this run had incomplete stage coverage.
+Businesses stayed at 1,390; source records at 3,277; artifacts at 3,470; visible
+leads stayed at 2. Two score jobs completed, including **1 genuine K2 response**.
+The new assessment was unknown, with no prediction or ranked entry admitted.
+Ranking runs 27→28 added another empty run. One score job remained pending.
+Private raw report/driver: `data/benchmarks/2026-10-25-scorable-leads-100s/`.
+
+## 2026-10-25 10:05:56 NPT, IFM/K2-Type-0.9B, 8892dfe0c2eda336b123c4cc135baaf2538d05bc
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — independent service-need/lead-quality holdout absent; 2 first-party placeholder problems supported and separately inspected | **13.989 s; 2 current problem-backed leads; 2 fresh K2 responses**; 0 new distinct businesses/leads | N/A — 0 model-ranked entries; alphabetical build-lead order has no commercial ranking meaning |
+
+**Nonzero concrete-problem list, with all five bounded stage attempts completed.**
+The stricter website-readiness policy v2 admits short, corroborated placeholder
+homepages with no product/service route, form, app control or embedded product.
+Hidden navigation, fragment routes and operating alternatives exclude admission.
+A missing directory field, failed fetch or inconclusive search never proves that
+an existing business has no website or digital presence. Buying intent stays
+unknown; these findings establish a website gap, not a sale or supplier request.
+
+| Count | Before | After | Net change |
+|---|---:|---:|---:|
+| Distinct imported businesses | 1,390 | 1,390 | 0 |
+| Source records | 3,277 | 3,277 | 0 |
+| Current website-gap leads under policy v2 | 0 | 2 | +2 requalified |
+| Previously unseen lead businesses | — | — | **0** |
+| Current confirmed repair prospects | 0 | 0 | 0 |
+| Registered evidence artifacts | 3,502 | 3,506 | +4 |
+| Published ranking runs | 30 | 31 | +1 empty run |
+| Ranked entries / predictions | 0 / 0 | 0 / 0 | 0 / 0 |
+
+The two lead businesses were first found in the 09:48 run. Their older-policy
+proofs did not pass current-version replay at baseline; the score stage
+requalified both against v2. **They are not counted as new discoveries again.**
+The timer includes baseline/final production read-model snapshots. Services and
+real retained captures were warm. The Pump Shop remained outside the lead list.
+
+| Stage | Time | Result |
+|---|---:|---|
+| Acquisition / ingestion | 2.267 s | Completed; no new business/source records |
+| Identity research | 0.668 s | Completed; 2 unresolved checks; 1 superseded job drained |
+| Customer-path audits | 5.758 s | Completed; 2 checks; no repair targets |
+| Repair qualification | 0.511 s | Completed; 0 current qualified repair candidates |
+| Readiness / score / rank handoff | 4.176 s | 50 readiness assessments; 2 current website gaps; 2 retained K2 responses; empty rank published |
+
+Both fresh K2 assessments were unknown. The seven replayed assessments in the
+score-stage report include earlier work; only two were new responses in this
+window. One score job remained pending. The automatic model rank still covers
+repair assessments; the website-build list uses separate explicit evidence.
+This run does not demonstrate a newly imported business completing the full
+pipeline, a validated commercial ranking, or general lead-detection accuracy.
+Private report/driver: `data/benchmarks/2026-10-25-concrete-gap-100s/`.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
@@ -157,6 +243,15 @@ attempted model requests. An empty published list is zero ranked businesses.
 Track whether newly acquired businesses actually reached each downstream stage;
 processing previously retained businesses does not prove a new-cohort full cycle.
 Disclose protocol and batch-size changes when comparing entries.
+
+Count only concrete, evidenced service gaps. Missing directory/registry URLs,
+failed captures and inconclusive searches are not proof of no website or no
+digital presence. Keep uncertain businesses out of Opportunities. Preserve
+working alternatives as counterevidence. Record current counts separately for
+website-build gaps and confirmed repair prospects. Freeze the qualification
+policy version. Snapshot historical lead business IDs as well as current IDs so
+policy changes, expiry and requalification cannot turn an old business into a
+new discovery. Zero current leads fails the primary lead-yield bar.
 
 Take the final snapshot before the deadline. Report distinct new businesses,
 new/lost/current qualified candidates, completed identity jobs, audit events,

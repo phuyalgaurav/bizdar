@@ -5,6 +5,34 @@ current repair qualification, and bounded K2 assessment batches. Saved model ran
 admit candidates passing both the measured repair gate and model checks; see
 [ranking](../ranking.md). Empty and unknown results remain visible as such.
 
+Opportunities also includes **website build leads with placeholder homepages**. A short, corroborated
+homepage must explicitly declare a site-wide pre-launch state in its title or
+main heading, with no substantive product/service route offered. Forms, app
+controls, embedded products, hidden navigation and fragment-based product routes
+prevent automatic admission. Feature
+announcements, thin JavaScript pages, failed captures and ordinary business
+websites do not qualify from those signals alone. The original captured page is
+available in the lead's details, alongside the concrete problem: the homepage
+has not launched. Buying intent remains unknown. A missing directory field,
+failed fetch or inconclusive search does not establish that a business has no
+website or no digital presence, and does not qualify it for Opportunities.
+
+These leads are separate from confirmed repair delivery and model-ranked service
+assessments. Confirmed repairs appear first, followed by build reviews ordered by
+business name; that order is not a purchase-probability ranking. The API exposes
+`confirmed_repair_count` and `website_build_review_count` separately. Build reviews
+expire after one day and disappear on changed identity/source, suppression, or
+failed evidence replay. Retained evidence never receives a fresh timestamp merely
+because it was reviewed again. The ordinary score stage reviews up to 50 existing
+corroborated captures per invocation without extra website requests.
+
+Identity research uses a registry's explicit website when present, including
+businesses without a registered phone. The registered domain and an owned name
+must match; legal/operating-name labels are parsed as aliases. Otherwise the
+independent registry-phone and owned-name rule still applies. Old identity proofs
+replay their original policy version. Neither method establishes current trading
+status or contact permission.
+
 ## Run bounded stages
 
 From a configured source checkout with the private infrastructure already running:
