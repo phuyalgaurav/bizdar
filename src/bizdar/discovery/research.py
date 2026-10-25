@@ -965,8 +965,21 @@ def research(
 
         gap_folder = runtime_root / config.data_directory / "discovery" / "gap-candidates"
         gap_folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+        occupied = conn.execute(
+            "SELECT count(*) AS n FROM jobs WHERE job_type='identity_resolve' "
+            "AND status IN ('pending','running') AND extensions->>'identity.recipe_sha256'=%s",
+            (recipe_sha256,),
+        ).fetchone()["n"]
         preferred = discover(
-            conn, store, root, binary, environment, gap_folder, budget, mission["countries"]
+            conn,
+            store,
+            root,
+            binary,
+            environment,
+            gap_folder,
+            budget,
+            mission["countries"],
+            query_limit=min(2, max(0, businesses - occupied)),
         )
         ids = enqueue_research(
             conn,

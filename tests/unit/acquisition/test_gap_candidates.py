@@ -1,17 +1,26 @@
 """Search snippets select work; they are never website-gap proof."""
 
 from copy import deepcopy
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
 
-from bizdar.discovery.gap_candidates import match_candidates
+from bizdar.discovery.gap_candidates import (
+    QUERIES,
+    city_hint,
+    cohort_hash,
+    match_candidates,
+    query_pool,
+    select_queries,
+)
 
 
 @pytest.fixture
 def candidates():
     record = {
         "record_id": uuid4(),
+        "business_id": uuid4(),
         "country": "CA",
         "canonical_name": "Synthetic Plumbing Inc.",
         "fields": {"normalized": {"business_phone": "5192172389"}},
@@ -70,3 +79,57 @@ def test_ambiguous_or_unmatched_snippets_do_not_choose_a_business(candidates, ca
     else:
         hit["url"] = "https://[invalid"
     assert match_candidates(records, [hit]) == {}
+
+
+@pytest.mark.parametrize(
+    ("normalized", "expected"),
+    [
+        ({"city": "  Toronto ", "region": "ON"}, "toronto"),
+        ({"city": "Ottawa", "region": "Ontario"}, "ottawa"),
+        ({"address": "7 Street, Sauble Beach, N0H2G0"}, "sauble beach"),
+        ({"address": "7 Street, A Town, n0h 2g0"}, "a town"),
+        ({"address": "7 Street, Quebec City, J0V1B0"}, None),
+        ({"city": "Toronto", "region": "Quebec"}, None),
+        ({"city": 'Toronto" OR site:example.com', "region": "ON"}, None),
+        ({"address": "7 Street, Toronto, unknown"}, None),
+        ({"address": "Toronto, N0H2G0"}, None),
+    ],
+)
+def test_city_scope_uses_bounded_declared_or_postal_address_shape(candidates, normalized, expected):
+    row, _ = deepcopy(candidates)
+    row["fields"]["normalized"].update(normalized)
+    assert city_hint(row) == expected
+
+
+def test_query_rotation_moves_to_unvisited_towns_and_keeps_expired_work(candidates):
+    row, _ = deepcopy(candidates)
+    row["fields"]["normalized"].update(city="Toronto", region="ON")
+    other = deepcopy(row)
+    other.update(business_id=uuid4(), record_id=uuid4(), canonical_name="Synthetic Well Drilling")
+    other["fields"]["normalized"].update(city="Ottawa")
+    pool = query_pool([row, other])
+    assert pool[:2] == list(QUERIES)
+    assert len(pool) == 4 and pool[2:] == query_pool([other, row])[2:]
+    now = datetime.now(UTC)
+    checked = {q: {"valid_until": (now + timedelta(hours=1)).isoformat()} for q in QUERIES}
+    assert select_queries(pool, checked, now=now) == pool[2:]
+    assert all('"Website URL" "n/a"' in query for query in pool)
+    checked[pool[2]] = {"valid_until": now.isoformat()}
+    assert select_queries(pool, checked, now=now)[0] == pool[2]
+    assert (
+        select_queries(
+            pool,
+            {q: {"valid_until": (now + timedelta(hours=1)).isoformat()} for q in pool},
+            now=now,
+        )
+        == []
+    )
+
+
+def test_capture_ids_and_identity_progress_do_not_restart_query_rotation(candidates):
+    row, _ = deepcopy(candidates)
+    before = cohort_hash([row])
+    row.update(record_id=uuid4(), identity_outcome="verified")
+    assert cohort_hash([row]) == before
+    row["fields"]["normalized"]["business_phone"] = "5192172390"
+    assert cohort_hash([row]) != before
