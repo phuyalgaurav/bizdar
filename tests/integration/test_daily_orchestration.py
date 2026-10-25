@@ -166,3 +166,24 @@ def test_ready_research_backlog_is_not_reported_as_missing_input(
     assert result["state"] == "batch_limit_reached" and result["batches_completed"] == 2
     assert result["research_pending_jobs"] == 12 and result["research_next_at"] == retry
     assert 15 <= daily.cycle_delay(daily.DailyOptions(), result) <= 30
+
+
+def test_controller_keeps_model_counts_from_earlier_passes(database, cycle, monkeypatch):
+    monkeypatch.setattr(daily, "acquire", lambda *a, **k: None)
+    monkeypatch.setattr(daily, "audit_sites", lambda *a, **k: {"processed": 0})
+    monkeypatch.setattr(daily, "research", lambda *a, **k: {"processed": 1, "enqueued": 1})
+    monkeypatch.setattr(
+        daily,
+        "score_sites",
+        lambda *a, **k: {
+            "model_calls": 1,
+            "claimed_score_jobs": 1,
+            "enqueued": 1,
+        },
+    )
+    run, _ = cycle
+    result = run()
+    assert result["batches_completed"] == 2
+    assert result["intelligence"]["model_calls"] == 4
+    assert result["intelligence"]["claimed_score_jobs"] == 4
+    assert result["intelligence"]["scoring_passes"] == 4

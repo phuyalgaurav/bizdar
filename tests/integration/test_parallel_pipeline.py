@@ -123,3 +123,35 @@ def test_pending_research_reports_real_queue_deadline_instead_of_idle_sleep(
     result = research.research(ROOT, parallel_runtime, businesses=1, wait=False, workers=1)
     assert result["processed"] == 0 and result["pending_jobs"] == 1
     assert result["next_work_at"] == deadline.isoformat()
+
+
+def test_research_completion_callback_does_not_wait_for_slowest_worker(
+    database, repair_prospects, parallel_runtime, monkeypatch
+):
+    first = threading.Event()
+    release = threading.Event()
+    lock = threading.Lock()
+    calls = 0
+    completed = []
+    original = research.research_once
+
+    def work(*args):
+        nonlocal calls
+        with lock:
+            calls += 1
+            slow = calls == 1
+        if slow:
+            first.set()
+            assert release.wait(timeout=5), "completed identity was hidden behind a slow worker"
+        return original(*args)
+
+    def published(outcome):
+        assert first.wait(timeout=5)
+        completed.append(outcome["business_id"])
+        release.set()
+
+    monkeypatch.setattr(research, "recipe", lambda *args: "b" * 64)
+    monkeypatch.setattr(research, "research_once", work)
+    result = research.research(ROOT, parallel_runtime, businesses=2, workers=2, on_result=published)
+    assert result["processed"] == 2
+    assert len(set(completed)) == 2

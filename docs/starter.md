@@ -296,8 +296,9 @@ uv run --extra intelligence --extra workbench --extra recovery bizdar engine sta
 ```
 
 Research and site audits now process independent businesses in parallel, up to
-eight I/O threads. The engine also overlaps research with auditing and scoring,
-splitting that allowance across both I/O stages. Each worker owns its database
+eight active I/O tasks. Research and auditing share one executor and borrow idle
+capacity from each other. Completed tasks refill slots immediately, and new
+verified captures notify scoring while slower research continues. Each worker owns its database
 connection and evidence handle. Available
 RAM can lower that number. `--ram-gb` sizes admission; it does not reserve memory
 or enforce an operating-system memory limit. `--workers 1` selects serial work.

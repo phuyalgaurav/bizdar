@@ -24,7 +24,7 @@ from bizdar.discovery.research import research
 from bizdar.discovery.site_audit import audit_sites
 from bizdar.platform.config import load_config
 from bizdar.platform.database import connect
-from bizdar.platform.parallel import memory_snapshot, parallel_plan
+from bizdar.platform.parallel import WorkBudget, memory_snapshot, parallel_plan
 from bizdar.platform.resources import StoragePressure, require_storage
 from bizdar.platform.services import _directory, _private_file, service_environment
 
@@ -220,56 +220,106 @@ def admit_resources(runtime, config):
         raise StoragePressure("Daily work held for available memory")
 
 
+def merge_intelligence(previous, current):
+    """Keep the latest queue snapshot and sum actual work across scoring passes."""
+    combined = {**previous, **current}
+    for name in ("model_calls", "claimed_score_jobs", "enqueued"):
+        combined[name] = previous.get(name, 0) + current.get(name, 0)
+    combined["published"] = bool(previous.get("published") or current.get("published"))
+    combined["scoring_passes"] = previous.get("scoring_passes", 0) + current.get(
+        "scoring_passes", 1
+    )
+    return combined
+
+
 def run_batch(root, runtime, options, *, research_size, audit_size):
-    """Overlap identity I/O with retained-site auditing and serial model work.
-
-    Divide one admitted I/O allowance between both stages; do not create two
-    full-size pools. Each stage continues to own its advisory lock and DB handles.
-    """
-    plan = parallel_plan(options.ram_gb, options.workers)
-    research_workers = max(1, plan.workers // 2)
-    audit_workers = plan.workers - research_workers if research_size else plan.workers
-
-    def identities():
-        return research(
-            root,
-            runtime,
-            businesses=research_size,
-            wait=False,
-            ram_gb=options.ram_gb,
-            workers=research_workers,
-        )
-
-    def sites():
-        audited = audit_sites(
-            root,
-            runtime,
-            businesses=audit_size,
-            ram_gb=options.ram_gb,
-            workers=max(1, audit_workers),
-        )
-        delivered = deliver_current(root, runtime)
-        intelligence = score_sites(root, runtime, businesses=2)
-        return {"audit": audited, "delivery": delivered, "intelligence": intelligence}
-
-    if research_size and plan.workers > 1:
-        with ThreadPoolExecutor(max_workers=1, thread_name_prefix="bizdar-research") as pool:
-            future = pool.submit(identities)
-            result = sites()
-            result["research"] = future.result()
-    else:
-        result = sites()
-        if research_size:
-            result["research"] = identities()
-    return {
-        **result,
-        "parallel": {
-            **plan.report(),
-            "research_workers": research_workers if research_size else 0,
-            "audit_workers": max(1, audit_workers),
-            "stages_overlap": bool(research_size and plan.workers > 1),
-        },
+    """Share I/O capacity and drain new captures while slower identities still run."""
+    published = threading.Event()
+    remaining_audits, remaining_scores = audit_size, 2
+    result = {
+        "audit": {"processed": 0, "attempted": 0, "results": []},
+        "delivery": {"new_deliveries": 0},
+        "intelligence": {"model_calls": 0},
     }
+
+    def notify(outcome):
+        if outcome.get("outcome") == "verified" and not outcome.get("reused_identity_ref"):
+            published.set()
+
+    with WorkBudget(options.ram_gb, options.workers) as budget:
+
+        def identities():
+            return research(
+                root,
+                runtime,
+                businesses=research_size,
+                wait=False,
+                ram_gb=options.ram_gb,
+                workers=budget.capacity,
+                io_budget=budget,
+                on_result=notify,
+            )
+
+        def sites():
+            nonlocal remaining_audits, remaining_scores
+            if remaining_audits:
+                audit = audit_sites(
+                    root,
+                    runtime,
+                    businesses=remaining_audits,
+                    ram_gb=options.ram_gb,
+                    workers=budget.capacity,
+                    io_budget=budget,
+                )
+                attempted = audit.get("attempted", audit["processed"])
+                remaining_audits = (
+                    0 if audit.get("budget_held") else max(0, remaining_audits - attempted)
+                )
+                before = result["audit"]
+                result["audit"] = {
+                    **audit,
+                    "processed": before["processed"] + audit["processed"],
+                    "attempted": before["attempted"] + attempted,
+                    "confirmed_faults": before.get("confirmed_faults", 0)
+                    + audit.get("confirmed_faults", 0),
+                    "results": before["results"] + audit.get("results", []),
+                }
+            delivered = deliver_current(root, runtime)
+            result["delivery"]["new_deliveries"] += delivered["new_deliveries"]
+            if remaining_scores:
+                scored = score_sites(root, runtime, businesses=remaining_scores)
+                remaining_scores = max(
+                    0,
+                    remaining_scores
+                    - scored.get("claimed_score_jobs", scored.get("model_calls", 0)),
+                )
+                result["intelligence"] = merge_intelligence(result["intelligence"], scored)
+
+        if research_size and budget.capacity > 1:
+            with ThreadPoolExecutor(max_workers=1, thread_name_prefix="bizdar-research") as pool:
+                future = pool.submit(identities)
+                sites()
+                while True:
+                    if published.is_set():
+                        published.clear()
+                        sites()
+                    elif future.done():
+                        break
+                    else:
+                        published.wait(timeout=0.1)
+                result["research"] = future.result()
+        else:
+            sites()
+            if research_size:
+                result["research"] = identities()
+                if published.is_set():
+                    sites()
+        result["parallel"] = {
+            **budget.report(),
+            "shared_io_workers": budget.capacity,
+            "stages_overlap": bool(research_size and budget.capacity > 1),
+        }
+    return result
 
 
 def run_cycle(conn, root, runtime, config, options, report, *, expected_signature=None):
@@ -318,7 +368,9 @@ def run_cycle(conn, root, runtime, config, options, report, *, expected_signatur
             # Retained evidence must keep progressing even while discovery waits
             # on slow upstream catalogs or the shared search cooldown.
             stage("scoring_sites")
-            result["intelligence"] = score_sites(root, runtime, businesses=2)
+            result["intelligence"] = merge_intelligence(
+                result.get("intelligence", {}), score_sites(root, runtime, businesses=2)
+            )
             sources = conn.execute(
                 "SELECT (SELECT count(*) FROM businesses) AS n,"
                 "(SELECT max(captured_at) FROM source_releases) AS captured_at,"
@@ -392,7 +444,9 @@ def run_cycle(conn, root, runtime, config, options, report, *, expected_signatur
                     result["last_audited_sites"] = audited["processed"]
                     result["new_deliveries"] += batch["delivery"]["new_deliveries"]
                     result["qualified_today"] = daily_count(conn)
-                    result["intelligence"] = batch["intelligence"]
+                    result["intelligence"] = merge_intelligence(
+                        result["intelligence"], batch["intelligence"]
+                    )
                     result["parallel"] = batch["parallel"]
                     if not size:
                         result["state"] = (

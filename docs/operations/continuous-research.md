@@ -176,8 +176,9 @@ Readiness or a recovered process does not establish a new useful business.
 `engine`, `research`, `audit-sites`, and `serve` accept `--ram-gb 16` (the default)
 and `--workers 8`. The engine passes these settings to its research and audit
 stages. Within each engine batch, research overlaps auditing, delivery and serial
-K2 scoring; the admitted I/O allowance is split between the two stages rather
-than giving each a full pool. Dashboard-started engines use the settings supplied to `serve`; launchd
+K2 scoring. Both I/O stages share one executor and one fair, RAM-aware admission
+queue. Either stage can borrow idle slots, while the combined active work stays
+within the admitted limit. Dashboard-started engines use the settings supplied to `serve`; launchd
 retains the engine settings across login and restart. To change an already running
 engine, stop it and start it with the new flags.
 
@@ -189,14 +190,14 @@ stage, so another CLI invocation cannot silently create a second pool.
 The planner allows 4 GiB for the model/runtime and 512 MiB per I/O worker, clamps
 the requested budget to physical RAM, and leaves at least 1 GiB of currently
 available host memory outside the worker allowance. It recalculates admission
-before each window, with at most eight I/O workers. Insufficient memory holds new
+before each new task, with at most eight active I/O workers. Insufficient memory holds new
 work. These are conservative concurrency allowances, not an OS-enforced RSS cap
 or an instruction to allocate all 16 GiB. Docker, PostgreSQL and native K2 remain
 separate processes. K2 assessment stays at one worker.
 
 Stage JSON and engine status expose `parallel` with the effective budget, admitted
-workers and actual submitted window counts. `--workers 1` permits serial runs for
-comparison. Shared search cooldowns, per-host admission, robots rules and SQL
+workers, peak in-flight work and submitted task counts. `--workers 1` permits serial runs for
+comparison. Shared search cooldowns, per-host admission, source policies and SQL
 budgets remain authoritative across all threads. More threads overlap independent
 work; they cannot shorten a provider's enforced cooldown.
 
@@ -204,3 +205,11 @@ Completed nonempty batches continue after one second instead of taking the idle
 five-minute pause. Pending work uses the queue's actual earliest availability or
 running lease deadline. Provider cooldowns still determine when searches can run;
 a genuinely empty frontier and resource holds retain the configured idle interval.
+
+Completed tasks are consumed as they finish, allowing a fast result to free a slot
+while another business is still waiting on transport. A new verified capture
+notifies the site/scoring stage before the whole research batch finishes. The
+batch retains its total audit-attempt and model-job quotas across these drain
+passes. K2 still runs serially, and repeated score-pass counters are accumulated
+instead of reporting only the final pass. Holds stop new dispatch while already
+accepted, lease-fenced work drains.

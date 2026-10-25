@@ -9,6 +9,7 @@ import hashlib
 import io
 import os
 import re
+import threading
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -684,7 +685,9 @@ def _audit_candidate(
         return publish_audit(conn, store, identity, measurements, recipe_sha256)
 
 
-def audit_sites(root: Path, runtime_root: Path, *, businesses=6, ram_gb=16, workers=8):
+def audit_sites(
+    root: Path, runtime_root: Path, *, businesses=6, ram_gb=16, workers=8, io_budget=None
+):
     if not 1 <= businesses <= 50:
         raise ValueError("site audit batch must contain 1..50 businesses")
     parallel_plan(ram_gb, workers)
@@ -738,20 +741,18 @@ def audit_sites(root: Path, runtime_root: Path, *, businesses=6, ram_gb=16, work
             )
 
         held = False
-        with BoundedPool(ram_gb, workers) as pool:
-            offset = 0
-            while offset < len(candidates):
-                admitted = parallel_plan(ram_gb, pool.plan.workers)
-                window = candidates[offset : offset + admitted.workers]
-                outcomes = pool.window(work, window)
-                offset += len(window)
-                results.extend(r for r in outcomes if r and r.get("outcome") != "budget_held")
-                held = any(r and r.get("budget_held") for r in outcomes)
-                if held:
-                    break
+        halt = threading.Event()
+        with BoundedPool(ram_gb, workers, io_budget=io_budget) as pool:
+            for outcome in pool.imap(work, candidates, stop=halt.is_set):
+                if outcome and outcome.get("budget_held"):
+                    held = True
+                    halt.set()
+                elif outcome:
+                    results.append(outcome)
             resource_plan = pool.report()
     return {
         "parallel": resource_plan,
+        "attempted": resource_plan["submitted_tasks"],
         "budget_held": held,
         "processed": len(results),
         "results": results,
