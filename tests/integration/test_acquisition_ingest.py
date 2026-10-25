@@ -1,6 +1,7 @@
 """Actual PostgreSQL verification of A's domain writes and shared lease fences."""
 
 import copy
+import csv
 import hashlib
 import io
 import json
@@ -600,5 +601,93 @@ def test_xlsx_ingestion_preserves_status_gates_provenance_and_replay(
         assert all("official_url" not in r["fields"]["normalized"] for r in records)
     before = counts(database)
     assert queued(database, ingest_xlsx_snapshot) == jobs
+    assert run_once(database.dsn, tmp_path / "artifacts", policy) is None
+    assert counts(database) == before
+
+
+def test_business_licence_ingestion_preserves_missingness_filters_expiry_and_replays(
+    database, ingest_snapshot, tmp_path
+):
+    run, policy, store = ingest_snapshot
+    entry = run["results"][0]
+    captured = datetime.fromisoformat(entry["capture"]["captured_at"])
+    future, expired = captured + timedelta(days=365), captured - timedelta(days=2)
+    headers = [
+        "Legal Name",
+        "Operating name",
+        "Address",
+        "City",
+        "Province",
+        "Postal code",
+        "Country",
+        "Telephone",
+        "Website",
+        "Email",
+        "Licence type",
+        "Licence number",
+        "Licence status",
+        "Expiry date",
+    ]
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(headers)
+    for number, status, expiry, site, country in [
+        ("001", "Issued", future.strftime("%m/%d/%Y"), "N/A", "Canada"),
+        ("002", "Issued", expired.strftime("%m/%d/%Y"), "N/A", "Canada"),
+        ("003", "Revoked", future.strftime("%m/%d/%Y"), "N/A", "Canada"),
+        ("004", "Issued", "N/A", "N/A", "Canada"),
+        ("005", "Appointed (Bailiff)", "N/A", "https://synthetic.example.com/", "Canada"),
+        ("006", "Issued", future.strftime("%m/%d/%Y"), "N/A", "US"),
+    ]:
+        writer.writerow(
+            [
+                "Synthetic Legal " + number,
+                "Synthetic Trading " + number,
+                "Example Street",
+                "Toronto",
+                "ON",
+                "M5C 1C4",
+                country,
+                "416-555-0101",
+                site,
+                "N/A",
+                "Collection Agency",
+                number,
+                status,
+                expiry,
+            ]
+        )
+    artifact = store.put(io.BytesIO(output.getvalue().encode()), max_bytes=8 << 20)
+    entry["capture"]["artifact"] = {"sha256": artifact.sha256, "byte_count": artifact.byte_count}
+    entry["capture"]["hops"][0]["body_bytes"] = artifact.byte_count
+    jobs = queued(database, ingest_snapshot)
+    result = run_once(database.dsn, tmp_path / "artifacts", policy)
+    assert result["counts"]["new_businesses"] == 2, result
+    assert result["counts"]["source_records"] == 2
+    assert result["counts"]["quarantined_rows"] == 4
+    with database.connect() as conn:
+        records = conn.execute(
+            "SELECT external_id,fields FROM source_records ORDER BY external_id"
+        ).fetchall()
+        assert [r["external_id"] for r in records] == ["001", "005"]
+        first = records[0]["fields"]
+        assert first["identity_state"] == "unresolved"
+        assert first["normalized"]["business_phone"] == "416-555-0101"
+        assert "website" not in first["normalized"]
+        assert first["source_assertions"]["website_declaration"] == "N/A"
+        assert first["source_assertions"]["licence_evaluated_on"] == captured.date().isoformat()
+        assert first["raw_artifact_sha256"] == artifact.sha256
+        assert (
+            first["normalized"]["name"]
+            == "Legal Name: Synthetic Legal 001, Operating Name: Synthetic Trading 001"
+        )
+        assert records[1]["fields"]["normalized"]["website"] == "https://synthetic.example.com/"
+        manifest = json.loads(
+            store.read(first["source_manifest_ref"].removeprefix("urn:sha256:"), max_bytes=2 << 20)
+        )
+        assert manifest["mapping"]["version"] == "declarative-mapping-v4"
+        assert manifest["mapping"]["source_row_gate"]["evaluated_on"] == captured.date().isoformat()
+    before = counts(database)
+    assert queued(database, ingest_snapshot) == jobs
     assert run_once(database.dsn, tmp_path / "artifacts", policy) is None
     assert counts(database) == before

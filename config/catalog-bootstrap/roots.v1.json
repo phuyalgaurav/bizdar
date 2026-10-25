@@ -53,6 +53,19 @@
   ],
   "roots": [
     {
+      "url": "https://data.ontario.ca/api/3/action/package_search?rows=5&start=0",
+      "family": "ckan",
+      "publisher": "Government of Ontario",
+      "countries": [
+        "CA"
+      ],
+      "query_terms": [
+        "title:\"Select Licence and Registration Data\"",
+        "business",
+        "contractor"
+      ]
+    },
+    {
       "url": "https://stac.overturemaps.org/catalog.json",
       "family": "stac",
       "publisher": "Overture Maps Foundation",
@@ -69,18 +82,6 @@
         "\"business directory\" OR \"industry directory\"",
         "\"licensed contractors\" OR \"licensed businesses\"",
         "\"business register\" OR \"business registry\""
-      ]
-    },
-    {
-      "url": "https://data.ontario.ca/api/3/action/package_search?rows=5&start=0",
-      "family": "ckan",
-      "publisher": "Government of Ontario",
-      "countries": [
-        "CA"
-      ],
-      "query_terms": [
-        "business",
-        "contractor"
       ]
     },
     {

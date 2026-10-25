@@ -304,7 +304,11 @@ def inspect_run(
                     fmt=entry.admission.format,
                     legacy_encoding=rule.legacy_text_encoding,
                 )
-                proposal = propose_mapping(preview, source_countries=candidate.countries)
+                proposal = propose_mapping(
+                    preview,
+                    source_countries=candidate.countries,
+                    evaluated_on=capture.captured_at.date(),
+                )
                 result.update(
                     preview=preview.model_dump(mode="json"),
                     mapping=proposal.model_dump(mode="json"),

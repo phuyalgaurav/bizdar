@@ -213,3 +213,16 @@ batch retains its total audit-attempt and model-job quotas across these drain
 passes. K2 still runs serially, and repeated score-pass counters are accumulated
 instead of reporting only the final pass. Holds stop new dispatch while already
 accepted, lease-fenced work drains.
+
+## Licensed business intake
+
+The Ontario Select Licence and Registration Data business files use a reviewed
+schema profile. It preserves legal/trading names and public business phones,
+records an optional website's literal `N/A` as missing metadata, and checks
+licence status and expiry against the retained capture date. Expired, unsupported
+and malformed rows are quarantined. Bailiff appointments may explicitly declare
+no expiry; an issued licence needs a valid expiry date. Individual-person files
+are rejected before download. The recipe binds its evaluation date for replay;
+research and current identity checks also reject licences that have since expired.
+No missing registry field alone establishes a website gap. The Ontario licence
+catalogue query is first in a new metadata cycle, ahead of broad catalogues.
