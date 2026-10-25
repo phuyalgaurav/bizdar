@@ -192,7 +192,7 @@ class WorkbenchData:
             from bizdar.discovery.readiness import current_reviews
 
             with ArtifactStore(self.artifacts) as store:
-                build_reviews = current_reviews(conn, store, current_checks)
+                build_reviews = current_reviews(conn, store)
             prospects = current_deliveries + build_reviews
             return {
                 "mode": "continuous",
