@@ -820,6 +820,50 @@ explicit skips), 34 Python/Go contract fixtures, Go tests/vet, documentation che
 and source/wheel build. Private receipts:
 `data/benchmarks/2026-10-26-directory-score-100s/`.
 
+## 2026-10-26 03:07:55 NPT, IFM/K2-Type-0.9B, 58fc61ba9f684101260d4aefb64fde752dc415f1
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no independent held-out labels | 8.702 s; 2 retained identity assessments and 2 real K2 responses; 0 new businesses or distinct leads | N/A — 0 ranked entries and no independent relevance labels |
+
+**Result: faster retained-work execution; useful-yield and ranking bars still
+fail.** Protocol `live-gap-query-rotation-v14` ran research followed by the normal
+controller, with a clean checkout, warm retained evidence, 16 GiB RAM and eight
+I/O workers. This differs from the preceding controller-only protocol and is not
+a controlled speed comparison. Research completed in 1.530 s and the controller
+in 7.023 s; baseline/final SQL snapshots are included in the total. Both commands
+completed, but fresh network discovery remained budget-held.
+
+| Count | Before | After | Change |
+|---|---:|---:|---:|
+| Distinct businesses | 1,680 | 1,680 | 0 |
+| Source records | 5,577 | 5,577 | 0 |
+| Predictions / ranked entries | 0 / 0 | 0 / 0 | 0 / 0 |
+| Published rank snapshots | 275 | 276 | +1 empty snapshot |
+| Current useful review leads | 7 | 7 | 0 |
+| New distinct useful leads | — | — | 0 |
+
+Two existing business-specific searches and directory captures were reused;
+these are not new leads or fresh acquisition. Both retained model responses were
+unknown. The run superseded 42 jobs belonging to an older research recipe and
+left 48 current-recipe jobs pending. Superseded jobs are not completed businesses.
+All resource-budget rows were unchanged across the window.
+
+The new planner recorded the two cached bootstrap scopes with their original
+capture timestamps and expiry. It can continue to registry-derived city/trade
+scopes instead of repeating those two scopes forever, while retaining matched
+hints when the bounded intake queue is occupied. No city search was dispatched
+in this window; live city-search yield remains unverified. Database regressions
+exercise rotation, zero-query reuse while intake is full, unchanged-cohort
+replay, original expiry, and ordinary-research fallback.
+
+The new partial-index lookup took 0.028 ms for an empty current-cohort history,
+versus a 6.875 ms scan over 15,789 audit rows before indexing. These are individual
+query measurements, not whole-pipeline throughput or lead-quality measurements.
+Validation: 699 unit tests, 58 focused disposable PostgreSQL regressions, 34 shared
+Python/Go contract fixtures, Go tests/vet, docs and source/wheel build. Private
+receipts: `data/benchmarks/2026-10-26-query-rotation-100s/`.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
@@ -913,6 +957,10 @@ For explicit directory gaps, separately count jobs enqueued, inference attempts,
 retained responses, unknown assessments, and nonempty published need ranks. A
 verified registered business is not a verified official website. An empty rank
 snapshot and a later retry outside the measured window cannot pass that window.
+Report cached bootstrap scopes separately from newly dispatched city/trade
+queries, and planned scopes separately from businesses or leads. Verify that
+query rotation and reused hints preserve original capture expiry and do not
+restart because a registry capture ID or identity-check outcome changed.
 
 Use this entry format:
 DATE/TIME NPT, Model, full tested commit hash
