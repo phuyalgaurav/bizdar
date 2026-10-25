@@ -134,11 +134,13 @@ def enqueue_research(conn, store, recipe_sha256, countries, limit, *, now=None):
         raise ValueError("identity refresh requires an aware timestamp")
     now = now.astimezone(UTC)
     occupied = conn.execute(
-        "SELECT count(*) AS n FROM jobs WHERE job_type='identity_resolve' "
-        "AND status IN ('pending','running') AND extensions->>'identity.recipe_sha256'=%s",
+        "SELECT count(*) AS n,count(*) FILTER(WHERE r.fields->'normalized' ? 'website') AS sites "
+        "FROM jobs j LEFT JOIN source_records r ON r.id::text="
+        "j.extensions->>'identity.source_record_id' WHERE j.job_type='identity_resolve' "
+        "AND j.status IN ('pending','running') AND j.extensions->>'identity.recipe_sha256'=%s",
         (recipe_sha256,),
-    ).fetchone()["n"]
-    limit = max(0, limit - occupied)
+    ).fetchone()
+    limit = max(0, limit - occupied["n"])
     if limit == 0:
         return []
     candidates = conn.execute(
@@ -154,7 +156,10 @@ def enqueue_research(conn, store, recipe_sha256, countries, limit, *, now=None):
         "WHERE b.country=ANY(%s::text[]) AND b.operating_state NOT IN ('closed','disputed') "
         "AND s.policy_status='allowed' AND (s.policy_valid_until IS NULL OR "
         "s.policy_valid_until>clock_timestamp()) "
-        "ORDER BY b.id,rel.captured_at DESC,r.id) SELECT record_id,business_id "
+        "ORDER BY b.id,rel.captured_at DESC,r.id), eligible AS ("
+        "SELECT candidate.*,previous.*,CASE WHEN readiness.payload->>'outcome'='pre_launch' "
+        "AND (readiness.payload->>'valid_until')::timestamptz<=%s THEN 0 "
+        "WHEN previous.checked_at IS NULL THEN 1 ELSE 2 END AS priority "
         "FROM current_businesses candidate LEFT JOIN LATERAL "
         "(SELECT recorded_at AS checked_at,payload->>'outcome' AS last_outcome,"
         "payload->'reasons' AS last_reasons,payload->>'captured_site_count' AS last_captures "
@@ -170,16 +175,24 @@ def enqueue_research(conn, store, recipe_sha256, countries, limit, *, now=None):
         "j.extensions->>'identity.recipe_sha256'=%s AND "
         "j.extensions->>'identity.source_record_id'=candidate.record_id::text "
         "AND (j.status IN ('pending','running') OR j.created_at>=%s)) "
-        "ORDER BY COALESCE((readiness.payload->>'outcome'='pre_launch' AND "
-        "(readiness.payload->>'valid_until')::timestamptz<=%s),false) DESC,"
-        "COALESCE((NOT registry_website AND previous.last_outcome='unresolved' AND "
-        "previous.last_captures='0'),false) DESC,"
-        "COALESCE((NOT registry_website AND previous.last_outcome='unresolved' AND "
-        "previous.last_reasons ? 'no_first_party_registry_phone_and_owned_name_match') "
-        ",false) DESC,"
-        "previous.checked_at ASC NULLS FIRST,registry_website ASC,"
-        "canonical_name,business_id LIMIT %s",
-        (countries, recipe_sha256, now - timedelta(days=1), now, limit),
+        "), lanes AS (SELECT *,row_number() OVER (PARTITION BY priority,registry_website "
+        "ORDER BY COALESCE((NOT registry_website AND last_outcome='unresolved' "
+        "AND last_captures='0'),false) DESC,COALESCE((NOT registry_website "
+        "AND last_outcome='unresolved' AND last_reasons ? "
+        "'no_first_party_registry_phone_and_owned_name_match'),false) DESC,"
+        "checked_at ASC NULLS FIRST,canonical_name,business_id) AS position FROM eligible) "
+        "SELECT record_id,business_id FROM lanes ORDER BY priority,position+CASE "
+        "WHEN registry_website THEN %s ELSE %s END,registry_website,canonical_name,business_id "
+        "LIMIT %s",
+        (
+            countries,
+            now,
+            recipe_sha256,
+            now - timedelta(days=1),
+            occupied["sites"],
+            occupied["n"] - occupied["sites"],
+            limit,
+        ),
     ).fetchall()
     ids = []
     for candidate in candidates:
