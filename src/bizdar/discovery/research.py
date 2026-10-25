@@ -39,6 +39,7 @@ from bizdar.platform.fingerprints import job_fingerprint
 from bizdar.platform.jobs import JobQueue, StaleLeaseError
 from bizdar.platform.parallel import BoundedPool, parallel_plan
 from bizdar.platform.resources import StoragePolicy
+from bizdar.platform.search_limits import allowance as search_allowance
 from bizdar.platform.services import service_environment
 
 
@@ -66,12 +67,15 @@ def recipe(root: Path, binary: Path) -> str:
                         "src/bizdar/discovery/directory_presence.py",
                         "src/bizdar/discovery/research.py",
                         "src/bizdar/discovery/search_cache.py",
+                        "src/bizdar/platform/search_limits.py",
                         "src/bizdar/discovery/budget_gate.py",
                         "src/bizdar/discovery/gap_candidates.py",
                         "config/runtime.toml",
                         "config/discovery/mission.v1.json",
                         "infra/searxng/Dockerfile",
                         "infra/searxng/patch_duckduckgo.py",
+                        "infra/searxng/patch_bounded_search.py",
+                        "infra/searxng/bounded_search.py",
                     )
                 },
                 "crawler_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
@@ -556,7 +560,7 @@ def search_query(
         budget,
         kind="search",
         requests=len(request["engines"]),
-        byte_allowance=len(request["engines"]) * (8 << 20) + (2 << 20),
+        byte_allowance=search_allowance(len(request["engines"])),
     )
     report, _, _ = _stage(
         binary,

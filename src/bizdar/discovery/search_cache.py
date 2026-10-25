@@ -11,6 +11,7 @@ from uuid import UUID, uuid5
 
 from bizdar.discovery.pipeline import NAMESPACE, _audit
 from bizdar.discovery.preview import canonical, strict_json
+from bizdar.platform.search_limits import PROFILE, VERSION, allowance
 from bizdar.platform.services import _private_file
 
 MAX_REPORT = 64 << 10
@@ -42,17 +43,21 @@ def validate_report(conn, store, root, binary, artifact_root, folder, request, r
         (reservation,),
     ).fetchone()
     engines = request["engines"]
-    allowance = len(engines) * (8 << 20) + (2 << 20)
+    reserved = allowance(len(engines), version=report.get("version"))
     if (
         row is None
         or row["state"] != "settled"
         or row["accounting"] != "conservative"
         or row["request_allowance"] != len(engines)
         or row["requests_used"] != len(engines)
-        or row["byte_allowance"] != allowance
-        or row["bytes_used"] != allowance
+        or row["byte_allowance"] != reserved
+        or row["bytes_used"] != reserved
         or row["extensions"].get("acquisition.kind") != "metasearch"
         or row["extensions"].get("acquisition.engines") != engines
+        or (
+            report["version"] == VERSION
+            and row["extensions"].get("acquisition.search_profile") != PROFILE
+        )
         or at.tzinfo is None
         or at < row["created_at"] - timedelta(seconds=60)
         or at > row["settled_at"] + timedelta(seconds=60)

@@ -134,6 +134,9 @@ website identity. See [acquisition](acquisition.md).
 
 [research.py](../src/bizdar/discovery/research.py) searches business names through
 the private SearXNG instance and inspects candidate sites through Go's transport.
+The pinned search image caps provider responses and flags oversized responses as
+errors. Go reserves the full versioned allowance first; cached reports retain
+their original capture age and charges. See [search accounting](acquisition.md#search-reuse-and-accounting).
 The site identity rule requires an owned business name plus either a supported
 registry-phone match or an exact registry-supplied website host. Search snippets
 and directory mentions do not establish first-party site identity.

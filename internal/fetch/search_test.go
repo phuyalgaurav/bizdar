@@ -8,9 +8,28 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/phuyalgaurav/bizdar/internal/platform"
 )
+
+func boundedResponse(status int, body string, headers http.Header) *http.Response {
+	if headers == nil {
+		headers = http.Header{}
+	}
+	headers.Set("X-Bizdar-Search-Profile", boundedSearchProfile)
+	var value map[string]any
+	if json.Unmarshal([]byte(body), &value) == nil && value != nil {
+		value["_bizdar_search_profile"] = boundedSearchProfile
+		encoded, _ := json.Marshal(value)
+		body = string(encoded)
+	}
+	return response(status, body, headers)
+}
+
+func profileResponse() *http.Response {
+	return response(200, `{"profile":"bounded-search-response-v1","body_limit":2097152,"header_limit":65536,"local_limit":524288,"engine_requests":1}`, http.Header{"Content-Type": []string{"application/json"}})
+}
 
 func searchFixture(t *testing.T) (SearchInput, *fakeLedger, *platform.ArtifactStore, *SharedAdmission) {
 	t.Helper()
@@ -29,11 +48,14 @@ func TestSearchConservativeFanoutAndCandidateOnlyOutput(t *testing.T) {
 	input, ledger, store, admission := searchFixture(t)
 	calls := 0
 	transport := roundTrip(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path == "/bizdar/search-profile" {
+			return profileResponse(), nil
+		}
 		calls++
-		if r.URL.Host != "127.0.0.1:8888" || r.URL.Query().Get("engines") != "brave,duckduckgo" {
+		if r.URL.Host != "127.0.0.1:8888" || r.URL.Path != "/bizdar/search/v2" || r.URL.Query().Get("engines") != "brave,duckduckgo" {
 			t.Fatal("search escaped fixed origin/engines")
 		}
-		return response(200, `{"results":[{"url":"https://example.com/","title":"Candidate"},{"url":"http://127.0.0.1/private","title":"Unsafe"},{"url":"https://example.com/","title":"Duplicate"}],"unresponsive_engines":[["duckduckgo","CAPTCHA"]]}`, nil), nil
+		return boundedResponse(200, `{"results":[{"url":"https://example.com/","title":"Candidate"},{"url":"http://127.0.0.1/private","title":"Unsafe"},{"url":"https://example.com/","title":"Duplicate"}],"unresponsive_engines":[["duckduckgo","CAPTCHA"]]}`, nil), nil
 	})
 	r, err := searchLocal(context.Background(), input, "test-budget", ledger, store, admission, transport)
 	if err != nil {
@@ -46,7 +68,8 @@ func TestSearchConservativeFanoutAndCandidateOnlyOutput(t *testing.T) {
 		t.Fatal("fanout not reserved")
 	}
 	charged := ledger.settlements[r.ReservationID]
-	if charged[0] != 2 || charged[1] != 2*(8<<20)+searchBodyLimit {
+	expected, _, _ := searchAllowance(boundedSearchVersion, 2)
+	if charged[0] != 2 || charged[1] != expected {
 		t.Fatal("local JSON bytes incorrectly substituted for upstream accounting")
 	}
 	if _, err := store.Read(r.Artifact.SHA256, searchBodyLimit); err != nil {
@@ -55,14 +78,23 @@ func TestSearchConservativeFanoutAndCandidateOnlyOutput(t *testing.T) {
 }
 
 func TestSearchBudgetDenialStopsDispatchAndFailureRetainsAllowance(t *testing.T) {
-	for _, mode := range []string{"denied", "transport", "redirect", "oversized", "bad-json", "engines-down", "missing-envelope"} {
+	for _, mode := range []string{"denied", "transport", "redirect", "oversized", "bad-json", "engines-down", "missing-envelope", "missing-profile-header", "missing-profile-body"} {
 		t.Run(mode, func(t *testing.T) {
 			input, ledger, store, admission := searchFixture(t)
 			ledger.deny = mode == "denied"
 			calls := 0
-			transport := roundTrip(func(*http.Request) (*http.Response, error) {
+			transport := roundTrip(func(r *http.Request) (*http.Response, error) {
+				if r.URL.Path == "/bizdar/search-profile" {
+					return profileResponse(), nil
+				}
 				calls++
 				switch mode {
+				case "missing-profile-header":
+					r := boundedResponse(200, `{"results":[],"unresponsive_engines":[]}`, nil)
+					r.Header.Del("X-Bizdar-Search-Profile")
+					return r, nil
+				case "missing-profile-body":
+					return response(200, `{"results":[],"unresponsive_engines":[]}`, http.Header{"X-Bizdar-Search-Profile": []string{boundedSearchProfile}}), nil
 				case "transport":
 					return nil, errors.New("synthetic interruption")
 				case "redirect":
@@ -70,7 +102,7 @@ func TestSearchBudgetDenialStopsDispatchAndFailureRetainsAllowance(t *testing.T)
 				case "oversized":
 					return response(200, strings.Repeat("x", int(searchBodyLimit)+1), nil), nil
 				case "engines-down":
-					return response(200, `{"results":[],"unresponsive_engines":[["brave","error"],["duckduckgo","CAPTCHA"]]}`, nil), nil
+					return boundedResponse(200, `{"results":[],"unresponsive_engines":[["brave","error"],["duckduckgo","CAPTCHA"]]}`, nil), nil
 				case "missing-envelope":
 					return response(200, `{}`, nil), nil
 				default:
@@ -105,12 +137,29 @@ func TestSearchRejectsForeignOriginsAndUnsupportedEngines(t *testing.T) {
 	}
 }
 
+func TestNewBoundedSearchRejectsUnsupportedLengthBeforeReservation(t *testing.T) {
+	input, ledger, store, admission := searchFixture(t)
+	input.Query = strings.Repeat("x", 500)
+	if err := input.Validate(); err != nil {
+		t.Fatal("legacy logical input bound changed")
+	}
+	if _, err := searchLocal(context.Background(), input, "test-budget", ledger, store, admission, nil); err == nil {
+		t.Fatal("an engine would silently skip this query")
+	}
+	if len(ledger.reservations) != 0 {
+		t.Fatal("unsupported query reserved or dispatched")
+	}
+}
+
 func TestRetainedSearchReplaysOriginalBytesWithoutDispatchOrNewAccounting(t *testing.T) {
 	input, ledger, store, admission := searchFixture(t)
 	calls := 0
-	transport := roundTrip(func(*http.Request) (*http.Response, error) {
+	transport := roundTrip(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path == "/bizdar/search-profile" {
+			return profileResponse(), nil
+		}
 		calls++
-		return response(200, `{"results":[{"url":"https://example.com/","title":"Original"}],"unresponsive_engines":[]}`, nil), nil
+		return boundedResponse(200, `{"results":[{"url":"https://example.com/","title":"Original"}],"unresponsive_engines":[]}`, nil), nil
 	})
 	saved, err := searchLocal(context.Background(), input, "test-budget", ledger, store, admission, transport)
 	if err != nil {
@@ -153,5 +202,52 @@ func TestRetainedSearchReplaysOriginalBytesWithoutDispatchOrNewAccounting(t *tes
 				t.Fatal("altered search replay accepted")
 			}
 		})
+	}
+}
+
+func TestMissingBoundedProfileStopsBeforeFundingAndDispatch(t *testing.T) {
+	input, ledger, store, admission := searchFixture(t)
+	queries := 0
+	transport := roundTrip(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path != "/bizdar/search-profile" {
+			queries++
+		}
+		return response(404, `{}`, nil), nil
+	})
+	if _, err := searchLocal(context.Background(), input, "test-budget", ledger, store, admission, transport); err == nil {
+		t.Fatal("old endpoint admitted")
+	}
+	if queries != 0 || len(ledger.reservations) != 0 {
+		t.Fatal("missing profile spent allowance or dispatched engines")
+	}
+}
+
+func TestLegacySearchReplayKeepsOriginalAllowance(t *testing.T) {
+	input, _, store, _ := searchFixture(t)
+	encoded, _ := json.Marshal(input)
+	request, _ := store.Put(bytes.NewReader(encoded), 1<<20)
+	body := []byte(`{"results":[{"url":"https://example.com/","title":"Legacy"}],"unresponsive_engines":[]}`)
+	artifact, _ := store.Put(bytes.NewReader(body), searchBodyLimit)
+	legacy := SearchReport{Status: "captured", Version: "local-business-search-run-v1", InputRef: request.Ref(), ReservationID: uuid(), Artifact: artifact, CapturedAt: time.Now().UTC(), Candidates: []SearchCandidate{{URL: "https://example.com/", Title: "Legacy"}}, UnresponsiveEngines: []any{}, ConservativeRequests: 2, ConservativeBytes: 18 << 20}
+	if _, err := ReplaySearchReport(request.Ref(), legacy, store); err != nil {
+		t.Fatal(err)
+	}
+	legacy.ConservativeBytes, _, _ = searchAllowance(boundedSearchVersion, 2)
+	if _, err := ReplaySearchReport(request.Ref(), legacy, store); err == nil {
+		t.Fatal("legacy reservation was silently reduced")
+	}
+}
+
+func TestBoundedReplayRejectsAnInputThatTheNewEndpointWouldSkip(t *testing.T) {
+	input, _, store, _ := searchFixture(t)
+	input.Query = strings.Repeat("x", 500)
+	encoded, _ := json.Marshal(input)
+	request, _ := store.Put(bytes.NewReader(encoded), 1<<20)
+	body := []byte(`{"results":[],"unresponsive_engines":[],"_bizdar_search_profile":"bounded-search-response-v1"}`)
+	artifact, _ := store.Put(bytes.NewReader(body), boundedSearchBodyLimit)
+	reserved, _, _ := searchAllowance(boundedSearchVersion, 2)
+	saved := SearchReport{Status: "captured", Version: boundedSearchVersion, InputRef: request.Ref(), ReservationID: uuid(), Artifact: artifact, CapturedAt: time.Now().UTC(), Candidates: []SearchCandidate{}, UnresponsiveEngines: []any{}, ConservativeRequests: 2, ConservativeBytes: reserved}
+	if _, err := ReplaySearchReport(request.Ref(), saved, store); err == nil {
+		t.Fatal("new replay accepted an unsupported engine query")
 	}
 }

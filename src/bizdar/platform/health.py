@@ -14,6 +14,7 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, build_opener
 
 from bizdar.platform.config import RuntimeConfig
 from bizdar.platform.database import connect
+from bizdar.platform.search_limits import PROFILE, PROFILE_LIMITS
 
 
 class CachedServiceProbe:
@@ -91,12 +92,34 @@ def _search(config: RuntimeConfig, timeout: float, query: str | None) -> dict:
     if not isinstance(engines, list) or not engines:
         raise ValueError("missing search engine configuration")
     names = [engine["name"] for engine in engines if engine.get("enabled") is True]
-    if not names or not set(names) <= {"brave", "duckduckgo"}:
+    if set(names) != {"brave", "duckduckgo"}:
         raise ValueError("unexpected search engine configuration")
-    report = {"ready": True, "reason": "ready", "engines": names, "query_probed": False}
+    profile = _json(config.search.base_url, "/bizdar/search-profile", timeout)
+    if profile != PROFILE_LIMITS or any(
+        type(profile.get(key)) is not int
+        for key in ("body_limit", "header_limit", "local_limit", "engine_requests")
+    ):
+        raise ValueError("bounded search profile is unavailable or differs")
+    report = {
+        "ready": True,
+        "reason": "ready",
+        "engines": names,
+        "query_probed": False,
+        "profile": PROFILE,
+    }
     if query is not None:
-        parameters = urlencode({"q": query, "format": "json", "engines": ",".join(names)})
-        result = _json(config.search.base_url, "/search?" + parameters, timeout)
+        parameters = urlencode(
+            {
+                "q": query,
+                "format": "json",
+                "engines": ",".join(names),
+                "language": "en",
+                "pageno": "1",
+            }
+        )
+        result = _json(config.search.base_url, "/bizdar/search/v2?" + parameters, timeout)
+        if result.get("_bizdar_search_profile") != PROFILE:
+            raise ValueError("bounded search result profile differs")
         results, failures = result.get("results"), result.get("unresponsive_engines")
         if not isinstance(results, list) or not isinstance(failures, list):
             raise ValueError("invalid JSON search response")

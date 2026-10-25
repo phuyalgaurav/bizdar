@@ -107,10 +107,26 @@ job result. A hit makes no new search request and does not refund old charges.
 
 Upstream wire bytes are unknown. Search therefore retains conservative per-engine
 request and byte charges; local JSON size is not substituted for upstream traffic.
-With the current two-engine query, the allowance is 2 requests and 18 MiB. The
+New two-engine captures reserve 2 requests and 6.5 MiB plus one local oversize
+detection byte. The pinned search-only image enforces 2 MiB raw/decoded bodies,
+64 KiB headers and one application request per engine, with redirects and the
+SearXNG retry loop disabled. The local JSON envelope is capped at 512 KiB. An
+overflow is an engine error, never a truncated successful response. The Go caller
+checks the bounded profile before reserving; a missing/older image does not spend
+allowance or fall back to the old route. The guarded endpoint and captured JSON
+both identify the profile.
+
+Capture version `local-business-search-run-v2` binds these limits and charges.
+Legacy v1 captures still replay with their original 18 MiB allowance and timestamps;
+the logical query input/cache key is unchanged. No historical charge is refunded
+or rewritten. The daily request/byte ceilings remain unchanged. The
 search-kind ceiling counts query pages separately from engine fan-out. Per-phase
 preflight holds an unfunded query/capture; the SQL reservation remains authoritative
 if another worker spends allowance after the preflight.
+
+The image uses libcurl's [size enforcement](https://curl.se/libcurl/c/CURLOPT_MAXFILESIZE_LARGE.html)
+plus bounded response buffers. Its startup tracker-list download is disabled;
+provider URLs are retained without that optional tracking-parameter rewrite.
 
 ## Evidence interpretation
 

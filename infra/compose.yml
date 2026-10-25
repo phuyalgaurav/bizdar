@@ -37,7 +37,7 @@ services:
       driver: json-file
       options: {max-size: 10m, max-file: "2"}
   searxng:
-    image: bizdar-searxng:5ed0323b-parser1
+    image: bizdar-searxng:5ed0323b-bounded1
     build: ./searxng
     environment:
       GRANIAN_HOST: "0.0.0.0"

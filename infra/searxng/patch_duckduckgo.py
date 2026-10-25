@@ -11,11 +11,7 @@ from pathlib import Path
 path = Path("/usr/local/searxng/searx/engines/duckduckgo.py")
 source = path.read_text()
 old = '        _title = eval_xpath(div_result, ".//h2/a")\n'
-new = (
-    '        if not eval_xpath(div_result, ".//h2/a/@href"):\n'
-    '            continue\n'
-    + old
-)
+new = '        if not eval_xpath(div_result, ".//h2/a/@href"):\n            continue\n' + old
 if source.count(old) != 1:
     raise SystemExit("Pinned DuckDuckGo parser differs; review the compatibility patch")
 path.write_text(source.replace(old, new))

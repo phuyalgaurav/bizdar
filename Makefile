@@ -19,14 +19,14 @@ setup: ## Install locked Python dependencies and download Go modules; no model w
 sync: setup
 
 lint: ## Check Python formatting/lint and Go formatting/vet.
-	uv run ruff check src tests tools
-	uv run ruff format --check src tests tools
+	uv run ruff check src tests tools infra/searxng
+	uv run ruff format --check src tests tools infra/searxng
 	test -z "$$(gofmt -l cmd contracts internal tests/helpers tools/postgres-test)"
 	go vet ./...
 
 format: ## Format Python and Go source.
-	uv run ruff check --fix src tests tools
-	uv run ruff format src tests tools
+	uv run ruff check --fix src tests tools infra/searxng
+	uv run ruff format src tests tools infra/searxng
 	gofmt -w cmd contracts internal tests/helpers tools/postgres-test
 
 check-docs: ## Check local Markdown links, anchors, and code fences without network access.
