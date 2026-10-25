@@ -226,3 +226,7 @@ are rejected before download. The recipe binds its evaluation date for replay;
 research and current identity checks also reject licences that have since expired.
 No missing registry field alone establishes a website gap. The Ontario licence
 catalogue query is first in a new metadata cycle, ahead of broad catalogues.
+The reviewed website column also contains bare hostnames. A versioned binding
+adds HTTPS to those candidates and retains the exact source declaration; public
+host validation and owned-site corroboration still apply. Older bindings retain
+their original strict URL semantics when replayed.

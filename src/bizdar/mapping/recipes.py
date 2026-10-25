@@ -92,9 +92,9 @@ class Binding(Record):
     source_column: str
     target_field: TargetField
     observed_types: list[str]
-    transform: Literal["validated-business-field-v1", "validated-business-field-v2"] = (
-        "validated-business-field-v1"
-    )
+    transform: Literal[
+        "validated-business-field-v1", "validated-business-field-v2", "registry-website-hostname-v1"
+    ] = "validated-business-field-v1"
 
 
 class SourceRowGate(Record):
@@ -322,7 +322,9 @@ def propose_mapping(
                 source_column=name,
                 target_field=target,
                 observed_types=types[name],
-                transform="validated-business-field-v2",
+                transform="registry-website-hostname-v1"
+                if isinstance(row_gate, LicenceRowGate) and target == "website"
+                else "validated-business-field-v2",
             )
             for name, target in sorted(chosen.items())
         ],
@@ -493,7 +495,12 @@ def _apply_rows(
     for binding in recipe.bindings:
         if (
             binding.source_column not in columns
-            or binding.transform != expected_transform
+            or not (
+                binding.transform == expected_transform
+                or isinstance(expected_gate, LicenceRowGate)
+                and binding.target_field == "website"
+                and binding.transform == "registry-website-hostname-v1"
+            )
             or binding.target_field == "unknown"
             or binding.target_field in targets
             or binding.source_column in sources
@@ -558,6 +565,20 @@ def _apply_rows(
                     errors.append("missing_required:" + binding.target_field)
                 continue
             try:
+                if (
+                    binding.transform == "registry-website-hostname-v1"
+                    and isinstance(value, str)
+                    and ":" not in value.split("/", 1)[0]
+                    and not value.startswith("/")
+                ):
+                    # This source declares hostnames, not absolute URLs. The
+                    # candidate still passes the same public-host validation
+                    # and later owned-site corroboration. Old bindings retain
+                    # their strict URL semantics and exact replay checksum.
+                    raw_website = value
+                    value = "https://" + value.strip()
+                    assertions["website_declaration"] = raw_website
+                    derived["website"] = "https_for_registry_hostname-v1"
                 fields[binding.target_field] = _convert(
                     binding.target_field,
                     value,

@@ -638,6 +638,7 @@ def test_business_licence_ingestion_preserves_missingness_filters_expiry_and_rep
         ("004", "Issued", "N/A", "N/A", "Canada"),
         ("005", "Appointed (Bailiff)", "N/A", "https://synthetic.example.com/", "Canada"),
         ("006", "Issued", future.strftime("%m/%d/%Y"), "N/A", "US"),
+        ("007", "Issued", future.strftime("%m/%d/%Y"), "WWW.EXAMPLE.COM", "Canada"),
     ]:
         writer.writerow(
             [
@@ -662,14 +663,14 @@ def test_business_licence_ingestion_preserves_missingness_filters_expiry_and_rep
     entry["capture"]["hops"][0]["body_bytes"] = artifact.byte_count
     jobs = queued(database, ingest_snapshot)
     result = run_once(database.dsn, tmp_path / "artifacts", policy)
-    assert result["counts"]["new_businesses"] == 2, result
-    assert result["counts"]["source_records"] == 2
+    assert result["counts"]["new_businesses"] == 3, result
+    assert result["counts"]["source_records"] == 3
     assert result["counts"]["quarantined_rows"] == 4
     with database.connect() as conn:
         records = conn.execute(
             "SELECT external_id,fields FROM source_records ORDER BY external_id"
         ).fetchall()
-        assert [r["external_id"] for r in records] == ["001", "005"]
+        assert [r["external_id"] for r in records] == ["001", "005", "007"]
         first = records[0]["fields"]
         assert first["identity_state"] == "unresolved"
         assert first["normalized"]["business_phone"] == "416-555-0101"
@@ -682,6 +683,8 @@ def test_business_licence_ingestion_preserves_missingness_filters_expiry_and_rep
             == "Legal Name: Synthetic Legal 001, Operating Name: Synthetic Trading 001"
         )
         assert records[1]["fields"]["normalized"]["website"] == "https://synthetic.example.com/"
+        assert records[2]["fields"]["normalized"]["website"] == "https://www.example.com/"
+        assert records[2]["fields"]["source_assertions"]["website_declaration"] == "WWW.EXAMPLE.COM"
         manifest = json.loads(
             store.read(first["source_manifest_ref"].removeprefix("urn:sha256:"), max_bytes=2 << 20)
         )

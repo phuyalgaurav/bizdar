@@ -131,3 +131,41 @@ def test_real_candidate_website_is_preserved_and_not_replaced_by_missingness():
     row = apply_mapping(preview, recipe(preview))[0]
     assert row.fields["website"] == "https://synthetic.example.com/"
     assert "website_declaration" not in row.source_assertions
+
+
+@pytest.mark.parametrize("value", ["WWW.EXAMPLE.COM", "example.com/contact", "www.example.com/"])
+def test_reviewed_registry_hostnames_become_candidates_with_exact_raw_declaration(value):
+    preview = source(**{"Website": value})
+    bound = recipe(preview)
+    row = apply_mapping(preview, bound)[0]
+    assert row.status == "staged"
+    assert row.fields["website"].startswith("https://")
+    assert row.source_assertions["website_declaration"] == value
+    assert row.derived_fields["website"] == "https_for_registry_hostname-v1"
+    # Existing v4 recipes explicitly bound strict URL validation. Restoring one
+    # must not silently enable this source-specific transform.
+    legacy = bound.model_copy(deep=True)
+    next(
+        b for b in legacy.bindings if b.target_field == "website"
+    ).transform = "validated-business-field-v2"
+    assert apply_mapping(preview, legacy)[0].reasons == ["invalid_value:website"]
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "127.0.0.1",
+        "169.254.169.254",
+        "//example.com",
+        "javascript:alert(1)",
+        "user:secret@example.com",
+        "example.com:1234",
+        "not a hostname",
+        "file:///etc/passwd",
+    ],
+)
+def test_registry_hostname_transform_cannot_admit_private_or_malformed_targets(value):
+    preview = source(**{"Website": value})
+    row = apply_mapping(preview, recipe(preview))[0]
+    assert row.status == "quarantined"
+    assert "invalid_value:website" in row.reasons
