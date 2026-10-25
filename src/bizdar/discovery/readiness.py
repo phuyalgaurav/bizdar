@@ -12,7 +12,7 @@ from urllib.parse import urljoin, urlsplit
 
 from bs4 import BeautifulSoup
 
-from bizdar.discovery.identity import host
+from bizdar.discovery.identity import host, trading_names
 from bizdar.discovery.pipeline import _audit
 
 POLICY = "website-readiness-review-v1"
@@ -101,14 +101,18 @@ def review_sites(conn, store, *, limit=50):
         "FROM audit_events WHERE action='discovery.identity_checked' "
         "ORDER BY entity_id,recorded_at DESC,id DESC) SELECT a.entity_id FROM latest a "
         "JOIN evidence_artifacts e ON e.id::text=a.payload->'identity'->>'site_artifact_id' "
-        "WHERE a.payload->>'outcome'='verified' AND NOT EXISTS (SELECT 1 FROM audit_events r "
+        "WHERE a.payload->>'outcome'='verified' AND e.expires_at>clock_timestamp() "
+        "AND e.captured_at>clock_timestamp()-interval '1 day' "
+        "AND NOT EXISTS (SELECT 1 FROM audit_events r "
         "WHERE r.entity_id=a.entity_id AND r.action='discovery.website_readiness_checked' "
         "AND r.payload->>'version'=%s AND r.payload->>'identity_ref'=a.payload->>'result_ref') "
         "ORDER BY e.byte_count,a.entity_id LIMIT %s",
-        (POLICY, limit),
+        (POLICY, limit * 4),
     ).fetchall()
     processed = 0
     for row in rows:
+        if processed >= limit:
+            break
         try:
             with conn.transaction():
                 identity = current_identity(conn, store, row["entity_id"])
@@ -157,6 +161,10 @@ def current_reviews(conn, store, checks):
                     "kind": "website_build_review",
                     "business_id": str(identity.business_id),
                     "canonical_name": identity.row["canonical_name"],
+                    "display_name": (
+                        trading_names(identity.row["canonical_name"])
+                        or [identity.row["canonical_name"]]
+                    )[0],
                     "country": identity.row["country"],
                     "domain": host(proof["website_url"]),
                     "website_url": proof["website_url"],

@@ -183,7 +183,7 @@ function renderProspects() {
   for (const lead of leads.slice(0, state.prospectLimit || 25)) {
     const buildReview = lead.kind === "website_build_review";
     const article = el("article", null, "prospect-row");
-    const name = el("div", null, "prospect-name"); name.append(el("strong", lead.canonical_name.split(/\s+(?:o\s*\/\s*a|t\s*\/\s*a|operating as|trading as)\s+/i).at(-1)), endpointLink(`https://${lead.domain}`, lead.domain));
+    const name = el("div", null, "prospect-name"); name.append(el("strong", lead.display_name || lead.canonical_name.split(/\s+(?:o\s*\/\s*a|t\s*\/\s*a|operating as|trading as)\s+/i).at(-1)), endpointLink(`https://${lead.domain}`, lead.domain));
     const issue = el("span", buildReview ? "Pre-launch website · review" : `${lead.summary.distinct_failed_endpoints} broken ${lead.summary.distinct_failed_endpoints === 1 ? "link" : "links"}`, "issue-tag");
     const button = actionButton(state.prospect === lead.business_id ? "Close" : "View details", () => { state.prospect = state.prospect === lead.business_id ? null : lead.business_id; renderProspects(); });
     button.setAttribute("aria-expanded", state.prospect === lead.business_id ? "true" : "false");
