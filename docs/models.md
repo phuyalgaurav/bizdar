@@ -84,6 +84,10 @@ uv run bizdar native-model stop
 
 It verifies the checkpoint and exact managed job/process definition, restarts a
 crashed process through launchd, and checks matching PID/instance/model readiness.
+The continuous research engine checks model readiness before claiming score jobs,
+so a known outage leaves their attempts untouched while evidence review continues.
+Its macOS watch loop restores the owned service from already installed weights;
+it reuses a running listener and never downloads a checkpoint during recovery.
 It does not install login/reboot startup, download weights, manage unrelated
 listeners, or guarantee memory capacity. The job definition contains no database
 credentials. Use foreground serving for private diagnostics. A model stored only

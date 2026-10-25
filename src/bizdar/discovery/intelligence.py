@@ -29,6 +29,7 @@ from bizdar.platform.artifacts import ArtifactStore
 from bizdar.platform.config import load_config
 from bizdar.platform.database import connect
 from bizdar.platform.fingerprints import job_fingerprint
+from bizdar.platform.health import model_readiness
 from bizdar.platform.jobs import JobQueue
 from bizdar.platform.ranks import RankPublicationInput, enqueue_rank_publication, publish_rank
 from bizdar.platform.services import service_environment
@@ -428,6 +429,11 @@ def score_sites(root, runtime, *, businesses=2, backend=None):
         ).fetchone()["acquired"]:
             return {"state": "waiting_for_score_worker", "model_calls": 0}
         signature = recipe(root, config)
+        model = (
+            model_readiness(config)
+            if backend is None
+            else {"ready": True, "reason": "explicit_backend"}
+        )
         from bizdar.discovery.directory_presence import review_records
         from bizdar.discovery.pipeline import crawler_binary
         from bizdar.discovery.readiness import review_sites
@@ -439,7 +445,7 @@ def score_sites(root, runtime, *, businesses=2, backend=None):
         result["directory_website_gaps"] = directory_gaps
         JobQueue(worker).reap_expired()
         completed = 0
-        for _ in range(businesses):
+        for _ in range(businesses if model["ready"] else 0):
             if not run_once(worker_dsn, artifacts, counted, storage_policy=config.storage):
                 break
             completed += 1
@@ -449,7 +455,12 @@ def score_sites(root, runtime, *, businesses=2, backend=None):
             "count(*) FILTER(WHERE status='dead') AS dead FROM jobs WHERE job_type='score'"
         ).fetchone()
         result.update(
-            state="score_work_pending" if queue["pending"] else "completed",
+            state="waiting_for_model"
+            if not model["ready"]
+            else "score_work_pending"
+            if queue["pending"]
+            else "completed",
+            model=model,
             score_queue=queue,
             claimed_score_jobs=completed,
             model_calls=counted.calls,

@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 
 from bizdar.models.install import verify_model
 from bizdar.platform.config import RuntimeConfig
-from bizdar.platform.health import _json
+from bizdar.platform.health import _json, model_readiness
 from bizdar.platform.services import _directory, _private_file
 
 
@@ -278,3 +278,23 @@ def native_model(root: Path, config: RuntimeConfig, action: str, *, device="auto
                 raise ValueError("native model configuration differs from its private definition")
             _launch("bootstrap", target.rsplit("/", 1)[0], str(selected))
         return _status(root, config, _launch("print", target))
+
+
+def ensure_local_model(root: Path, config: RuntimeConfig) -> dict:
+    """Restore the installed owned service; never install weights or replace a listener."""
+    ready = model_readiness(config)
+    if ready["ready"] or sys.platform != "darwin":
+        return ready
+    if not (root / "models/k2-type-0.9b").is_dir():
+        return ready
+    try:
+        current = native_model(root, config, "status")
+        if current["managed"]:
+            if current.get("process_id") is None:
+                restored = native_model(root, config, "restart")
+                return {**ready, "managed": True, "ready": restored["ready"]}
+            return {**ready, "managed": True}
+        restored = native_model(root, config, "start")
+        return {**ready, "managed": restored["managed"], "ready": restored["ready"]}
+    except (OSError, ValueError, RuntimeError):
+        return {**ready, "reason": "model_startup_held"}
