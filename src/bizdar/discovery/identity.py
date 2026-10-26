@@ -11,6 +11,7 @@ from uuid import UUID
 
 from bizdar.contracts.acquisition import EvidenceArtifact
 from bizdar.contracts.common import Record
+from bizdar.discovery.profiles import profile_host
 from bizdar.evidence.extract import extract_capture
 
 POLICY = "registry-site-identity-v2"
@@ -119,8 +120,10 @@ def host(url: str) -> str:
     return value.removeprefix("www.")
 
 
-def discovery_site(url: str) -> bool:
+def discovery_site(url: str, *, title="") -> bool:
     domain = host(url)
+    if profile_host(url, title=title):
+        return False
     if domain == "n49.com" and urlsplit(url).path.startswith("/biz/"):
         return False
     return bool(domain) and not any(

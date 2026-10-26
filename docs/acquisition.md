@@ -110,6 +110,21 @@ The captured name, full phone, country and explicit website field still have to
 match; admission still checks the complete independent business-specific query.
 A linked company website or incomplete search prevents an absence finding.
 
+The v6 presence policy recognizes scoped PhonePages, CanadaPages, CanadaRegistry,
+Nexdu, reverse-lookup and Kijiji profile URLs. It also recognizes named OGWA
+directory PDFs and regional Westoba category indexes whose search title explicitly
+identifies a business/company directory. Unknown paths and custom subdomains
+remain unresolved. These describe the publisher, not a missing company website.
+The publisher roles are supported by [CanadaRegistry](https://canadaregistry.ca/),
+[Nexdu](https://www.nexdu.com/ca), [CanadaPages](https://www.canadapages.com/yt/cities/),
+[reverse lookup](https://www.411reverselookup.ca/), [Kijiji](https://www.kijiji.ca/)
+and [OGWA](https://ogwa.ca/); scoped profile templates are also retained in original
+search captures. PhonePages currently returns a publisher error, so its classification
+uses the retained business-profile URL/template, never that failed HTTP response.
+Embedded company links remain counterevidence, including links in matching
+association snippets. Directory proof v3 uses presence v6; proof v2 keeps presence
+v5 and proof v1 keeps presence v3. Old findings never gain new publisher coverage.
+
 Publication replays source fields, identity revision, artifact bytes, current
 source policy, suppression, and lease state. A stale worker cannot turn a
 previously inspected page into current proof.

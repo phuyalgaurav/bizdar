@@ -23,8 +23,13 @@ from bizdar.discovery.presence import POLICY as SEARCH_POLICY
 from bizdar.discovery.presence import queries, review_searches
 from bizdar.discovery.preview import canonical, strict_json
 
-POLICY = "explicit-directory-website-gap-v2"
+POLICY = "explicit-directory-website-gap-v3"
 LEGACY_POLICY = "explicit-directory-website-gap-v1"
+SEARCH_POLICIES = {
+    LEGACY_POLICY: LEGACY_SEARCH_POLICY,
+    "explicit-directory-website-gap-v2": "bounded-website-presence-v5",
+    POLICY: SEARCH_POLICY,
+}
 DIRECTORY_HOST = "ibegin.com"
 
 
@@ -59,7 +64,7 @@ def _current_snapshot(conn, store, root, artifact_root, business_id, expected_re
     ).fetchone()
     if (
         event is None
-        or event["payload"].get("version") not in {POLICY, LEGACY_POLICY}
+        or event["payload"].get("version") not in SEARCH_POLICIES
         or event["payload"].get("outcome") != "no_website_listed"
         or (expected_ref is not None and event["payload"].get("proof_ref") != expected_ref)
     ):
@@ -258,7 +263,7 @@ def derive(conn, store, root, binary, artifact_root, folder, current, *, policy_
     from bizdar.discovery.search_cache import validate_report
 
     payload = current["payload"]
-    if policy_version not in {POLICY, LEGACY_POLICY}:
+    if policy_version not in SEARCH_POLICIES:
         raise ValueError("unsupported explicit-directory policy")
     row = registry_record(conn, payload["source_record_id"])
     expected = queries(row)
@@ -296,9 +301,7 @@ def derive(conn, store, root, binary, artifact_root, folder, current, *, policy_
             [{"request": request, "report": report}],
             store,
             expected[:1],
-            policy_version=LEGACY_SEARCH_POLICY
-            if policy_version == LEGACY_POLICY
-            else SEARCH_POLICY,
+            policy_version=SEARCH_POLICIES[policy_version],
         )
         search_ref = event["ref"]
         break
@@ -419,7 +422,7 @@ def current_reviews(conn, store, root, artifact_root):
         "WHERE action='discovery.directory_presence_checked' "
         "AND payload->>'version'=ANY(%s::text[]) "
         "AND payload->>'outcome'='no_website_listed'",
-        ([POLICY, LEGACY_POLICY],),
+        (sorted(SEARCH_POLICIES),),
     ).fetchall()
     leads = []
     for row in rows:

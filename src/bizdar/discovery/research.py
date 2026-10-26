@@ -69,6 +69,7 @@ def recipe(root: Path, binary: Path) -> str:
                         "src/bizdar/discovery/readiness.py",
                         "src/bizdar/discovery/presence.py",
                         "src/bizdar/discovery/site_hints.py",
+                        "src/bizdar/discovery/profiles.py",
                         "src/bizdar/discovery/directory_presence.py",
                         "src/bizdar/discovery/research.py",
                         "src/bizdar/discovery/search_cache.py",
@@ -795,7 +796,10 @@ def research_once(dsn, root, binary, environment, store, budget, recipe_sha256):
                         and not website_links
                         and candidates
                         and searched.get("unresponsive_engines") == []
-                        and all(not discovery_site(candidate["url"]) for candidate in candidates)
+                        and all(
+                            not discovery_site(candidate["url"], title=candidate.get("title", ""))
+                            for candidate in candidates
+                        )
                     ):
                         phone_request = dict(search_request, query=presence_queries[1])
                         phone_search, _ = search_query(
@@ -833,7 +837,10 @@ def research_once(dsn, root, binary, environment, store, budget, recipe_sha256):
                 matched = None
                 for candidate in candidates:
                     url = candidate["url"]
-                    if not discovery_site(url) or host(url) in seen:
+                    if (
+                        not discovery_site(url, title=candidate.get("title", ""))
+                        or host(url) in seen
+                    ):
                         continue
                     seen.add(host(url))
                     if len(seen) > 3:
