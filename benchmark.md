@@ -969,6 +969,35 @@ partial responses remain ineligible as website-absence proof. Private receipts:
 `data/benchmarks/2026-10-26-continuous-allowance-100s/` and
 `data/acceptance/continuous-allowance-2026-10-26/`.
 
+## 2026-10-26 10:31:43 NPT, IFM/K2-Type-0.9B, 1ce7cd4a8e4361991657f4e0106009a8ac0dab01
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no independent held-out labels | 74.246 s; 5 completed identity jobs; 0 new businesses or distinct useful leads | N/A — 0 ranked entries and no independent relevance labels |
+
+**Result: lead yield and ranking still fail.** Protocol
+`live-provider-backoff-v17` tested clean main with the 64 GiB/5,000-search operating
+allowance, warm K2, 16 GiB RAM and eight I/O workers. Research completed in
+9.017 s; the controller was interrupted at its 65 s stage deadline despite its
+graceful zero exit status. Baseline/final snapshots are inside the total. The
+managed engine was stopped for timing and restored afterward.
+
+Businesses remained 1,680, source records 6,496, predictions zero and ranked
+entries zero. Published rank snapshots rose from 375 to 376, an empty snapshot.
+Five identity jobs completed. Two score jobs retained real K2 responses, both
+unknown, for historical directory cases. Aggregate attempted model calls are
+N/A because the interrupted controller did not emit its final counters.
+
+Two fresh v2 searches were retained inside the window, both reporting no
+unresponsive engines. The run committed another 16 requests and 16,330,059
+conservatively accounted bytes across acquisition. No allowance, attempt or
+deadline was reset. The new long provider-protection backoff was not triggered
+in this window; its cross-controller, correct-provider and pre-funding behavior
+is covered by Go regressions and the race detector. This run therefore does not
+claim live long-backoff verification, a concurrency speedup, or a new-business
+full-cycle pass. Private receipts:
+`data/benchmarks/2026-10-26-provider-backoff-100s/`.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
