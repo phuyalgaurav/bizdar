@@ -12,7 +12,7 @@ from test_identity_research import ingest_snapshot as ingest_snapshot
 
 from bizdar.discovery import gap_candidates, research
 from bizdar.discovery.budget_gate import AcquisitionBudgetHeld
-from bizdar.discovery.preview import canonical
+from bizdar.discovery.preview import canonical, strict_json
 from bizdar.platform.jobs import JobQueue
 from tests.support.paths import ROOT
 
@@ -40,7 +40,7 @@ def test_unfunded_hint_search_does_not_block_normal_registry_research(
                 None,
                 ["CA"],
             )
-            == []
+            == {}
         )
         assert len(research.enqueue_research(conn, store, "d" * 64, ["CA"], 1)) == 1
 
@@ -86,8 +86,43 @@ def test_discovered_gap_hint_matches_registry_and_never_publishes_a_lead(
             None,
             ["CA"],
         )
-        assert gap_candidates.discover(*args) == [packet.source_record_id]
-        assert gap_candidates.discover(*args) == [packet.source_record_id]
+        hints = gap_candidates.discover(*args)
+        assert list(hints) == [packet.source_record_id]
+        assert hints[packet.source_record_id].url.endswith("/synthetic-cafe/")
+        assert list(gap_candidates.discover(*args)) == [packet.source_record_id]
+        from bizdar.discovery.pipeline import _audit
+
+        # Legacy checks retained business IDs only. Recover their URL from the
+        # original report, keeping both its original capture time and query.
+        checks = conn.execute(
+            "SELECT entity_id,payload FROM audit_events WHERE action='discovery.gap_query_checked'"
+        ).fetchall()
+        for checked in checks:
+            legacy = dict(checked["payload"])
+            reference = legacy.pop("report_ref")
+            _audit(
+                conn,
+                checked["entity_id"],
+                "discovery.search_retained",
+                {
+                    "input_ref": legacy["input_ref"],
+                    "report_ref": reference,
+                },
+            )
+            newer = strict_json(store.read(reference[11:], max_bytes=64 << 10).decode())
+            newer["captured_at"] = datetime.now(UTC).isoformat()
+            newer_ref = store.put(io.BytesIO(canonical(newer)), max_bytes=64 << 10).ref
+            _audit(
+                conn,
+                checked["entity_id"],
+                "discovery.search_retained",
+                {
+                    "input_ref": legacy["input_ref"],
+                    "report_ref": newer_ref,
+                },
+            )
+            _audit(conn, checked["entity_id"], "discovery.gap_query_checked", legacy)
+        assert gap_candidates.discover(*args, query_limit=0) == hints
         assert calls == list(gap_candidates.QUERIES)
         assert (
             conn.execute(
@@ -112,12 +147,26 @@ def test_gap_candidates_move_to_front_without_duplicating_jobs(database, repair_
             "SELECT b.id,r.id AS record_id FROM businesses b JOIN source_records r "
             "ON r.business_id=b.id ORDER BY b.canonical_name DESC LIMIT 1"
         ).fetchone()
+        hint = gap_candidates.DirectoryHint(
+            url="https://www.ibegin.com/directory/ca/ontario/town/synthetic/",
+            report_ref="urn:sha256:" + "a" * 64,
+        )
         ids = research.enqueue_research(
-            conn, store, "c" * 64, ["CA"], 1, preferred_records=[selected["record_id"]]
+            conn,
+            store,
+            "c" * 64,
+            ["CA"],
+            1,
+            preferred_records=[selected["record_id"]],
+            directory_hints={selected["record_id"]: hint},
         )
         assert len(ids) == 1
         job = JobQueue(conn).claim("priority-test", job_types=["identity_resolve"])
         assert job.entity_id == selected["id"]
+        payload = research.IdentityInput.model_validate_json(
+            store.read(job.payload_ref[11:], max_bytes=64 << 10)
+        )
+        assert payload.directory_hint == hint
         assert (
             research.enqueue_research(
                 conn, store, "c" * 64, ["CA"], 1, preferred_records=[selected["record_id"]]
@@ -180,11 +229,11 @@ def test_query_rotation_reaches_city_then_reuses_hint_without_renewing_search(
             None,
             ["CA"],
         )
-        assert gap_candidates.discover(*args) == [packet.source_record_id]
-        assert gap_candidates.discover(*args, query_limit=0) == [packet.source_record_id]
+        assert list(gap_candidates.discover(*args)) == [packet.source_record_id]
+        assert list(gap_candidates.discover(*args, query_limit=0)) == [packet.source_record_id]
         assert calls == list(gap_candidates.QUERIES)
         for _ in range(2):
-            assert gap_candidates.discover(*args) == [packet.source_record_id]
+            assert list(gap_candidates.discover(*args)) == [packet.source_record_id]
         assert calls[:2] == list(gap_candidates.QUERIES)
         assert len(calls) == 3 and '"ottawa"' in calls[2]
         checks = conn.execute(

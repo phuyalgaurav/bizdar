@@ -523,3 +523,103 @@ def test_unfunded_directory_capture_holds_before_any_transport(directory_candida
             request,
             report,
         )
+
+
+@pytest.mark.parametrize("case", ["valid", "wrong_url", "wrong_phone", "unfunded", "expired"])
+def test_queued_directory_hint_replays_original_search_and_accounting(directory_candidate, case):
+    from bizdar.discovery.gap_candidates import DirectoryHint, report_hints, resolve_hint
+
+    conn, store, _, _, row, _, artifact, context, request, report = directory_candidate
+    root, binary, artifact_root, folder = context
+    request = dict(request, query='site:ibegin.com/directory/ca/ "Website URL" "n/a"')
+    original_input = store.put(io.BytesIO(canonical(request)), max_bytes=4096)
+    report = dict(report, input_ref=original_input.ref)
+    hits = [dict(report["candidates"][0], content="Telephone: 519-217-2389 Website URL: n/a")]
+    if case == "wrong_phone":
+        hits[0]["content"] = "Telephone: 416-217-2389 Website URL: n/a"
+    raw = store.put(
+        io.BytesIO(canonical({"results": hits, "unresponsive_engines": []})), max_bytes=4096
+    )
+    report.update(
+        artifact={"sha256": raw.sha256, "byte_count": raw.byte_count},
+        candidates=report["candidates"][:1],
+    )
+    if case == "expired":
+        report["captured_at"] = (datetime.now(UTC) - timedelta(days=2)).isoformat()
+    if case == "unfunded":
+        report["reservation_id"] = str(uuid4())
+    saved = store.put(io.BytesIO(canonical(report)), max_bytes=64 << 10)
+    hint = DirectoryHint(
+        report_ref=saved.ref,
+        url=str(artifact.source_url) if case != "wrong_url" else "https://example.com/",
+    )
+    before = conn.execute("SELECT * FROM resource_budgets ORDER BY id").fetchall()
+    actual = resolve_hint(conn, store, root, binary, artifact_root, folder, row, hint)
+    assert actual == (str(artifact.source_url) if case == "valid" else None)
+    if case == "valid":
+        assert report_hints(store, [dict(row, record_id=row["source_record_id"])], report) == {
+            row["source_record_id"]: hint
+        }
+    assert conn.execute("SELECT * FROM resource_budgets ORDER BY id").fetchall() == before
+
+
+@pytest.mark.parametrize("counterevidence", [False, True])
+def test_discovery_listing_outside_business_query_is_captured_but_never_overrides_a_site(
+    directory_candidate, monkeypatch, counterevidence
+):
+    from bizdar.discovery import research
+    from bizdar.discovery.directory_presence import capture_listing
+
+    conn, store, claim, packet, row, result, artifact, context, request, report = (
+        directory_candidate
+    )
+    root, binary, artifact_root, folder = context
+    candidates = [
+        {"url": "https://www.canpages.ca/synthetic-519-217-2389", "title": "Synthetic Cafe"},
+        {"url": "https://www.yellowpages.ca/synthetic", "title": "Synthetic Cafe"},
+    ]
+    if counterevidence:
+        candidates.append({"url": "https://synthetic.example.com/", "title": "Synthetic Cafe"})
+    raw = store.put(
+        io.BytesIO(canonical({"results": candidates, "unresponsive_engines": []})), max_bytes=4096
+    )
+    report = dict(
+        report,
+        candidates=candidates,
+        artifact={
+            "sha256": raw.sha256,
+            "byte_count": raw.byte_count,
+        },
+    )
+    result["search_ref"] = report["artifact"]
+    retain_search(conn, store, root, binary, artifact_root, folder, request, report)
+    calls = []
+
+    def capture(*args):
+        calls.append(args[4])
+        return {"status": "captured", "input_ref": "test"}, artifact
+
+    monkeypatch.setattr(research, "capture_site", capture)
+    budget = conn.execute(
+        "SELECT budget_id FROM budget_reservations WHERE id=%s", (report["reservation_id"],)
+    ).fetchone()["budget_id"]
+    captured, declared, capture = capture_listing(
+        conn,
+        store,
+        root,
+        binary,
+        {"BIZDAR_RESEARCH_ARTIFACTS": str(artifact_root)},
+        folder,
+        budget,
+        row,
+        request,
+        report,
+        listing_hint=str(artifact.source_url),
+    )
+    assert calls == [str(artifact.source_url)]
+    assert captured == artifact and declared["state"] == "missing"
+    assert capture["url"] == str(artifact.source_url)
+    published = publish_identity(
+        conn, store, claim, packet, row, result, [artifact], presence_context=context
+    )
+    assert bool(published.get("directory_website_gap")) is (not counterevidence)
