@@ -1,6 +1,7 @@
 """Threaded production coordinators against isolated real PostgreSQL and evidence."""
 
 import threading
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import psutil
@@ -11,6 +12,7 @@ from test_daily_delivery import repair_prospects as repair_prospects
 
 from bizdar.discovery import research, site_audit
 from bizdar.platform.config import load_config
+from bizdar.platform.jobs import JobQueue
 from bizdar.platform.parallel import GIB
 from tests.support.paths import ROOT
 
@@ -124,6 +126,69 @@ def test_pending_research_reports_real_queue_deadline_instead_of_idle_sleep(
     result = research.research(ROOT, parallel_runtime, businesses=1, wait=False, workers=1)
     assert result["processed"] == 0 and result["pending_jobs"] == 2
     assert result["next_work_at"] == deadline.isoformat()
+
+
+def test_cooldown_does_not_strand_ready_work_behind_the_first_search(
+    database, repair_prospects, parallel_runtime, monkeypatch
+):
+    store, _ = repair_prospects
+    monkeypatch.setattr(research, "recipe", lambda *args: "b" * 64)
+    with database.connect() as conn:
+        jobs = research.enqueue_research(conn, store, "b" * 64, ["CA"], 2)
+    original = research.research_once
+    deferred = []
+    deadline = datetime.now(UTC) + timedelta(minutes=5)
+
+    def work(*args):
+        if not deferred:
+            with database.connect() as conn:
+                queue = JobQueue(conn)
+                claim = queue.claim("delayed-search", job_types=["identity_resolve"])
+                deferred.append(claim.job_id)
+                queue.fail(
+                    claim.job_id,
+                    claim.lease_token,
+                    kind="search_egress_cooldown",
+                    retryable=True,
+                    available_at=deadline,
+                )
+            return {"outcome": "deferred", "available_at": deadline.isoformat()}
+        return original(*args)
+
+    monkeypatch.setattr(research, "research_once", work)
+    result = research.research(ROOT, parallel_runtime, businesses=1, wait=False, workers=1)
+    assert result["processed"] == result["reused_sites"] == result["deferred_searches"] == 1
+    assert datetime.fromisoformat(result["next_work_at"]) == deadline
+    with database.connect() as conn:
+        delayed = conn.execute(
+            "SELECT status,attempt_count,available_at FROM jobs WHERE id=%s", (deferred[0],)
+        ).fetchone()
+        assert delayed == {"status": "pending", "attempt_count": 1, "available_at": deadline}
+        assert (
+            conn.execute(
+                "SELECT count(*) n FROM jobs WHERE id=ANY(%s::uuid[]) AND status='succeeded'",
+                (jobs,),
+            ).fetchone()["n"]
+            == 1
+        )
+
+
+def test_research_bounds_repeated_deferrals_even_if_a_worker_keeps_returning_them(
+    database, repair_prospects, parallel_runtime, monkeypatch
+):
+    calls = []
+    monkeypatch.setattr(research, "recipe", lambda *args: "b" * 64)
+
+    def deferred(*args):
+        calls.append(1)
+        return {
+            "outcome": "deferred",
+            "available_at": (datetime.now(UTC) + timedelta(seconds=30)).isoformat(),
+        }
+
+    monkeypatch.setattr(research, "research_once", deferred)
+    result = research.research(ROOT, parallel_runtime, businesses=1, wait=False, workers=1)
+    assert result["processed"] == 0 and result["deferred_searches"] == len(calls) == 3
 
 
 def test_research_completion_callback_does_not_wait_for_slowest_worker(

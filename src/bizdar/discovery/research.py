@@ -604,6 +604,36 @@ def search_query(
     return report, False
 
 
+def identity_search(conn, store, root, binary, environment, folder, request, business_id, budget):
+    """Find sites through a ready provider without weakening negative evidence.
+
+    Every dispatched request still uses Go admission, accounting and immutable
+    cache replay. Presence qualification independently requires the full pair.
+    """
+
+    def search(selected, label):
+        return search_query(
+            conn, store, root, binary, environment, folder, selected, business_id, budget, label
+        )
+
+    report, cached = search(request, "search")
+    if report.get("status") != "deferred" or request["engines"] != ["brave", "duckduckgo"]:
+        return report, cached, request
+    deadlines = [datetime.fromisoformat(report["available_at"].replace("Z", "+00:00"))]
+    for engine in ("duckduckgo", "brave"):
+        selected = dict(request, engines=[engine])
+        fallback, cached = search(selected, "search-" + engine)
+        if fallback.get("status") == "captured":
+            return fallback, cached, selected
+        if fallback.get("status") == "deferred":
+            deadlines.append(
+                datetime.fromisoformat(fallback["available_at"].replace("Z", "+00:00"))
+            )
+    # This schedules another discovery attempt when either provider may work.
+    # The original Go reports and all actual host deadlines remain unchanged.
+    return {**report, "available_at": min(deadlines).isoformat()}, False, request
+
+
 def research_once(dsn, root, binary, environment, store, budget, recipe_sha256):
     store.check_capacity(max_bytes=8 << 20)
     with connect(dsn) as conn:
@@ -717,7 +747,7 @@ def research_once(dsn, root, binary, environment, store, budget, recipe_sha256):
                     searched = {"candidates": [{"url": registry_website}]}
                     cache_hit = False
                 else:
-                    searched, cache_hit = search_query(
+                    searched, cache_hit, search_request = identity_search(
                         conn,
                         store,
                         root,
@@ -727,7 +757,6 @@ def research_once(dsn, root, binary, environment, store, budget, recipe_sha256):
                         search_request,
                         packet.business_id,
                         budget,
-                        "search",
                     )
                     if searched.get("status") == "deferred":
                         until = datetime.fromisoformat(
@@ -920,6 +949,7 @@ def research_once(dsn, root, binary, environment, store, budget, recipe_sha256):
                     "search_ref": searched.get("artifact"),
                     "search_input_ref": searched.get("input_ref"),
                     "search_unresponsive_engines": searched.get("unresponsive_engines"),
+                    "search_engines": search_request["engines"],
                     "search_cache_hit": cache_hit,
                     "discovery_method": "registry_website" if registry_website else "search",
                     "captures": captures,
@@ -1093,7 +1123,11 @@ def research(
                     elif outcome["outcome"] == "deferred":
                         deferred += 1
                         paused = True
-                        halt.set()
+                        # The claim was rescheduled to its real host deadline.
+                        # Drain other ready jobs before waiting: one blocked
+                        # search must not strand cached/direct-site work.
+                        if deferred >= businesses * 3:
+                            halt.set()
                         until = datetime.fromisoformat(outcome["available_at"])
                         next_search_at = min(next_search_at, until) if next_search_at else until
                     else:
@@ -1107,7 +1141,7 @@ def research(
                         )
                 if budget_hold or superseded >= 100 or not paused:
                     break
-                if not wait or deferred > businesses * 3:
+                if not wait or deferred >= businesses * 3:
                     break
                 delay = max(0, min(35, (next_search_at - datetime.now(UTC)).total_seconds() + 0.2))
                 print(
