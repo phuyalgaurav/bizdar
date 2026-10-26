@@ -109,6 +109,10 @@ The controller may retain two bounded batches (at most 100 pending/running jobs)
 so newly acquired businesses can enter research while an older batch waits.
 This adds no active workers and preserves old attempts, reservations and retry
 deadlines. The direct intake API retains its original one-batch default.
+Website capture uses the selected runtime profile's largest domain-page stage:
+8 for bootstrap and 50 for the bundled deep profile. The durable domain counter
+still advances through 8, 20 and 50 without resetting previous attempts. SQL
+allowances, registrable-domain grouping and per-host spacing continue to apply.
 One deferred search no longer stops the ready-work pass. Its claim keeps the
 original provider deadline while workers continue with other ready jobs, including
 cached identities and direct sites. A pass stops at its result quota, an empty

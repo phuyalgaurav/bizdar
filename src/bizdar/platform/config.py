@@ -46,6 +46,8 @@ class ResourceProfile(Record):
             raise ValueError("initial concurrency exceeds ceiling")
         if self.domain_stages != sorted(set(self.domain_stages)):
             raise ValueError("domain stages must be strictly increasing")
+        if any(stage not in {8, 20, 50} for stage in self.domain_stages):
+            raise ValueError("domain stages must use the supported 8, 20 or 50 page ceilings")
         if max(self.html_per_day, self.catalog_per_day) > self.requests_per_day:
             raise ValueError("response sublimit exceeds total request ceiling")
         return self

@@ -292,6 +292,7 @@ def capture_artifact(report):
 
 
 def capture_site(binary, root, environment, folder, url, budget, store, policy_url, number):
+    max_pages = load_config(root / "config/runtime.toml").limits.domain_stages[-1]
     domain = host(url)
     origins = [
         f"{scheme}://{prefix}{domain}" for scheme in ("https", "http") for prefix in ("", "www.")
@@ -299,7 +300,7 @@ def capture_site(binary, root, environment, folder, url, budget, store, policy_u
     packet = {
         "version": "web-capture-input-v2",
         "url": url,
-        "max_pages": 8,
+        "max_pages": max_pages,
         "refresh_utc": datetime.now(UTC).date().isoformat(),
         "approval": {
             "rule": "registry-identity-public-research-v1",

@@ -48,6 +48,7 @@ def test_substituted_model_is_not_accepted():
     [
         lambda data: data["profiles"]["deep"].update(initial_concurrency=33),
         lambda data: data["profiles"]["deep"].update(domain_stages=[20, 8, 8]),
+        lambda data: data["profiles"]["deep"].update(domain_stages=[8, 30]),
         lambda data: data.update(data_directory="../outside"),
         lambda data: data["search"].update(max_engines_per_query=100),
     ],
