@@ -100,6 +100,16 @@ absence policy treats these links as counterevidence even when the linked captur
 fails. Legacy findings also pass this current counterevidence fence before being
 shown. Snippets without website links establish no absence on their own.
 
+Broad gap discovery also preserves an exact matching iBegin listing URL in the
+immutable research job, alongside a content-addressed original search report.
+The worker replays that report's input, raw bytes, settled reservation and original
+expiry before using the URL to choose a directory capture. Older queued discovery
+checks recover their URL from the retained report without repeating the search.
+This allows a listing omitted by the business-specific query to be inspected.
+The captured name, full phone, country and explicit website field still have to
+match; admission still checks the complete independent business-specific query.
+A linked company website or incomplete search prevents an absence finding.
+
 Publication replays source fields, identity revision, artifact bytes, current
 source policy, suppression, and lease state. A stale worker cannot turn a
 previously inspected page into current proof.

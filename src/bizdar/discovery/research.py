@@ -21,6 +21,7 @@ from bizdar.contracts.acquisition import EvidenceArtifact
 from bizdar.contracts.common import Record, Sha256
 from bizdar.contracts.jobs import JobEnvelope
 from bizdar.discovery.budget_gate import AcquisitionBudgetHeld, require_acquisition_budget
+from bizdar.discovery.gap_candidates import DirectoryHint
 from bizdar.discovery.identity import (
     POLICY,
     discovery_site,
@@ -51,6 +52,9 @@ class IdentityInput(Record):
     business_identity_revision: int = Field(ge=1)
     recipe_sha256: Sha256
     refresh_day: date | None = Field(default=None, exclude_if=lambda value: value is None)
+    directory_hint: DirectoryHint | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 
 def recipe(root: Path, binary: Path) -> str:
@@ -140,7 +144,15 @@ def registry_record(conn, source_record_id):
 
 
 def enqueue_research(
-    conn, store, recipe_sha256, countries, limit, *, now=None, preferred_records=()
+    conn,
+    store,
+    recipe_sha256,
+    countries,
+    limit,
+    *,
+    now=None,
+    preferred_records=(),
+    directory_hints=None,
 ):
     now = now or datetime.now(UTC)
     if now.tzinfo is None:
@@ -224,6 +236,7 @@ def enqueue_research(
             business_identity_revision=row["identity_revision"],
             recipe_sha256=recipe_sha256,
             refresh_day=now.date(),
+            directory_hint=(directory_hints or {}).get(row["source_record_id"]),
         )
         payload = store.put(
             io.BytesIO(canonical(packet.model_dump(mode="json"))), max_bytes=64 << 10
@@ -741,6 +754,22 @@ def research_once(dsn, root, binary, environment, store, budget, recipe_sha256):
                     candidates = [*website_links, *candidates]
                     directory_capture = None
                     if not website_links:
+                        from bizdar.discovery.gap_candidates import resolve_hint
+
+                        listing_hint = (
+                            resolve_hint(
+                                conn,
+                                store,
+                                root,
+                                binary,
+                                store_path(environment),
+                                folder,
+                                row,
+                                packet.directory_hint,
+                            )
+                            if packet.directory_hint is not None
+                            else None
+                        )
                         directory_artifact, declared, directory_capture = capture_listing(
                             conn,
                             store,
@@ -752,6 +781,7 @@ def research_once(dsn, root, binary, environment, store, budget, recipe_sha256):
                             row,
                             search_request,
                             searched,
+                            listing_hint=listing_hint,
                         )
                     if directory_capture is not None:
                         captures.append(directory_capture)
@@ -1007,6 +1037,7 @@ def research(
             mission["countries"],
             businesses,
             preferred_records=preferred,
+            directory_hints=preferred,
         )
         results = []
         deferred = 0

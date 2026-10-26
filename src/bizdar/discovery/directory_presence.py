@@ -180,18 +180,40 @@ def artifact_row(conn, artifact_id):
     return EvidenceArtifact.model_validate(row)
 
 
-def capture_listing(conn, store, root, binary, environment, folder, budget, row, request, report):
+def capture_listing(
+    conn,
+    store,
+    root,
+    binary,
+    environment,
+    folder,
+    budget,
+    row,
+    request,
+    report,
+    *,
+    listing_hint=None,
+):
     from bizdar.discovery.budget_gate import require_acquisition_budget
     from bizdar.discovery.research import capture_site
 
     expected = queries(row)
     if (
         not expected
-        or review_searches(row, [{"request": request, "report": report}], store, expected[:1])
-        is None
+        or request.get("query") != expected[0]
+        or (
+            listing_hint is None
+            and review_searches(row, [{"request": request, "report": report}], store, expected[:1])
+            is None
+        )
     ):
         return None, None, None
-    for candidate in report.get("candidates", []):
+    candidates = report.get("candidates", [])
+    if listing_hint is not None:
+        # Validated discovery material chooses a capture only. Admission still
+        # replays the independent business query and the captured vcard in derive.
+        candidates = [{"url": listing_hint, "title": row["canonical_name"]}, *candidates]
+    for candidate in candidates:
         url = candidate["url"]
         if host(url) != DIRECTORY_HOST or not name_matches(
             row["canonical_name"], candidate["title"]

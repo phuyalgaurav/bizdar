@@ -6,12 +6,16 @@ and replays the same complete business-specific counter-search before admission.
 """
 
 import hashlib
+import io
 import re
 import unicodedata
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 from uuid import uuid5
 
+from pydantic import Field
+
+from bizdar.contracts.common import Record
 from bizdar.discovery.identity import host, name_matches, normalized_phone
 from bizdar.discovery.pipeline import NAMESPACE, _audit
 from bizdar.discovery.preview import canonical, strict_json
@@ -26,6 +30,39 @@ MISSING_WEBSITE = re.compile(
 )
 PHONE = re.compile(r"(?<!\d)\+?\d[\d .()/-]{7,}\d(?!\d)")
 ONTARIO_POSTAL = re.compile(r"[KLMNP]\d[A-Z]\s?\d[A-Z]\d", re.I)
+
+
+class DirectoryHint(Record):
+    """A pointer to discovery material, never an absence or identity assertion."""
+
+    report_ref: str = Field(pattern=r"^urn:sha256:[a-f0-9]{64}$")
+    url: str = Field(max_length=4096)
+
+
+def report_hints(store, records, report):
+    raw = report["artifact"]
+    document = strict_json(store.read(raw["sha256"], max_bytes=2 << 20).decode())
+    matches = match_candidates(records, document.get("results", []))
+    if not matches:
+        return {}
+    saved = store.put(io.BytesIO(canonical(report)), max_bytes=64 << 10)
+    return {key: DirectoryHint(report_ref=saved.ref, url=url) for key, url in matches.items()}
+
+
+def resolve_hint(conn, store, root, binary, artifact_root, folder, row, hint):
+    """Replay original funding and capture age before using a queued discovery URL."""
+    from bizdar.discovery.search_cache import validate_report
+
+    try:
+        report = strict_json(store.read(hint.report_ref[11:], max_bytes=64 << 10).decode())
+        request = strict_json(store.read(report["input_ref"][11:], max_bytes=1 << 20).decode())
+        validate_report(conn, store, root, binary, artifact_root, folder, request, report)
+        record = dict(row, record_id=row["source_record_id"])
+        matches = report_hints(store, [record], report)
+        matched = matches.get(record["record_id"])
+        return hint.url if matched == hint else None
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError):
+        return None
 
 
 def city_hint(row):
@@ -165,7 +202,7 @@ def discover(conn, store, root, binary, environment, folder, budget, countries, 
     from bizdar.discovery.research import search_query
 
     if "CA" not in countries:
-        return []
+        return {}
     records = conn.execute(
         "WITH releases AS (SELECT DISTINCT ON(source_id) id FROM source_releases "
         "ORDER BY source_id,captured_at DESC,id DESC) "
@@ -185,11 +222,11 @@ def discover(conn, store, root, binary, environment, folder, budget, countries, 
         "ORDER BY b.id LIMIT 5000"
     ).fetchall()
     if not records:
-        return []
+        return {}
     cohort = cohort_hash(records)
     records = [row for row in records if row["identity_outcome"] != "verified"]
     if not records:
-        return []
+        return {}
     now = datetime.now(UTC)
     events = conn.execute(
         "SELECT payload FROM audit_events WHERE action='discovery.gap_query_checked' "
@@ -202,16 +239,46 @@ def discover(conn, store, root, binary, environment, folder, budget, countries, 
     for event in events:
         payload = event["payload"]
         checks.setdefault(payload["query"], payload)
-    preferred = set()
+    preferred = {}
     # Preserve live hints while the bounded identity queue is occupied. A refresh
     # never renews the original search response's age.
-    by_business = {}
-    for row in records:
-        by_business.setdefault(str(row["business_id"]), []).append(row["record_id"])
     for payload in checks.values():
-        if payload.get("outcome") == "captured" and fresh(payload, now):
-            for identifier in payload.get("business_ids", []):
-                preferred.update(by_business.get(identifier, []))
+        if (
+            payload.get("outcome") != "captured"
+            or not payload.get("business_ids")
+            or not fresh(payload, now)
+        ):
+            continue
+        reference = payload.get("report_ref")
+        references = [{"ref": reference}]
+        if reference is None:
+            # Recover old hints from the retained response without another query.
+            references = conn.execute(
+                "SELECT payload->>'report_ref' AS ref FROM audit_events WHERE "
+                "action='discovery.search_retained' AND payload->>'input_ref'=%s "
+                "ORDER BY recorded_at DESC,id DESC LIMIT 8",
+                (payload.get("input_ref"),),
+            ).fetchall()
+        for retained in references:
+            reference = retained["ref"]
+            if (
+                not isinstance(reference, str)
+                or re.fullmatch(r"urn:sha256:[a-f0-9]{64}", reference) is None
+            ):
+                continue
+            try:
+                report = strict_json(store.read(reference[11:], max_bytes=64 << 10).decode())
+                if report["input_ref"] != payload["input_ref"] or datetime.fromisoformat(
+                    report["captured_at"].replace("Z", "+00:00")
+                ) != datetime.fromisoformat(payload["captured_at"]):
+                    continue
+                for identifier, hint in report_hints(store, records, report).items():
+                    # Checks are newest first. Keep that original report instead
+                    # of replacing it with an older duplicate query's hint.
+                    preferred.setdefault(identifier, hint)
+                break
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
     for query in select_queries(query_pool(records), checks, now=now, limit=query_limit):
         request = {
             "version": "local-business-search-v1",
@@ -263,9 +330,9 @@ def discover(conn, store, root, binary, environment, folder, budget, countries, 
         ):
             raise ValueError("gap query response is stale or has an invalid capture time")
         raw = report["artifact"]
-        document = strict_json(store.read(raw["sha256"], max_bytes=2 << 20).decode())
-        matches = match_candidates(records, document.get("results", []))
+        matches = report_hints(store, records, report)
         preferred.update(matches)
+        saved = store.put(io.BytesIO(canonical(report)), max_bytes=64 << 10)
         ttl = (
             timedelta(minutes=15) if report.get("unresponsive_engines") != [] else timedelta(days=1)
         )
@@ -274,6 +341,7 @@ def discover(conn, store, root, binary, environment, folder, budget, countries, 
             captured_at=captured.isoformat(),
             valid_until=(captured + ttl).isoformat(),
             input_ref=report["input_ref"],
+            report_ref=saved.ref,
             business_ids=sorted(
                 str(row["business_id"]) for row in records if row["record_id"] in matches
             ),
@@ -295,4 +363,4 @@ def discover(conn, store, root, binary, environment, folder, budget, countries, 
             _audit(
                 conn, key, "discovery.gap_candidates_found", {**snapshot, "snapshot_sha256": digest}
             )
-    return sorted(preferred)
+    return preferred
