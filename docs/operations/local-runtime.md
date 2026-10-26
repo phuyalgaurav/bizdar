@@ -102,10 +102,17 @@ K2, or other projects. Append `--runtime-root` consistently for split checkouts.
 ## Limits and troubleshooting
 
 [config/runtime.toml](../../config/runtime.toml) currently selects `deep`: 50,000
-requests, 8 GiB, 20,000 HTML attempts, 1,000 catalog attempts, and 500 search query
+requests, 64 GiB, 20,000 HTML attempts, 1,000 catalog attempts, and 5,000 search query
 pages per UTC day, with domain stages 8/20/50. These are ceilings, not throughput
 claims. Search charges conservative upstream fan-out. Held reservations count
 against allowance; uncertain spending is not automatically refunded.
+The continuous profile allows 5,000 bounded two-engine searches (about 31.7 GiB
+of conservative reservations), leaving room for HTML/catalog work. This is an
+accounting ceiling, not a RAM limit or a measured wire-traffic forecast. Per-host
+rate limits, response caps and storage guards still apply. Restarting preserves
+the active window's original ceilings; applying an operator-authorized increase
+to an existing window must retain all committed usage/reservations and record
+the old/new ceilings in an audit event. Never reset spending to improve a benchmark.
 
 The shipped storage policy requires 10 GiB and 10% free after a bounded write;
 shared-store defaults without an explicit policy use 10 GiB and 20%. Early checks
