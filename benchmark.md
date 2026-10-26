@@ -1035,7 +1035,8 @@ Private receipts: `data/benchmarks/2026-10-26-site-hints-100s/` and
 
 ## 2026-10-26 11:42:15 NPT — preserved directory discovery URLs
 
-Model: `IFM/K2-Type-0.9B` @ `0648c43e30d20d85b621e3604c397f8af4d5b1de`  
+Model: `IFM/K2-Type-0.9B` @ `0648c43e30d20d85b621e3604c397f8af4d5b1de`
+
 Commit: `92cb69517dc9b7759c6b71533d3412cbecc70be4` (clean main)
 
 | Accuracy | Speed | Ranking accuracy |
