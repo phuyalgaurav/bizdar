@@ -1020,7 +1020,10 @@ For bounded-search runs, record the deployed profile and capture-report version.
 Keep legacy reservations unchanged. A healthy profile probe is not a provider
 query; a held scope is not a dispatched search. Report fresh v2 captures and
 retained v1 cache hits separately. Never reset a daily allowance to make the
-benchmark pass; record its real remaining bytes and reset time. Verify that
+benchmark pass; record its real remaining bytes and reset time. If the operator
+authorizes a new operating allowance, record the old/new ceilings and unchanged
+committed usage before timing. Disclose the configuration change and do not call
+the result a comparison under equal budgets. Verify that
 query rotation and reused hints preserve original capture expiry and do not
 restart because a registry capture ID or identity-check outcome changed.
 
