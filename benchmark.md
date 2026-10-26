@@ -1155,6 +1155,59 @@ commercial relevance accuracy. Private receipts:
 `data/benchmarks/2026-10-26-review-priority-100s/` and
 `data/acceptance/review-priority-2026-10-26/`.
 
+## 2026-10-27 04:23:32 NPT — plant intake and queue progress
+
+Model: `IFM/K2-Type-0.9B` @ `0648c43e30d20d85b621e3604c397f8af4d5b1de`
+
+Commit: `3656e0943e964762a4cdd682994fb7a32bbd842e` (clean main)
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no independent frozen labels | 72.422 s; 456 new establishment records; 0 new distinct qualified leads | N/A — 0 K2-ranked entries; 6 current evidence-prioritized reviews |
+
+**Result: fresh acquisition works; useful new-lead throughput and model ranking
+still fail this window.** Protocol `live-plant-intake-v22` used the v21 commands,
+16 GiB/eight workers and unchanged 64 GiB/5,000-search operating allowance.
+Research completed in 5.736 s. The controller was interrupted at its 65-second
+stage deadline (65.096 s elapsed), despite returning zero after graceful shutdown.
+The complete timed baseline/stages/final snapshot took 72.422 s. This is not a
+completed controller cycle or a demonstrated fresh-cohort end-to-end pass.
+
+The normal catalog query, source policy, CSV capture, mapping and ingestion path
+increased business/source-record counts by 456, from 1,680 to 2,136 businesses.
+The complete public Ontario licensed meat-plant register contains 458 establishment
+rows; mapping v5 quarantined two with insufficient country evidence. These are
+establishment records, not 456 distinct legal companies or leads. Overlapping
+subset exports are excluded. No missing website column was treated as absence.
+The catalog metadata and file had been privately inspected before timing, but
+had not been ingested into canonical business tables. The Go binary was compiled
+and the dashboard reloaded before timing; K2 and retained caches were warm.
+
+Five identity jobs completed, all for previously retained businesses; none of
+the newly acquired plant cohort completed identity inside the window. Four
+current reviews became six through renewal of old qualifications, with zero new
+distinct lead IDs. New-lead credit requires an ID absent from all historical
+qualifications and still qualified at the final snapshot. Three retained actual
+K2 responses were all unknown under unchanged gates. Predictions were unchanged;
+two new model rank snapshots contained zero entries. Attempted model requests
+are N/A because the interrupted controller emitted no final inference aggregate.
+Six gap-query checks were recorded. Committed usage increased by 38 requests and
+6,962,278 conservatively accounted bytes; no allowance, retry deadline, original
+capture age or charge was reset. Original query age survives a changed source
+cohort, and exact phone matching now uses an index.
+
+The owned engine was paused during rollout/timing, then restored and verified
+with a fresh running heartbeat, 16 GiB/eight workers and login startup enabled.
+The immediate start receipt was `heartbeat_unverified`; the later live status
+confirmed it running. Model health was retained before and after the run.
+The remaining bottleneck is downstream research throughput, not new-source intake.
+Validation: 795 Python unit tests, Go checks/tests, 34 shared fixtures, 359
+disposable PostgreSQL tests with 17 explicit opt-in skips, documentation checks
+and source/wheel builds. Browser interaction and independently labelled quality
+were not exercised. Private receipts:
+`data/benchmarks/2026-10-27-plant-intake-100s/` and
+`data/acceptance/plant-source-2026-10-26/`.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
@@ -1178,7 +1231,7 @@ GET /api/discovery in both timed snapshots. Preserve its evidence_review priorit
 manifest, original proof references/expiry and snapshot SHA-256. Report these
 research positions separately from saved K2 rank entries; they are not empirical
 relevance accuracy. Repeat the current
-live-review-priority-v21 protocol with a 16 GiB budget and eight I/O workers:
+live-plant-intake-v22 protocol with a 16 GiB budget and eight I/O workers:
 1. research --businesses 50 --no-wait --ram-gb 16 --workers 8 (20 s maximum).
 2. daily run --businesses 50 --batches 8 --ram-gb 16 --workers 8 (65 s maximum).
    Use the production controller's discovery, research, audit, delivery, model
@@ -1217,7 +1270,9 @@ corroboration. Inspect every raw result for possible company sites; the ten-item
 discovery shortlist cannot establish absence. Keep these findings separate from
 first-party site identity, model ranks and independently labelled accuracy. Snapshot historical lead business IDs as well as current IDs so
 policy changes, expiry and requalification cannot turn an old business into a
-new discovery. Zero current leads fails the primary lead-yield bar.
+new discovery. Require new distinct IDs to remain qualified at the final snapshot.
+Zero new distinct useful leads fails the throughput bar; report existing current
+reviews separately. Registrations and establishment imports are not leads.
 
 For parallel runs, record `--ram-gb`, the worker limit, actual admitted worker
 counts, submitted tasks, and whether stages overlap. Count actual shared active
