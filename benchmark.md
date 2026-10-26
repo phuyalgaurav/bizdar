@@ -1069,6 +1069,52 @@ fixtures, 355 disposable PostgreSQL tests with 17 explicit opt-in skips, docs an
 package build. Private receipts: `data/benchmarks/2026-10-26-directory-handoff-100s/`
 and `data/acceptance/directory-handoff-2026-10-26/`.
 
+## 2026-10-26 12:04:35 NPT — scoped third-party profiles
+
+Model: `IFM/K2-Type-0.9B` @ `0648c43e30d20d85b621e3604c397f8af4d5b1de`
+
+Commit: `93a224840806311aa109778f9ff94ccb46651d8e` (clean main)
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — source corroboration is not held-out accuracy | 47.926 s; 2 new distinct qualified review leads; 0 new businesses | N/A — 0 ranked businesses and no independent relevance labels |
+
+**Result: this window passes the primary nonzero useful-lead bar; model ranking
+still fails.** Protocol `live-scoped-profiles-v20` kept the v19 commands and stage
+limits, 16 GiB budget, eight I/O workers, warm pinned K2 and 64 GiB/5,000-search
+allowance. Research finished in 2.509 s and the controller in 45.264 s. Both exited
+normally; baseline/final snapshots are inside the timer. The managed engine was
+stopped for deployment/timing and restored afterward. The dashboard was reloaded
+and checked after the measured run.
+
+New lead IDs belong to Marleau Well Drilling and Robert Ruth Well Drilling Ltd.
+Both received new versioned directory-gap qualifications from captured matching
+name/full-phone/country fields reading `Website URL: n/a`, with complete original
+business counter-searches under presence v6. The scoped publisher classification
+recognizes third-party profiles while embedded company links still block absence.
+The two directory captures and search responses predate the timer; qualification
+was new within the window. These are existing registered businesses, so this does
+not prove a newly discovered business's full acquisition-to-rank cycle.
+Historical lead IDs were retained; old leads were not counted again.
+
+Four identity jobs completed, reusing three directory captures and making one
+fresh capture for a historical lead. Businesses, source records and predictions
+were unchanged. Both new leads reached real K2 assessment, which returned unknown.
+All twenty model calls had retained responses, all unknown under the unchanged
+gates; ten rank snapshots contained zero entries. The window committed six
+requests and 13,681,702 conservatively accounted bytes. No usage, deadline or age
+was reset. Post-window API replay showed nine current website-build review leads,
+four explicit directory gaps, zero repairs, both new IDs visible, and Pump Shop
+excluded. Nine current candidates are not nine new leads.
+
+Independent pre-window source review found association-directory corroboration;
+a Robert Ruth directory “Website” link resolved to Facebook. These support
+standalone-website review, not zero digital presence or buying intent, and are not
+frozen held-out labels. Validation: 777 unit tests, Go checks, 34 shared fixtures,
+357 disposable PostgreSQL tests with 17 explicit opt-in skips, docs and package
+build. Private receipts: `data/benchmarks/2026-10-26-scoped-profiles-100s/` and
+`data/acceptance/profile-classification-2026-10-26/`.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
@@ -1088,7 +1134,7 @@ to manufacture a cold run.
 
 Inside the timer, snapshot business/qualified-candidate/ranking IDs and counts,
 source records, artifacts, predictions, and queue status. Repeat the current
-live-directory-handoff-v19 protocol with a 16 GiB budget and eight I/O workers:
+live-scoped-profiles-v20 protocol with a 16 GiB budget and eight I/O workers:
 1. research --businesses 50 --no-wait --ram-gb 16 --workers 8 (20 s maximum).
 2. daily run --businesses 50 --batches 8 --ram-gb 16 --workers 8 (65 s maximum).
    Use the production controller's discovery, research, audit, delivery, model
