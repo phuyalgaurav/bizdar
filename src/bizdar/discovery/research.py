@@ -64,6 +64,7 @@ def recipe(root: Path, binary: Path) -> str:
                         "src/bizdar/discovery/identity.py",
                         "src/bizdar/discovery/readiness.py",
                         "src/bizdar/discovery/presence.py",
+                        "src/bizdar/discovery/site_hints.py",
                         "src/bizdar/discovery/directory_presence.py",
                         "src/bizdar/discovery/research.py",
                         "src/bizdar/discovery/search_cache.py",
@@ -724,23 +725,34 @@ def research_once(dsn, root, binary, environment, store, budget, recipe_sha256):
                         return {"outcome": "deferred", "available_at": until.isoformat()}
                 presence_searches = []
                 candidates = list(searched.get("candidates", []))
+                website_links = []
                 directory_artifact = None
                 declared = None
                 if presence_queries and not registry_website:
                     from bizdar.discovery.directory_presence import capture_listing
+                    from bizdar.discovery.site_hints import website_hints
 
-                    directory_artifact, declared, directory_capture = capture_listing(
-                        conn,
-                        store,
-                        root,
-                        binary,
-                        environment,
-                        folder,
-                        budget,
-                        row,
-                        search_request,
-                        searched,
-                    )
+                    raw = searched.get("artifact")
+                    if raw:
+                        document = strict_json(
+                            store.read(raw["sha256"], max_bytes=2 << 20).decode()
+                        )
+                        website_links = website_hints(row, document.get("results", []))
+                    candidates = [*website_links, *candidates]
+                    directory_capture = None
+                    if not website_links:
+                        directory_artifact, declared, directory_capture = capture_listing(
+                            conn,
+                            store,
+                            root,
+                            binary,
+                            environment,
+                            folder,
+                            budget,
+                            row,
+                            search_request,
+                            searched,
+                        )
                     if directory_capture is not None:
                         captures.append(directory_capture)
                     if directory_artifact is not None:
@@ -750,6 +762,7 @@ def research_once(dsn, root, binary, environment, store, budget, recipe_sha256):
                     presence_searches.append({"request": search_request, "report": searched})
                     if (
                         not (declared and declared["state"] in {"missing", "website"})
+                        and not website_links
                         and candidates
                         and searched.get("unresponsive_engines") == []
                         and all(not discovery_site(candidate["url"]) for candidate in candidates)
@@ -876,6 +889,8 @@ def research_once(dsn, root, binary, environment, store, budget, recipe_sha256):
                     else ["no_first_party_registry_phone_and_owned_name_match"],
                     "checked_at": datetime.now(UTC).isoformat(),
                 }
+                if website_links:
+                    result["website_link_hints"] = website_links
                 if directory_artifact is not None:
                     result["directory_artifact_id"] = str(directory_artifact.artifact_id)
                 proof = None if matched else evaluate_presence(row, presence_searches, store)

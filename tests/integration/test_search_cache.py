@@ -117,6 +117,92 @@ def test_repeated_cache_hits_keep_original_time_and_all_shared_charges(cached_qu
     assert retained_search(*args[:-1], changed_request, uuid4()) is None
 
 
+@pytest.mark.parametrize("matching_phone", [True, False])
+def test_directory_snippet_website_is_captured_but_never_becomes_identity_or_absence_by_itself(
+    database, cached_query, identity_candidate, monkeypatch, matching_phone
+):
+    from bizdar.discovery import directory_presence
+    from bizdar.discovery import research as module
+
+    args, template, budget = cached_query
+    conn, store, root, binary, artifact_root, *_ = args
+    identity_store, old, packet, row, _, artifacts = identity_candidate
+    publish_identity(
+        conn, identity_store, old, packet, row, {"outcome": "unresolved", "identity": None}, []
+    )
+    candidates = [
+        {"url": "https://www.canpages.ca/synthetic-519-217-2389", "title": "Synthetic Cafe"},
+        {"url": "https://www.yellowpages.ca/synthetic", "title": "Synthetic Cafe"},
+    ]
+    raw = store.put(
+        io.BytesIO(
+            canonical(
+                {
+                    "results": [
+                        dict(candidates[0], content="Website · example.com"),
+                        candidates[1],
+                    ],
+                    "unresponsive_engines": [],
+                }
+            )
+        ),
+        max_bytes=4096,
+    )
+    report = dict(
+        template,
+        candidates=candidates,
+        artifact={"sha256": raw.sha256, "byte_count": raw.byte_count},
+    )
+    retain_search(*args, report)
+    conn.execute(
+        "UPDATE resource_budgets SET kind_limits=kind_limits||'{\"search\":0}'::jsonb WHERE id=%s",
+        (budget,),
+    )
+    enqueue_research(conn, store, "b" * 64, ["CA"], 1)
+    artifact = artifacts[0]
+    if not matching_phone:
+        body = store.read(artifact.sha256, max_bytes=4096).replace(b"519-217-2389", b"519-217-2388")
+        saved = store.put(io.BytesIO(body), max_bytes=4096)
+        artifact = artifact.model_copy(
+            update={
+                "artifact_id": uuid4(),
+                "sha256": saved.sha256,
+                "path": saved.path,
+                "byte_count": saved.byte_count,
+            }
+        )
+    calls = []
+
+    def captured_site(*call, **kwargs):
+        calls.append(call[4])
+        return {"status": "captured"}, artifact
+
+    def no_extra_search_or_directory(*args, **kwargs):
+        pytest.fail("positive snippet website caused an extra search or a negative directory probe")
+
+    monkeypatch.setattr(module, "capture_site", captured_site)
+    monkeypatch.setattr(module, "_stage", no_extra_search_or_directory)
+    monkeypatch.setattr(directory_presence, "capture_listing", no_extra_search_or_directory)
+    result = research_once(
+        database.dsn,
+        root,
+        binary,
+        {
+            "BIZDAR_SEARCH_ORIGIN": args[-1]["origin"],
+            "BIZDAR_RESEARCH_ARTIFACTS": str(artifact_root),
+        },
+        store,
+        budget,
+        "b" * 64,
+    )
+    assert calls == ["https://example.com/"]
+    assert result["outcome"] == ("verified" if matching_phone else "unresolved")
+    assert result["website_link_hints"][0]["source_url"] == candidates[0]["url"]
+    assert "presence" not in result
+    assert not result.get("directory_website_gap")
+    assert conn.execute("SELECT count(*) AS n FROM budget_reservations").fetchone()["n"] == 1
+
+
 @pytest.fixture
 def bounded_query(cached_query):
     args, legacy, budget = cached_query

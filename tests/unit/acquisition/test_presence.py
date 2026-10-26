@@ -68,6 +68,28 @@ def test_complete_name_and_phone_searches_support_only_the_bounded_finding(resea
     assert datetime.fromisoformat(proof["valid_until"]) < datetime.now(UTC) + timedelta(days=1)
 
 
+@pytest.mark.parametrize(
+    "policy",
+    ["bounded-website-presence-v3", "bounded-website-presence-v4", "bounded-website-presence-v5"],
+)
+@pytest.mark.parametrize(
+    "link", ["Website: www.syntheticplumbing.example", "Website · syntheticplumbing.example"]
+)
+def test_embedded_company_website_blocks_current_and_legacy_absence_findings(
+    researched, policy, link
+):
+    row, searches, store = researched
+    results = list(searches[0]["report"]["candidates"])
+    results.extend([{"url": "https://www.canpages.ca/other", "title": "Another Business"}] * 20)
+    results.append(
+        {"url": "https://www.canpages.ca/synthetic", "title": "Synthetic Plumbing", "content": link}
+    )
+    searches[0]["report"]["artifact"] = store.add(
+        canonical({"results": results, "unresponsive_engines": []})
+    )
+    assert evaluate(row, searches, store, policy_version=policy) is None
+
+
 def test_n49_business_profile_is_third_party_and_legacy_policy_keeps_its_semantics(researched):
     from bizdar.discovery.presence import LEGACY_POLICY, POLICY, listing_host
 

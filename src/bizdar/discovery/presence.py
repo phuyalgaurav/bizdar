@@ -19,9 +19,11 @@ from bizdar.discovery.identity import (
     trading_names,
 )
 from bizdar.discovery.preview import canonical, strict_json
+from bizdar.discovery.site_hints import website_hints
 
-POLICY = "bounded-website-presence-v4"
+POLICY = "bounded-website-presence-v5"
 LEGACY_POLICY = "bounded-website-presence-v3"
+SUPPORTED_POLICIES = {POLICY, LEGACY_POLICY, "bounded-website-presence-v4"}
 COUNTRIES = {"CA": "Canada", "US": "United States", "GB": "United Kingdom", "AU": "Australia"}
 LISTING_HOSTS = NON_OFFICIAL_HOSTS - {"google.com", "bing.com"}
 
@@ -41,13 +43,17 @@ def queries(row):
 
 def listing_host(url, *, policy_version=POLICY):
     domain = host(url)
-    if policy_version == POLICY and domain == "n49.com" and urlsplit(url).path.startswith("/biz/"):
+    if (
+        policy_version != LEGACY_POLICY
+        and domain == "n49.com"
+        and urlsplit(url).path.startswith("/biz/")
+    ):
         return domain
     return next((d for d in sorted(LISTING_HOSTS) if domain == d or domain.endswith("." + d)), None)
 
 
 def review_searches(row, searches, store, expected, *, now=None, policy_version=POLICY):
-    if policy_version not in {POLICY, LEGACY_POLICY}:
+    if policy_version not in SUPPORTED_POLICIES:
         raise ValueError("unsupported website-presence policy")
     now = now or datetime.now(UTC)
     if not expected or len(searches) != len(expected):
@@ -86,6 +92,11 @@ def review_searches(row, searches, store, expected, *, now=None, policy_version=
             or not isinstance(results, list)
             or not results
         ):
+            return None
+        # A directory result can disclose a company website in its snippet even
+        # though the search result URL itself points only to that directory.
+        # Apply this counterevidence fence when publishing legacy findings too.
+        if website_hints(row, results):
             return None
         for result in results:
             url = result.get("url", "")
