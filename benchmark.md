@@ -1087,17 +1087,17 @@ verify a fresh running heartbeat afterward. Do not restart healthy services just
 to manufacture a cold run.
 
 Inside the timer, snapshot business/qualified-candidate/ranking IDs and counts,
-source records, artifacts, predictions, and queue status. Use bounded protocol v2:
-1. discover --pages 24 --catalog-jobs 1 --previews 1 --jobs 8 (35 s maximum)
-2. research --businesses 2 --no-wait (15 s maximum)
-3. audit-sites --businesses 2 (18 s maximum)
-4. deliver (3 s maximum)
-5. score-sites --businesses 2 (22 s maximum). This production handoff submits
-   real retained captures, runs K2 workers, and queues/publishes research ranks.
+source records, artifacts, predictions, and queue status. Repeat the current
+live-directory-handoff-v19 protocol with a 16 GiB budget and eight I/O workers:
+1. research --businesses 50 --no-wait --ram-gb 16 --workers 8 (20 s maximum).
+2. daily run --businesses 50 --batches 8 --ram-gb 16 --workers 8 (65 s maximum).
+   Use the production controller's discovery, research, audit, delivery, model
+   assessment and rank-publication handoffs. Report which stages actually ran.
 Use the repository's configured local runtime and restricted roles. Reserve the
-remaining 7 seconds for snapshots/cleanup. Stop only owned benchmark process
-groups when their time expires. Keep every stage inside the overall deadline;
-record a timeout or unvisited stage instead of silently extending it.
+remaining 15 seconds for baseline/final snapshots and bounded cleanup. Stop only
+owned benchmark process groups when their time expires. Keep every stage inside
+the overall deadline; record a timeout or unvisited stage instead of silently
+extending it. A graceful zero exit after deadline interruption is still a timeout.
 
 Do not seed synthetic businesses, invent model inputs, bypass permissions, reset
 budgets, refund uncertain requests, weaken storage guards, contact businesses,
