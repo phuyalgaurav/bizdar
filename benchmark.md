@@ -998,6 +998,41 @@ claim live long-backoff verification, a concurrency speedup, or a new-business
 full-cycle pass. Private receipts:
 `data/benchmarks/2026-10-26-provider-backoff-100s/`.
 
+## 2026-10-26 11:08:46 NPT, IFM/K2-Type-0.9B, 3b79b0d22a043687e4dedbc12295d9c626531801
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no independent held-out labels | 67.453 s; 4 completed identity jobs; 0 new businesses or distinct useful leads | N/A — 0 ranked entries and no independent relevance labels |
+
+**Result: website-discovery counterevidence is improved; lead yield and ranking
+still fail.** Protocol `live-directory-site-hints-v18` used clean main, the
+unchanged 64 GiB/5,000-search allowance, warm pinned K2, 16 GiB RAM and eight I/O
+workers. Research completed in 2.256 s; the controller was interrupted at its
+65 s stage deadline despite a graceful zero exit status. Baseline/final snapshots
+are included. The managed engine was stopped for timing and restored afterward.
+
+Businesses remained 1,680. Source records rose from 6,786 to 7,415 (+629 refreshed
+records for existing businesses), while predictions and ranked entries stayed
+zero. Published rank snapshots rose from 377 to 378, an empty snapshot. The four
+completed identity jobs had no embedded website hints: two reused historical
+directory captures and two remained unresolved after exhausted/blocked candidate
+captures. No business completed a new-lead full cycle. Two real retained K2
+responses were unknown; attempted calls are N/A because the interrupted
+controller did not emit its final counters. The window committed four requests
+and 181,031 conservatively accounted bytes; no usage or deadline was reset.
+
+Separate read-only analysis found website candidates for 72 businesses in 335
+fresh retained initial queries. A post-window live check followed one such
+candidate through three ordinary captured pages and verified the registered
+phone plus captured ownership declaration. That check made no canonical identity
+publication and earns no new-business, lead or timed-window credit. Snippets
+alone establish neither identity nor absence. The v5 absence fence also rejects
+embedded website links when replaying legacy findings. Validation: 735 unit
+tests, Go checks, 34 shared fixtures, 348 disposable PostgreSQL tests with 17
+explicit opt-in skips, three final focused SQL regressions, docs and package build.
+Private receipts: `data/benchmarks/2026-10-26-site-hints-100s/` and
+`data/acceptance/directory-site-links-2026-10-26/`.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
