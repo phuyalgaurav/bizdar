@@ -99,6 +99,32 @@ def test_actual_worker_replays_without_duplicate_domain_records(
     assert counts(database) == before
 
 
+def test_bilingual_plant_registry_ingests_only_supported_country_rows(
+    database, ingest_snapshot, tmp_path
+):
+    run, policy_bytes, store = ingest_snapshot
+    policy = json.loads(policy_bytes)
+    policy["rules"][0]["legacy_text_encoding"] = "cp1252"
+    policy_bytes = canonical(policy)
+    run["policy_sha256"] = hashlib.sha256(policy_bytes).hexdigest()
+    raw = (ROOT / "tests/fixtures/registry-plants.csv").read_text().encode("cp1252")
+    artifact = store.put(io.BytesIO(raw), max_bytes=4096)
+    entry = run["results"][0]
+    entry["capture"]["artifact"] = {"sha256": artifact.sha256, "byte_count": artifact.byte_count}
+    entry["capture"]["hops"][0]["body_bytes"] = artifact.byte_count
+    queued(database, (run, policy_bytes, store))
+    result = run_once(database.dsn, tmp_path / "artifacts", policy_bytes)
+    assert result["counts"]["new_businesses"] == 1
+    assert result["counts"]["quarantined_rows"] == 1
+    with database.connect() as conn:
+        row = conn.execute("SELECT fields FROM source_records").fetchone()["fields"]
+        assert row["normalized"]["external_id"] == "0012"
+        assert row["normalized"]["country"] == "CA"
+        assert row["normalized"]["business_phone"] == "519-217-2389"
+        assert "website" not in row["normalized"] and row["identity_state"] == "unresolved"
+        assert conn.execute("SELECT count(*) n FROM predictions").fetchone()["n"] == 0
+
+
 def test_storage_pressure_holds_ingestion_before_claim(
     database, ingest_snapshot, tmp_path, monkeypatch
 ):

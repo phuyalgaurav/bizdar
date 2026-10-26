@@ -154,6 +154,7 @@ def enqueue_research(
     now=None,
     preferred_records=(),
     directory_hints=None,
+    queue_capacity=None,
 ):
     now = now or datetime.now(UTC)
     if now.tzinfo is None:
@@ -166,7 +167,10 @@ def enqueue_research(
         "AND j.status IN ('pending','running') AND j.extensions->>'identity.recipe_sha256'=%s",
         (recipe_sha256,),
     ).fetchone()
-    limit = max(0, limit - occupied["n"])
+    capacity = limit if queue_capacity is None else queue_capacity
+    if queue_capacity is not None and (type(capacity) is not int or not limit <= capacity <= 100):
+        raise ValueError("identity queue capacity must cover the batch and remain bounded")
+    limit = min(limit, max(0, capacity - occupied["n"]))
     if limit == 0:
         return []
     candidates = conn.execute(
@@ -1035,7 +1039,7 @@ def research(
             gap_folder,
             budget,
             mission["countries"],
-            query_limit=min(2, max(0, businesses - occupied)),
+            query_limit=min(2, max(0, businesses * 2 - occupied)),
         )
         ids = enqueue_research(
             conn,
@@ -1045,6 +1049,7 @@ def research(
             businesses,
             preferred_records=preferred,
             directory_hints=preferred,
+            queue_capacity=businesses * 2,
         )
         results = []
         deferred = 0

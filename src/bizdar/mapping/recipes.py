@@ -88,6 +88,50 @@ def key(name: str) -> str:
     return re.sub(r"[\s-]+", "_", normalized_header(name))
 
 
+# Exact reviewed registry shape. These bilingual aliases must not turn an
+# arbitrary plant/production table into business records.
+PLANT_FIELDS = {
+    key("Plant Name_ Nom de l'usine"): "name",
+    key("Plant Number_No. de l'usine"): "external_id",
+    key("Address_Adresse"): "address",
+    key("City_Ville"): "city",
+    key("Province"): "region",
+    key("Postal Code_Code postal"): "postal_code",
+    key("Telephone_Téléphone"): "business_phone",
+}
+PLANT_COLUMNS = set(PLANT_FIELDS) | {
+    key(name)
+    for name in (
+        "Latitude",
+        "Longitude",
+        "Beef_Boeuf",
+        "Buffalo,Yak_Bison, Yack",
+        "Veal, Light Calves_Veaux de boucherie, Veaux légers",
+        "Goats, Lamb, Sheep_Chèvres, Agneaux, Moutons",
+        "Deer, Elk_Cerfs, Élans",
+        "Pigs_Porcs",
+        "Chicken, Fowl_Poulet, Oiseaux de basse-cour",
+        "Turkeys_Dindes",
+        "Ducks, Geese_Canards, Oies",
+        "Fancy Poultry_Volaille à chair fine",
+        "Rabbits_Lapins",
+        "Emus, Ostrich, Rhea_Émeus, Autruches, Nandous",
+        "Alpaca, Llama_Alpaga, Lama",
+        "FSMP_ETVA",
+        "FP_ETVA avec abattoir",
+        "Animal Class_Catégorie d'animaux",
+    )
+}
+ONTARIO_PLANT_POSTAL = re.compile(
+    r"[KLMNP][0-9][ABCEGHJ-NPRSTVWXYZ][ -]?[0-9][ABCEGHJ-NPRSTVWXYZ][0-9]", re.I
+)
+
+
+def _plant_columns(columns):
+    names = [key(c.name) for c in columns]
+    return len(names) == len(PLANT_COLUMNS) and set(names) == PLANT_COLUMNS
+
+
 class Binding(Record):
     source_column: str
     target_field: TargetField
@@ -162,13 +206,19 @@ def _source_row_gate(columns, *, evaluated_on: date | None = None):
 
 class MappingRecipe(Record):
     version: Literal[
-        "declarative-mapping-v2", "declarative-mapping-v3", "declarative-mapping-v4"
+        "declarative-mapping-v2",
+        "declarative-mapping-v3",
+        "declarative-mapping-v4",
+        "declarative-mapping-v5",
     ] = VERSION
     source_schema_hash: Sha256
     bindings: list[Binding]
     evidence_refs: list[str]
     source_countries: list[str] = Field(default_factory=list)
     country_from_canadian_address: bool = False
+    country_from_ontario_plant_address: bool = Field(
+        default=False, exclude_if=lambda value: not value
+    )
     source_row_gate: SourceRowGate | LicenceRowGate | None = None
 
     @model_serializer(mode="wrap")
@@ -206,6 +256,8 @@ def schema_request(preview: Preview, *, language: str = "en") -> SchemaDecisionR
     columns = []
     for column in preview.columns:
         matches = [target for target, names in ALIASES.items() if key(column.name) in names]
+        if _plant_columns(preview.columns) and key(column.name) in PLANT_FIELDS:
+            matches = [PLANT_FIELDS[key(column.name)]]
         if _licence_columns(preview.columns) and key(column.name) == "telephone":
             matches.append("business_phone")
         samples = []
@@ -298,8 +350,21 @@ def propose_mapping(
     countries = sorted(set(source_countries or []))
     if any(not re.fullmatch("[A-Z]{2}", c) for c in countries):
         raise ValueError("invalid_source_country_scope")
-    derive_country = "country" not in targets and countries == ["CA"] and "address" in targets
-    missing = sorted(REQUIRED - set(targets) - ({"country"} if derive_country else set()))
+    derive_plant_country = (
+        "country" not in targets
+        and countries == ["CA"]
+        and _plant_columns(preview.columns)
+        and {"address", "region", "postal_code"} <= set(targets)
+    )
+    derive_country = (
+        not derive_plant_country
+        and "country" not in targets
+        and countries == ["CA"]
+        and "address" in targets
+    )
+    missing = sorted(
+        REQUIRED - set(targets) - ({"country"} if derive_country or derive_plant_country else set())
+    )
     if missing:
         return MappingProposal(
             status="mapping_pending",
@@ -315,7 +380,11 @@ def propose_mapping(
         )
     types = {c.name: c.types for c in preview.columns}
     recipe = MappingRecipe(
-        version="declarative-mapping-v4" if isinstance(row_gate, LicenceRowGate) else VERSION,
+        version="declarative-mapping-v5"
+        if derive_plant_country
+        else "declarative-mapping-v4"
+        if isinstance(row_gate, LicenceRowGate)
+        else VERSION,
         source_schema_hash=preview.schema_hash,
         bindings=[
             Binding(
@@ -331,6 +400,7 @@ def propose_mapping(
         evidence_refs=sorted(set(evidence)),
         source_countries=countries,
         country_from_canadian_address=derive_country,
+        country_from_ontario_plant_address=derive_plant_country,
         source_row_gate=row_gate,
     )
     return MappingProposal(status="ready", reasons=[], recipe=recipe, request=request)
@@ -511,17 +581,33 @@ def _apply_rows(
                 or isinstance(expected_gate, LicenceRowGate)
                 and binding.target_field == "business_phone"
                 and key(binding.source_column) == "telephone"
+                or recipe.version == "declarative-mapping-v5"
+                and _plant_columns(preview.columns)
+                and PLANT_FIELDS.get(key(binding.source_column)) == binding.target_field
             )
         ):
             raise ValueError("invalid_mapping_recipe")
         targets.add(binding.target_field)
         sources.add(binding.source_column)
     derived_country = recipe.country_from_canadian_address
+    plant_country = recipe.country_from_ontario_plant_address
+    if (
+        (recipe.version == "declarative-mapping-v5") != plant_country
+        or plant_country
+        and (
+            not _plant_columns(preview.columns)
+            or recipe.source_countries != ["CA"]
+            or not {"address", "region", "postal_code"} <= targets
+            or "country" in targets
+            or derived_country
+        )
+    ):
+        raise ValueError("invalid_plant_country_derivation")
     if derived_country and (
         recipe.source_countries != ["CA"] or "address" not in targets or "country" in targets
     ):
         raise ValueError("invalid_country_derivation")
-    if not REQUIRED <= targets | ({"country"} if derived_country else set()):
+    if not REQUIRED <= targets | ({"country"} if derived_country or plant_country else set()):
         raise ValueError("mapping_missing_required_fields")
     rows, external_ids = [], set()
     # Detect repeated source IDs before producing either row as an unambiguous entity.
@@ -603,6 +689,16 @@ def _apply_rows(
             if CANADIAN_POSTAL.search(fields.get("address", "")):
                 fields["country"] = "CA"
                 derived["country"] = "canadian_postal_and_source_coverage-v1"
+            else:
+                errors.append("missing_required:country")
+        if plant_country:
+            if fields.get("region", "").casefold() in {
+                "on",
+                "ontario",
+            } and ONTARIO_PLANT_POSTAL.fullmatch(fields.get("postal_code", "")):
+                fields["country"] = "CA"
+                derived["country"] = "ontario_plant_province_postal_and_source-v1"
+                assertions["registry_kind"] = "ontario_licensed_meat_plant"
             else:
                 errors.append("missing_required:country")
         if (

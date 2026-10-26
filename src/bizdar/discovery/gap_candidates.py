@@ -104,13 +104,18 @@ def query_pool(records):
         if city:
             name = row["canonical_name"].casefold()
             category = (
-                "well drilling"
+                "meat"
+                if row["fields"].get("source_assertions", {}).get("registry_kind")
+                == "ontario_licensed_meat_plant"
+                else "well drilling"
                 if re.search(r"drill|\bwell\b", name)
                 else "plumbing"
                 if "plumb" in name
                 else ""
             )
-            towns.setdefault((city, category), set()).add(str(row["business_id"]))
+            towns.setdefault((city, category), {})[str(row["business_id"])] = not bool(
+                row.get("identity_outcome")
+            )
     return [
         *QUERIES,
         *(
@@ -118,7 +123,14 @@ def query_pool(records):
             + (f'"{category}" ' if category else "")
             + '"Website URL" "n/a"'
             for city, category in sorted(
-                towns, key=lambda pair: (not bool(pair[1]), -len(towns[pair]), pair)
+                towns,
+                key=lambda pair: (
+                    not any(towns[pair].values()),
+                    not bool(pair[1]),
+                    -sum(towns[pair].values()),
+                    -len(towns[pair]),
+                    pair,
+                ),
             )
         ),
     ]
@@ -162,6 +174,13 @@ def select_queries(pool, checks, *, now, limit=2):
 def match_candidates(records, results):
     """Only unambiguous registry name/full-phone matches receive priority."""
     preferred = {}
+    by_phone = {}
+    for row in records:
+        normalized = row["fields"]["normalized"]
+        if row["country"] == "CA" and not normalized.get("website"):
+            phone = normalized_phone(normalized.get("business_phone", ""), "CA")
+            if phone:
+                by_phone.setdefault(phone, []).append(row)
     for hit in results[:1000]:
         url, title, content = (hit.get(k, "") for k in ("url", "title", "content"))
         if not all(isinstance(value, str) for value in (url, title, content)):
@@ -184,15 +203,14 @@ def match_candidates(records, results):
         phones = {normalized_phone(m[0], "CA") for m in PHONE.finditer(title + " " + content)} - {
             None
         }
-        matches = [
-            row
-            for row in records
-            if row["country"] == "CA"
-            and not row["fields"]["normalized"].get("website")
-            and normalized_phone(row["fields"]["normalized"].get("business_phone", ""), "CA")
-            in phones
-            and name_matches(row["canonical_name"], title.replace("&", " and "))
-        ]
+        matches = list(
+            {
+                row["record_id"]: row
+                for phone in phones
+                for row in by_phone.get(phone, [])
+                if name_matches(row["canonical_name"], title.replace("&", " and "))
+            }.values()
+        )
         if len(matches) == 1:
             preferred[matches[0]["record_id"]] = url
     return preferred
@@ -230,10 +248,10 @@ def discover(conn, store, root, binary, environment, folder, budget, countries, 
     now = datetime.now(UTC)
     events = conn.execute(
         "SELECT payload FROM audit_events WHERE action='discovery.gap_query_checked' "
-        "AND payload->>'version'=%s AND payload->>'cohort_sha256'=%s "
+        "AND payload->>'version'=%s "
         "AND recorded_at>%s "
         "ORDER BY recorded_at DESC,id DESC LIMIT 10000",
-        (POLICY, cohort, now - timedelta(days=1)),
+        (POLICY, now - timedelta(days=1)),
     ).fetchall()
     checks = {}
     for event in events:
@@ -243,11 +261,7 @@ def discover(conn, store, root, binary, environment, folder, budget, countries, 
     # Preserve live hints while the bounded identity queue is occupied. A refresh
     # never renews the original search response's age.
     for payload in checks.values():
-        if (
-            payload.get("outcome") != "captured"
-            or not payload.get("business_ids")
-            or not fresh(payload, now)
-        ):
+        if payload.get("outcome") != "captured" or not fresh(payload, now):
             continue
         reference = payload.get("report_ref")
         references = [{"ref": reference}]

@@ -26,6 +26,7 @@ type SourceRule struct {
 	Publisher           string    `json:"publisher"`
 	LicenseIDs          []string  `json:"license_ids"`
 	DistributionOrigins []string  `json:"distribution_origins"`
+	DistributionURLs    []string  `json:"distribution_urls,omitempty"`
 	PolicyEvidenceURL   string    `json:"policy_evidence_url"`
 	ValidUntil          time.Time `json:"valid_until"`
 	AttributionNotice   string    `json:"attribution_notice"`
@@ -54,6 +55,15 @@ func (p SourcePolicy) Validate() error {
 			return errors.New("invalid or duplicate source rule")
 		}
 		seen[r.ID] = true
+		if len(r.DistributionURLs) > 100 {
+			return errors.New("source distribution URL limit exceeded")
+		}
+		for _, raw := range r.DistributionURLs {
+			u, err := fetch.ParseURL(raw)
+			if err != nil || u.String() != raw || !slices.Contains(r.DistributionOrigins, origin(raw)) {
+				return errors.New("source distribution URL outside approved origins")
+			}
+		}
 		if r.LegacyTextEncoding != "" && r.LegacyTextEncoding != "cp1252" {
 			return errors.New("unsupported source text encoding")
 		}
@@ -137,7 +147,8 @@ func (p SourcePolicy) PermitPreview(c Candidate, now time.Time) Admission {
 	}
 	matched := []SourceRule{}
 	for _, r := range p.Rules {
-		if origin(c.CatalogURL) == r.CatalogOrigin && c.Publisher == r.Publisher && slices.Contains(r.LicenseIDs, license) {
+		if origin(c.CatalogURL) == r.CatalogOrigin && c.Publisher == r.Publisher && slices.Contains(r.LicenseIDs, license) &&
+			(len(r.DistributionURLs) == 0 || slices.Contains(r.DistributionURLs, *c.DistributionURL)) {
 			matched = append(matched, r)
 		}
 	}

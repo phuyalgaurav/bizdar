@@ -60,6 +60,7 @@
         "CA"
       ],
       "query_terms": [
+        "name:\"provincially-licensed-meat-plants\"",
         "select licence registration",
         "business",
         "contractor"

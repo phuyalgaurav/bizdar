@@ -92,6 +92,44 @@ def test_completed_catalog_probe_survives_interruption_before_preview(
         assert report["events"] == [event] and rows[0]["id"] == job
         assert stages[before:] == ["catalog-enqueue"]
 
+        # A newly configured cycle must not wait for the whole retained replay
+        # backlog. Its first completed probe is previewed before the old output.
+        fresh_payload = save(dict(state, bootstrap_sha256="b" * 64))
+        fresh_result = save(
+            {
+                "committed_frontier_ref": fresh_payload.ref,
+                "event_ref": save(event).ref,
+                "pending": 4,
+            }
+        )
+        fresh = JobQueue(conn).enqueue(
+            JobEnvelope(
+                schema_version="1.0",
+                job_id=uuid4(),
+                job_type="catalog_search",
+                payload_ref=fresh_payload.ref,
+                input_fingerprint=fresh_payload.sha256,
+                mission_id=mission,
+                available_at=datetime.now(UTC),
+            )
+        )
+
+        def fresh_stage(*args):
+            if args[4] == "catalog-work":
+                claim = JobQueue(conn).claim("fresh-cycle", job_types=["catalog_search"])
+                assert claim.job_id == fresh
+                JobQueue(conn).finish(claim.job_id, claim.lease_token, result_ref=fresh_result.ref)
+            return {"job_id": str(fresh)}, None, 0
+
+        monkeypatch.setattr(pipeline, "_stage", fresh_stage)
+        report, _, _, rows = pipeline.catalog_checkpoints(*args, source_policy_sha256="f" * 64)
+        assert report["events"] == [event] and rows[0]["id"] == fresh
+        assert report["bootstrap_sha256"] == "b" * 64
+        assert (
+            conn.execute("SELECT status FROM jobs WHERE id=%s", (job,)).fetchone()["status"]
+            == "succeeded"
+        )
+
 
 def test_preview_replays_saved_bootstrap_after_configuration_changes(
     database, acquisition_binary, tmp_path, monkeypatch
