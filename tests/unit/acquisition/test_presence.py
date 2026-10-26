@@ -232,6 +232,19 @@ def test_ambiguous_missing_or_counterevidence_never_produces_a_lead(researched, 
     assert evaluate(row, searches, store) is None
 
 
+@pytest.mark.parametrize("engine", ["brave", "duckduckgo"])
+def test_single_engine_discovery_cannot_qualify_absence_even_with_two_directory_results(
+    researched, engine
+):
+    row, searches, store = researched
+    for item in searches:
+        item["request"]["engines"] = [engine]
+        item["report"]["input_ref"] = (
+            "urn:sha256:" + hashlib.sha256(canonical(item["request"])).hexdigest()
+        )
+    assert evaluate(row, searches, store) is None
+
+
 def test_corrupt_search_bytes_are_not_accepted(researched):
     row, searches, store = researched
     store.bodies[searches[0]["report"]["artifact"]["sha256"]] = b"changed"

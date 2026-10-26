@@ -1,5 +1,6 @@
 """Identity publication replays retained registry/site evidence under shared lease fencing."""
 
+import hashlib
 import io
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
@@ -13,6 +14,8 @@ from bizdar.api.data import WorkbenchData
 from bizdar.contracts.acquisition import EvidenceArtifact
 from bizdar.contracts.api import SuppressionCommand
 from bizdar.discovery.identity import verify_site_identity
+from bizdar.discovery.pipeline import daily_budget
+from bizdar.discovery.preview import canonical
 from bizdar.discovery.research import (
     IdentityInput,
     enqueue_research,
@@ -23,6 +26,7 @@ from bizdar.discovery.research import (
 )
 from bizdar.ingest.worker import run_once
 from bizdar.platform.artifacts import ArtifactStore
+from bizdar.platform.config import load_config
 from bizdar.platform.jobs import JobQueue
 from bizdar.platform.suppressions import suppress
 from tests.support.paths import ROOT
@@ -79,6 +83,81 @@ def identity_candidate(database, ingest_snapshot, tmp_path):
     assert check.outcome == "verified"
     result = {"outcome": "verified", "identity": check.model_dump(mode="json")}
     return store, claim, packet, row, result, [artifact]
+
+
+def test_worker_can_corroborate_a_site_from_one_ready_engine_without_an_absence_claim(
+    database, identity_candidate, tmp_path, monkeypatch
+):
+    from bizdar.discovery import research as module
+
+    store, claim, _, _, _, artifacts = identity_candidate
+    with database.connect() as conn:
+        JobQueue(conn).fail(
+            claim.job_id,
+            claim.lease_token,
+            kind="test_requeue",
+            retryable=True,
+            available_at=datetime.now(UTC),
+        )
+        budget = daily_budget(
+            conn, "fallback-test", load_config(ROOT / "config/runtime.toml").limits
+        )
+    raw = store.put(
+        io.BytesIO(
+            canonical(
+                {
+                    "results": [{"url": "https://example.com/", "title": "Synthetic Cafe"}],
+                    "unresponsive_engines": [],
+                }
+            )
+        ),
+        max_bytes=4096,
+    )
+    requests = []
+
+    def search(*args):
+        request = args[6]
+        requests.append(request)
+        if len(request["engines"]) == 2:
+            return {
+                "status": "deferred",
+                "available_at": (datetime.now(UTC) + timedelta(minutes=15)).isoformat(),
+            }, False
+        return {
+            "status": "captured",
+            "candidates": [{"url": "https://example.com/", "title": "Synthetic Cafe"}],
+            "artifact": {"sha256": raw.sha256, "byte_count": raw.byte_count},
+            "input_ref": "urn:sha256:" + hashlib.sha256(canonical(request)).hexdigest(),
+            "unresponsive_engines": [],
+        }, False
+
+    monkeypatch.setattr(module, "search_query", search)
+    monkeypatch.setattr(
+        module, "capture_site", lambda *args: ({"status": "captured"}, artifacts[0])
+    )
+    result = research_once(
+        database.dsn,
+        ROOT,
+        None,
+        {
+            "BIZDAR_RESEARCH_ARTIFACTS": str(tmp_path / "artifacts"),
+            "BIZDAR_SEARCH_ORIGIN": "http://127.0.0.1:8888",
+        },
+        store,
+        budget,
+        "a" * 64,
+    )
+    assert result["outcome"] == "verified" and result["search_engines"] == ["duckduckgo"]
+    assert "presence" not in result and "directory_website_gap" not in result
+    assert [r["engines"] for r in requests] == [["brave", "duckduckgo"], ["duckduckgo"]]
+    with database.connect() as conn:
+        assert (
+            conn.execute("SELECT status FROM jobs WHERE id=%s", (claim.job_id,)).fetchone()[
+                "status"
+            ]
+            == "succeeded"
+        )
+        assert conn.execute("SELECT count(*) n FROM daily_deliveries").fetchone()["n"] == 0
 
 
 def test_identity_publication_is_fenced_and_attaches_replayable_evidence(
