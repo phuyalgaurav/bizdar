@@ -921,6 +921,54 @@ Private run receipts: `data/benchmarks/2026-10-26-bounded-search-100s/`;
 transport/test/deployment receipts:
 `data/acceptance/bounded-search-2026-10-26/`.
 
+## 2026-10-26 10:20:55 NPT, IFM/K2-Type-0.9B, e733407605e017b3365516f05c6dfe5628384ca4
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no independent held-out labels | 74.423 s; 5 completed identity jobs; 0 new businesses or distinct useful leads | N/A — 0 ranked entries and no independent relevance labels |
+
+**Result: the authorized allowance increase is applied, but useful yield and
+ranking still fail.** Protocol `live-continuous-allowance-v16` used clean main,
+16 GiB RAM and eight I/O workers. Research completed in 9.143 s. The controller
+was stopped at its 65 s stage deadline; its graceful exit code was zero, but the
+stage is correctly recorded as interrupted. SQL baseline/final snapshots are
+inside the total. The managed engine was stopped for timing and restored in a
+finally block. The model remained warm. This differs from earlier budget-held
+runs and is not a controlled speed comparison.
+
+The operator requested sizing for continuous leads. The operating ceiling changed
+from 8 to 64 GiB and from 500 to 5,000 search pages per UTC day. The active window
+kept its original ID and timestamps, 753 committed requests, 1,074,487,618 committed
+bytes and all kind usage. All 616 reservation rows had identical before/after
+fingerprints at application; no spending was refunded. The change was audited
+before the benchmark. The total request, HTML/catalog, per-host, response-size
+and storage limits were retained.
+
+| Count | Before | After | Change |
+|---|---:|---:|---:|
+| Distinct businesses | 1,680 | 1,680 | 0 |
+| Source records | 6,496 | 6,496 | 0 |
+| Predictions / ranked entries | 0 / 0 | 0 / 0 | 0 / 0 |
+| Published rank snapshots | 374 | 375 | +1 empty snapshot |
+| New distinct useful leads against historical IDs | — | — | 0 |
+
+Five identity jobs completed during the window. Two newly completed score jobs
+retained real K2 responses, both unknown; aggregate attempted model calls are N/A
+because the interrupted controller did not emit its final counters. One city
+scope produced a retained partial search with no matched businesses; three other
+scopes were held. Four scope audit entries do not mean four dispatched searches.
+The current budget committed another 95 requests and 29,311,886 bytes across
+acquisition work, not 95 newly discovered businesses. No new business completed
+the full pipeline.
+
+The broader same-day live transport audit found 139 retained v2 search captures,
+including 28 DuckDuckGo CAPTCHA reports and 17 Brave rate-limit/suspension reports.
+This proves live bounded-profile use, not acceptable result quality. Provider
+protection failures are a separate blocker from the former allowance ceiling;
+partial responses remain ineligible as website-absence proof. Private receipts:
+`data/benchmarks/2026-10-26-continuous-allowance-100s/` and
+`data/acceptance/continuous-allowance-2026-10-26/`.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
