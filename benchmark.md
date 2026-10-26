@@ -1208,6 +1208,50 @@ were not exercised. Private receipts:
 `data/benchmarks/2026-10-27-plant-intake-100s/` and
 `data/acceptance/plant-source-2026-10-26/`.
 
+## 2026-10-27 04:51:41 NPT — ready-work drain and provider fallback
+
+Model: `IFM/K2-Type-0.9B` @ `0648c43e30d20d85b621e3604c397f8af4d5b1de`
+
+Commit: `3916ee3235c05aaff041fda3f3f9c3b5df7489c8` (clean main)
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no independent frozen held-out labels; 2 known negative sanity cases stayed excluded | 90.901 s; 5 identity jobs completed; 0 new distinct qualified leads | N/A — 0 K2-ranked entries; 6 existing evidence-prioritized reviews |
+
+**Result: new-lead yield and model ranking still fail.** Protocol
+`live-ready-drain-v23` gives one production controller 90 seconds, without the
+separate research pre-pass used by v22. It reached that stage deadline at
+90.102 s and returned zero after graceful interruption; the full baseline/run/
+final snapshot took 90.901 s. This is not a completed controller cycle or a
+paired speed comparison. Runtime remained 16 GiB/eight workers, warm K2/caches,
+and the unchanged 64 GiB/5,000-search allowance. No usage or host deadline reset.
+
+Five identity jobs completed. Two used single-provider discovery responses:
+3A Food Products and Marleau Well Drilling, both unresolved. This demonstrates a
+previously acquired plant record reaching identity, not a newly qualified lead.
+Single-provider results remain ineligible for absence and explicit-directory
+qualification. Business/source counts and predictions were unchanged; two model
+rank snapshots contained zero entries. One retained actual K2 response was unknown;
+attempted calls are N/A because interruption prevented the final aggregate.
+Seven gap-query checks were recorded. Committed usage rose by seven requests and
+9,596,819 conservatively accounted bytes. The same six historical review IDs were
+current before and after; none was counted as a new lead.
+
+Two nonrandom negative cases were frozen before timing, SHA-256
+`712c5ba8840c9e5a5f1f101623aa6adeeca437e827f0a58f041c1a7ac7e208ce`.
+Independent primary-page inspection confirmed published service/contact content
+at [Pump Shop](https://www.thepumpshop.ca/) and
+[Graf's Plumbing](https://grafsplumbinginc.jobbersites.com/). Both remained excluded
+from missing/unlaunched-website leads in the timed API snapshots. These historical
+regression cases are not a held-out sample and establish no overall accuracy.
+Post-run inspection found Brave rate-limit failures in recent retained responses;
+its shared cooldown remained active. The engine was restored and verified running
+with a fresh heartbeat, 16 GiB/eight workers and login startup enabled; K2 was ready.
+Validation: 802 unit tests, Go checks/tests, 34 shared fixtures, 362 disposable
+PostgreSQL tests with 17 explicit opt-in skips, documentation and source/wheel
+builds. Private receipts: `data/benchmarks/2026-10-27-ready-drain-100s/` and
+`data/acceptance/research-profile-2026-10-27/`.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
@@ -1231,13 +1275,12 @@ GET /api/discovery in both timed snapshots. Preserve its evidence_review priorit
 manifest, original proof references/expiry and snapshot SHA-256. Report these
 research positions separately from saved K2 rank entries; they are not empirical
 relevance accuracy. Repeat the current
-live-plant-intake-v22 protocol with a 16 GiB budget and eight I/O workers:
-1. research --businesses 50 --no-wait --ram-gb 16 --workers 8 (20 s maximum).
-2. daily run --businesses 50 --batches 8 --ram-gb 16 --workers 8 (65 s maximum).
-   Use the production controller's discovery, research, audit, delivery, model
-   assessment and rank-publication handoffs. Report which stages actually ran.
+live-ready-drain-v23 protocol with a 16 GiB budget and eight I/O workers:
+Run daily run --businesses 50 --batches 8 --ram-gb 16 --workers 8 (90 s maximum).
+Use the production controller's discovery, research, audit, delivery, model
+assessment and rank-publication handoffs. Report which stages actually ran.
 Use the repository's configured local runtime and restricted roles. Reserve the
-remaining 15 seconds for baseline/final snapshots and bounded cleanup. Stop only
+remaining 10 seconds for baseline/final snapshots and bounded cleanup. Stop only
 owned benchmark process groups when their time expires. Keep every stage inside
 the overall deadline; record a timeout or unvisited stage instead of silently
 extending it. A graceful zero exit after deadline interruption is still a timeout.
@@ -1253,7 +1296,10 @@ Report successful assessments with a retained model response separately from
 attempted model requests. An empty published list is zero ranked businesses.
 Track whether newly acquired businesses actually reached each downstream stage;
 processing previously retained businesses does not prove a new-cohort full cycle.
-Disclose protocol and batch-size changes when comparing entries.
+Disclose protocol and batch-size changes when comparing entries. Report selected
+search engines and provider holds. Single-provider discovery can corroborate a
+positive site, but cannot qualify absence. Keep the frozen historical negative
+sanity cases separate from held-out accuracy and record their manifest SHA.
 
 Count only concrete, evidenced service gaps. Missing directory/registry URLs,
 failed captures and inconclusive searches are not proof of no website or no
