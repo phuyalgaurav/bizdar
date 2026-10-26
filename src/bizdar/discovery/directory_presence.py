@@ -433,6 +433,7 @@ def current_reviews(conn, store, root, artifact_root):
                 dict(
                     snapshot.proof,
                     kind="no_website_review",
+                    proof_ref=snapshot.proof_ref,
                     business_id=str(snapshot.business_id),
                     canonical_name=source["canonical_name"],
                     country=source["country"],

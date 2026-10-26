@@ -103,6 +103,12 @@ def test_prelaunch_review_is_replayed_and_excluded_when_held(
         assert data["prospects"][0]["kind"] == "website_build_review"
         assert data["prospects"][0]["quote"] == "Coming Soon"
         assert not data["daily_deliveries"]
+        assert data["review_ranked_count"] == 1
+        priority = data["prospects"][0]["review_priority"]
+        assert priority["problem"] == "homepage_not_launched" and priority["position"] == 1
+        assert priority["proof_ref"].startswith("record:")
+    else:
+        assert data["review_priority"]["entries"] == []
 
 
 def test_expired_placeholder_capture_is_not_reused_as_a_fresh_lead(database, identity_candidate):

@@ -24,9 +24,15 @@ publication requires both a supported assessment and the matching service's
 current measured gap. Publication rechecks that gate after a queued job resumes.
 An unknown model assessment does not become a ranked entry; no buying probability
 is invented. The combined list is named “Website problem research”; historical
-repair-only lists retain their original meaning. Confirmed repairs appear first,
-followed by build reviews ordered by
-business name; that order is not a purchase-probability ranking. The API exposes
+repair-only lists retain their original meaning. The live Opportunities list uses
+`website-review-priority-v1`: confirmed customer-path failures first (more failed
+categories/endpoints first), then explicit missing website fields, unlaunched
+homepages, and search-only website findings. Original proof expiry orders equal
+problem indicators; stable business IDs break remaining ties. Each business gets
+one position, bound to its replayed proof reference. Expired findings disappear.
+The API exposes this content-hashed `evidence_review` snapshot and its count
+separately from saved K2 ranks. This is a research work order, with no invented
+severity, buying intent or purchase probability. The API exposes
 `confirmed_repair_count` and `website_build_review_count` separately. Build reviews
 expire after one day and disappear on changed identity/source, suppression, or
 failed evidence replay. Retained evidence never receives a fresh timestamp merely

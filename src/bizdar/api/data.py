@@ -16,6 +16,7 @@ from bizdar.platform.artifacts import ArtifactStore
 from bizdar.platform.database import connect
 from bizdar.platform.planning import offer_planning
 from bizdar.platform.resources import host_resources
+from bizdar.ranking.reviews import rank_reviews
 
 
 @dataclass(frozen=True)
@@ -155,7 +156,8 @@ class WorkbenchData:
                 "SELECT d.id,d.business_id,d.opportunity_id,d.delivery_day,"
                 "d.ordinal,d.delivered_at,d.delivery_day="
                 "(clock_timestamp() AT TIME ZONE 'Asia/Kathmandu')::date AS first_seen_today,"
-                "h.summary,h.context->>'canonical_name' AS canonical_name,"
+                "h.proof_id AS repair_proof_id,h.summary,"
+                "h.context->>'canonical_name' AS canonical_name,"
                 "h.context->>'country' AS country,h.context->>'domain' AS domain,"
                 "h.context->>'valid_until' AS valid_until,a.payload->'paths' AS paths,"
                 "bizdar_daily_delivery_current(d.id) AS current "
@@ -174,6 +176,7 @@ class WorkbenchData:
                 )
             )
             for position, delivery in enumerate(current_deliveries, 1):
+                delivery["proof_ref"] = "record:" + str(delivery["repair_proof_id"])
                 delivery["rank_position"] = position
                 indicators = (
                     len(delivery["summary"]["failed_categories"]),
@@ -201,15 +204,29 @@ class WorkbenchData:
                 absent_reviews = list(
                     {lead["business_id"]: lead for lead in absent_reviews + listed_reviews}.values()
                 )
-            prospects = current_deliveries + absent_reviews + build_reviews
+            prospects, review_priority = rank_reviews(
+                current_deliveries + absent_reviews + build_reviews
+            )
             return {
                 "mode": "continuous",
                 "daily_target": None,
                 "qualified_count": len(prospects),
-                "confirmed_repair_count": len(current_deliveries),
-                "website_build_review_count": len(build_reviews) + len(absent_reviews),
-                "no_website_review_count": len(absent_reviews),
-                "directory_website_gap_count": len(listed_reviews),
+                "review_ranked_count": len(prospects),
+                "review_priority": review_priority,
+                "confirmed_repair_count": sum(
+                    p["review_priority"]["problem"] == "confirmed_customer_path_failure"
+                    for p in prospects
+                ),
+                "website_build_review_count": sum(
+                    p.get("kind") in {"website_build_review", "no_website_review"}
+                    for p in prospects
+                ),
+                "no_website_review_count": sum(
+                    p.get("kind") == "no_website_review" for p in prospects
+                ),
+                "directory_website_gap_count": sum(
+                    p.get("problem") == "no_website_listed" for p in prospects
+                ),
                 "prospects": prospects,
                 "qualified_today": sum(d["first_seen_today"] for d in current_deliveries),
                 "qualification_state": "qualified_results_available"

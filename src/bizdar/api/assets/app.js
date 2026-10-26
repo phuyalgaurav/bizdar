@@ -184,7 +184,9 @@ function renderProspects() {
     const buildReview = lead.kind === "website_build_review";
     const noWebsite = lead.kind === "no_website_review";
     const article = el("article", null, "prospect-row");
-    const name = el("div", null, "prospect-name"); name.append(el("strong", lead.display_name || lead.canonical_name.split(/\s+(?:o\s*\/\s*a|t\s*\/\s*a|operating as|trading as)\s+/i).at(-1)));
+    const displayName = lead.display_name || lead.canonical_name.split(/\s+(?:o\s*\/\s*a|t\s*\/\s*a|operating as|trading as)\s+/i).at(-1);
+    const position = lead.review_priority?.position;
+    const name = el("div", null, "prospect-name"); name.append(el("strong", `${position ? `${position}. ` : ""}${displayName}`));
     if (lead.domain) name.append(endpointLink(`https://${lead.domain}`, lead.domain));
     const issue = el("span", noWebsite ? lead.label || "No website found" : buildReview ? "Placeholder homepage" : `${lead.summary.distinct_failed_endpoints} broken ${lead.summary.distinct_failed_endpoints === 1 ? "link" : "links"}`, "issue-tag");
     const button = actionButton(state.prospect === lead.business_id ? "Close" : "View details", () => { state.prospect = state.prospect === lead.business_id ? null : lead.business_id; renderProspects(); });
@@ -192,6 +194,7 @@ function renderProspects() {
     const row = el("div", null, "prospect-heading"); row.append(name, el("span", lead.country, "muted"), issue, button); article.append(row);
     if (state.prospect === lead.business_id) {
       const detail = el("div", null, "prospect-evidence");
+      if (lead.review_priority?.same_problem_indicators) detail.append(el("small", "Equal problem indicators; freshest evidence first."));
       if (noWebsite) {
         detail.append(el("h3", "Website creation"), el("p", lead.problem === "no_website_listed" ? `Business listing: “${lead.quote}”` : "No website in the source record. Name and phone searches returned only listings or social profiles."));
         if (/^[a-f0-9-]{36}$/i.test(lead.source_artifact_id || "")) detail.append(actionButton("View evidence", () => showCapturedSource(lead.source_artifact_id)));

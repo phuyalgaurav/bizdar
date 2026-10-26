@@ -314,6 +314,12 @@ def test_concurrent_workers_publish_all_distinct_prospects_without_a_daily_cap(
     assert data["qualified_today"] == 5
     assert data["delivery_history_today"] == 5
     assert [d["rank_position"] for d in data["daily_deliveries"]] == [1, 2, 3, 4, 5]
+    assert data["review_ranked_count"] == 5
+    assert [d["review_priority"]["position"] for d in data["prospects"]] == [1, 2, 3, 4, 5]
+    assert all(
+        d["review_priority"]["problem"] == "confirmed_customer_path_failure"
+        for d in data["prospects"]
+    )
     assert all(
         d["delivery_day"] == datetime.now(ZoneInfo("Asia/Kathmandu")).date()
         for d in data["daily_deliveries"]
