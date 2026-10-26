@@ -106,6 +106,29 @@ def test_presence_is_visible_from_exact_replayed_queries_and_removed_on_opt_out(
     assert current_reviews(conn, store, root, artifact_root) == []
 
 
+def test_saved_absence_cannot_omit_a_company_website_in_a_directory_snippet(absence_proof):
+    conn, store, claim, packet, row, original, context = absence_proof
+    result = copy.deepcopy(original)
+    report = result["presence_searches"][0]["report"]
+    body = {
+        "results": [
+            dict(report["candidates"][0], content="Website: www.synthetic.example.com"),
+            *report["candidates"][1:],
+        ],
+        "unresponsive_engines": [],
+    }
+    saved = store.put(io.BytesIO(canonical(body)), max_bytes=4096)
+    report["artifact"] = {"sha256": saved.sha256, "byte_count": saved.byte_count}
+    with pytest.raises(ValueError, match="presence proof does not replay"):
+        publish_identity(conn, store, claim, packet, row, result, [], presence_context=context)
+    assert (
+        conn.execute(
+            "SELECT count(*) AS n FROM audit_events WHERE payload->'presence' IS NOT NULL"
+        ).fetchone()["n"]
+        == 0
+    )
+
+
 @pytest.mark.parametrize(
     "case", ["forged_candidates", "unsettled", "stale_lease", "missing_context"]
 )

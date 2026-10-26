@@ -91,6 +91,15 @@ copyright text. Numbered legal names without usable trading names and directory
 matches do not establish an official site. Current phone normalization supports
 CA/US, GB, and AU; this is not arbitrary-country identity resolution.
 
+Known directory results can disclose a company website in their snippet text,
+including a bare domain after a “Website” label. The worker reads the complete
+bounded result set, retains the originating directory link, and prioritizes up to
+ten deduplicated website capture candidates. A snippet never verifies identity;
+the same registry-phone and captured ownership checks still apply. The v5 bounded
+absence policy treats these links as counterevidence even when the linked capture
+fails. Legacy findings also pass this current counterevidence fence before being
+shown. Snippets without website links establish no absence on their own.
+
 Publication replays source fields, identity revision, artifact bytes, current
 source policy, suppression, and lease state. A stale worker cannot turn a
 previously inspected page into current proof.
@@ -119,7 +128,8 @@ both identify the profile.
 Capture version `local-business-search-run-v2` binds these limits and charges.
 Legacy v1 captures still replay with their original 18 MiB allowance and timestamps;
 the logical query input/cache key is unchanged. No historical charge is refunded
-or rewritten. The daily request/byte ceilings remain unchanged. The
+or rewritten. The configured operating ceilings are described in the
+[local runtime guide](operations/local-runtime.md#limits-and-troubleshooting). The
 search-kind ceiling counts query pages separately from engine fan-out. Per-phase
 preflight holds an unfunded query/capture; the SQL reservation remains authoritative
 if another worker spends allowance after the preflight.
