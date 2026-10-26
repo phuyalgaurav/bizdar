@@ -1033,6 +1033,42 @@ explicit opt-in skips, three final focused SQL regressions, docs and package bui
 Private receipts: `data/benchmarks/2026-10-26-site-hints-100s/` and
 `data/acceptance/directory-site-links-2026-10-26/`.
 
+## 2026-10-26 11:42:15 NPT — preserved directory discovery URLs
+
+Model: `IFM/K2-Type-0.9B` @ `0648c43e30d20d85b621e3604c397f8af4d5b1de`
+
+Commit: `92cb69517dc9b7759c6b71533d3412cbecc70be4` (clean main)
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no independent held-out labels | 39.357 s; 4 identity jobs; 0 new businesses or distinct useful leads | N/A — 0 ranked businesses and no independent relevance labels |
+
+**Result: lead yield and ranking still fail.** Protocol
+`live-directory-handoff-v19` retained the v18 stage/batch limits, warm pinned K2,
+16 GiB budget, eight I/O workers and the 64 GiB/5,000-search daily allowance.
+Research completed in 4.282 s and the controller in 34.919 s. Both exited normally;
+baseline/final snapshots are inside the timer. The managed engine was stopped
+for timing and restored afterward, with a fresh running heartbeat.
+
+All four completed jobs carried immutable directory hints. Two previously missed
+listings were captured and two historical listings reused. Subsequent read-only
+field replay confirmed matching directory website fields reading `Website URL: n/a`;
+the two new captures still failed the independent counter-search gate. They are
+not qualified leads. Businesses, source records and predictions were unchanged.
+Ten published rank snapshots contained zero ranked entries. Twenty real model
+calls produced twenty retained responses, all unknown under the unchanged gates.
+The window committed five requests and 83,477 conservatively accounted bytes.
+No charges, deadlines, history or capture ages were reset. A pre-window read-only
+check replayed five existing hints without searches or canonical publication;
+this is a warm-cache result and provides no paired concurrency speedup claim.
+
+The post-window API showed seven existing website-build review candidates,
+including two directory gaps, zero confirmed repairs, and no Pump Shop target.
+These seven are not new-lead yield. Validation: 735 unit tests, Go checks, 34 shared
+fixtures, 355 disposable PostgreSQL tests with 17 explicit opt-in skips, docs and
+package build. Private receipts: `data/benchmarks/2026-10-26-directory-handoff-100s/`
+and `data/acceptance/directory-handoff-2026-10-26/`.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
@@ -1051,17 +1087,17 @@ verify a fresh running heartbeat afterward. Do not restart healthy services just
 to manufacture a cold run.
 
 Inside the timer, snapshot business/qualified-candidate/ranking IDs and counts,
-source records, artifacts, predictions, and queue status. Use bounded protocol v2:
-1. discover --pages 24 --catalog-jobs 1 --previews 1 --jobs 8 (35 s maximum)
-2. research --businesses 2 --no-wait (15 s maximum)
-3. audit-sites --businesses 2 (18 s maximum)
-4. deliver (3 s maximum)
-5. score-sites --businesses 2 (22 s maximum). This production handoff submits
-   real retained captures, runs K2 workers, and queues/publishes research ranks.
+source records, artifacts, predictions, and queue status. Repeat the current
+live-directory-handoff-v19 protocol with a 16 GiB budget and eight I/O workers:
+1. research --businesses 50 --no-wait --ram-gb 16 --workers 8 (20 s maximum).
+2. daily run --businesses 50 --batches 8 --ram-gb 16 --workers 8 (65 s maximum).
+   Use the production controller's discovery, research, audit, delivery, model
+   assessment and rank-publication handoffs. Report which stages actually ran.
 Use the repository's configured local runtime and restricted roles. Reserve the
-remaining 7 seconds for snapshots/cleanup. Stop only owned benchmark process
-groups when their time expires. Keep every stage inside the overall deadline;
-record a timeout or unvisited stage instead of silently extending it.
+remaining 15 seconds for baseline/final snapshots and bounded cleanup. Stop only
+owned benchmark process groups when their time expires. Keep every stage inside
+the overall deadline; record a timeout or unvisited stage instead of silently
+extending it. A graceful zero exit after deadline interruption is still a timeout.
 
 Do not seed synthetic businesses, invent model inputs, bypass permissions, reset
 budgets, refund uncertain requests, weaken storage guards, contact businesses,
