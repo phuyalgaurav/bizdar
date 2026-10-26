@@ -77,6 +77,83 @@ func TestSearchConservativeFanoutAndCandidateOnlyOutput(t *testing.T) {
 	}
 }
 
+func TestSearchProtectionErrorsPersistAcrossProcessesBeforeFurtherFunding(t *testing.T) {
+	for _, test := range []struct {
+		name, failures string
+		delay          time.Duration
+		allDown        bool
+	}{
+		{"captcha", `[["duckduckgo","CAPTCHA"]]`, time.Hour, false},
+		{"rate-limit", `[["duckduckgo","Suspended: too many requests"]]`, 15 * time.Minute, false},
+		{"all-down", `[["brave","too many requests"],["duckduckgo","CAPTCHA"]]`, time.Hour, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			input, ledger, store, admission := searchFixture(t)
+			calls := 0
+			start := time.Now()
+			transport := roundTrip(func(r *http.Request) (*http.Response, error) {
+				if r.URL.Path == "/bizdar/search-profile" {
+					return profileResponse(), nil
+				}
+				calls++
+				results := `[{"url":"https://example.com/","title":"Candidate"}]`
+				if test.allDown {
+					results = `[]`
+				}
+				return boundedResponse(200, `{"results":`+results+`,"unresponsive_engines":`+test.failures+`}`, nil), nil
+			})
+			_, err := searchLocal(context.Background(), input, "test-budget", ledger, store, admission, transport)
+			if (err != nil) != test.allDown {
+				t.Fatalf("wrong partial/all-down result: %v", err)
+			}
+			// A second controller opens the same durable state. This exercises the
+			// cross-process gate rather than an in-memory SearXNG suspension.
+			other, err := NewSharedAdmission(admission.root.Name(), 8, 2*time.Second)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer other.Close()
+			input.Engines = []string{"duckduckgo"}
+			before := len(ledger.reservations)
+			_, err = searchLocal(context.Background(), input, "test-budget", ledger, store, other, transport)
+			var held *AdmissionDelay
+			if !errors.As(err, &held) || held.Until.Before(start.Add(test.delay)) {
+				t.Fatalf("provider protection deadline was lost: %v", err)
+			}
+			if calls != 1 || len(ledger.reservations) != before {
+				t.Fatal("protected provider was queried or a new reservation was funded")
+			}
+			_, err = other.Acquire(admissionContext(t, time.Second), "search.brave.com")
+			var braveDelay *AdmissionDelay
+			if !errors.As(err, &braveDelay) {
+				t.Fatalf("original Brave deadline was lost: %v", err)
+			}
+			if test.allDown && braveDelay.Until.Before(start.Add(15*time.Minute)) {
+				t.Fatal("all-down response lost Brave's own protection deadline")
+			}
+			if !test.allDown && braveDelay.Until.After(start.Add(time.Minute)) {
+				t.Fatal("DuckDuckGo protection incorrectly suspended healthy Brave")
+			}
+			if len(ledger.settlements) != map[bool]int{false: 1, true: 0}[test.allDown] {
+				t.Fatal("partial/all-down conservative accounting changed")
+			}
+		})
+	}
+}
+
+func TestSearchProtectionCooldownPolicy(t *testing.T) {
+	for reason, want := range map[string]time.Duration{
+		"CAPTCHA": time.Hour, "Suspended: CAPTCHA": time.Hour,
+		"reCAPTCHA": 7 * 24 * time.Hour, "Cloudflare CAPTCHA": 15 * 24 * time.Hour,
+		"HTTP error [429]": 15 * time.Minute, "Access denied": 24 * time.Hour,
+		"Suspended: other error": 5 * time.Minute, "timeout": 0,
+	} {
+		if got := searchFailureCooldown(reason); got != want {
+			t.Fatalf("%q cooldown: got %s want %s", reason, got, want)
+		}
+	}
+}
+
 func TestSearchBudgetDenialStopsDispatchAndFailureRetainsAllowance(t *testing.T) {
 	for _, mode := range []string{"denied", "transport", "redirect", "oversized", "bad-json", "engines-down", "missing-envelope", "missing-profile-header", "missing-profile-body"} {
 		t.Run(mode, func(t *testing.T) {

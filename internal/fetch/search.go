@@ -283,6 +283,12 @@ func searchLocal(ctx context.Context, input SearchInput, budget string, ledger L
 	if err := validateSearchProfile(body, boundedSearchVersion); err != nil {
 		return result, err
 	}
+	// SearXNG workers have separate suspension state. Persist protection errors
+	// in the shared host ledger before parsing results, including an all-down
+	// response. A later process must defer before funding or provider dispatch.
+	if err := backoffSearchFailures(body, leases, time.Now()); err != nil {
+		return result, err
+	}
 	candidates, unresponsive, err := parseSearchBody(body, len(input.Engines))
 	if err != nil {
 		return result, err
@@ -298,6 +304,54 @@ func searchLocal(ctx context.Context, input SearchInput, budget string, ledger L
 		return result, fmt.Errorf("%w: %w", ErrBudgetSettlement, err)
 	}
 	return result, nil
+}
+
+func searchFailureCooldown(reason string) time.Duration {
+	reason = strings.ToLower(reason)
+	switch {
+	case strings.Contains(reason, "recaptcha"):
+		return 7 * 24 * time.Hour
+	case strings.Contains(reason, "cloudflare") && strings.Contains(reason, "captcha"):
+		return 15 * 24 * time.Hour
+	case strings.Contains(reason, "captcha"):
+		return time.Hour
+	case strings.Contains(reason, "too many request"), strings.Contains(reason, "429"):
+		return 15 * time.Minute
+	case strings.Contains(reason, "access denied"), strings.Contains(reason, "403"):
+		return 24 * time.Hour
+	case strings.HasPrefix(reason, "suspended:"):
+		return 5 * time.Minute
+	default:
+		return 0
+	}
+}
+
+func backoffSearchFailures(body []byte, leases []*SharedLease, now time.Time) error {
+	var envelope struct {
+		Failures []json.RawMessage `json:"unresponsive_engines"`
+	}
+	if json.Unmarshal(body, &envelope) != nil || len(envelope.Failures) > 20 {
+		return nil // The ordinary parser rejects invalid/oversized envelopes.
+	}
+	for _, raw := range envelope.Failures {
+		var failure []string
+		if json.Unmarshal(raw, &failure) != nil || len(failure) != 2 || len(failure[1]) > 512 {
+			continue
+		}
+		delay := searchFailureCooldown(failure[1])
+		if delay == 0 {
+			continue
+		}
+		host := map[string]string{"brave": "search.brave.com", "duckduckgo": "duckduckgo.com"}[failure[0]]
+		for _, lease := range leases {
+			if lease.host == host {
+				if err := lease.Backoff(now.Add(delay)); err != nil {
+					return fmt.Errorf("search provider cooldown persistence: %w", err)
+				}
+			}
+		}
+	}
+	return nil
 }
 
 // parseSearchBody is shared by live capture and immutable offline replay.

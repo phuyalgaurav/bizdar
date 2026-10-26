@@ -146,3 +146,13 @@ service need.
 Customer-path measurement and daily publication are described in
 [daily repair delivery](operations/continuous-research.md). Queue, artifact,
 and spending invariants are in [runtime contracts](runtime-contracts.md).
+
+Provider protection errors also update the durable shared host deadline. CAPTCHA
+responses hold that provider for at least one hour; rate-limit responses for
+15 minutes, and access-denied responses for 24 hours. Specific reCAPTCHA and
+Cloudflare CAPTCHA errors retain seven- and fifteen-day holds. These are
+conservative fallback delays from SearXNG's normalized errors, not measured
+Retry-After headers. The gate applies across processes before another reservation
+or query, including when every selected engine failed. Partial captures retain
+the full conservative charge and remain ineligible as website-absence evidence.
+Offline cache replay does not renew a provider cooldown.
