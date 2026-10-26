@@ -70,7 +70,12 @@ def test_complete_name_and_phone_searches_support_only_the_bounded_finding(resea
 
 @pytest.mark.parametrize(
     "policy",
-    ["bounded-website-presence-v3", "bounded-website-presence-v4", "bounded-website-presence-v5"],
+    [
+        "bounded-website-presence-v3",
+        "bounded-website-presence-v4",
+        "bounded-website-presence-v5",
+        "bounded-website-presence-v6",
+    ],
 )
 @pytest.mark.parametrize(
     "link", ["Website: www.syntheticplumbing.example", "Website · syntheticplumbing.example"]
@@ -115,6 +120,64 @@ def test_n49_business_profile_is_third_party_and_legacy_policy_keeps_its_semanti
     assert evaluate(row, searches, store, policy_version=LEGACY_POLICY) is None
     assert listing_host("https://www.n49.com/") is None
     assert listing_host("https://n49.com.example.com/biz/123/") is None
+
+
+@pytest.mark.parametrize(
+    "profile",
+    [
+        "https://phonepages.ca/ON/Toronto/Synthetic-Plumbing-b123",
+        "https://canadapages.com/synthetic-plumbing-toronto-on-5192172389/",
+        "https://canadaregistry.ca/listing/synthetic-plumbing.html",
+        "https://nexdu.com/ca/toronto-on/business/synthetic-plumbing-123",
+        "https://411reverselookup.ca/519-217-2389/",
+        "https://kijiji.ca/v-services/toronto/synthetic-plumbing/123",
+    ],
+)
+def test_new_profile_membership_does_not_reinterpret_legacy_searches(researched, profile):
+    row, searches, store = researched
+    results = [
+        {"url": profile, "title": "Synthetic Plumbing", "content": "519-217-2389"},
+        {"url": "https://canpages.ca/synthetic", "title": "Synthetic Plumbing"},
+    ]
+    for search in searches:
+        search["report"]["artifact"] = store.add(
+            canonical({"results": results, "unresponsive_engines": []})
+        )
+    assert evaluate(row, searches, store)["version"] == "bounded-website-presence-v6"
+    for legacy in [
+        "bounded-website-presence-v3",
+        "bounded-website-presence-v4",
+        "bounded-website-presence-v5",
+    ]:
+        assert evaluate(row, searches, store, policy_version=legacy) is None
+    results[0]["content"] += " Website: www.syntheticplumbing.example"
+    searches[0]["report"]["artifact"] = store.add(
+        canonical({"results": results, "unresponsive_engines": []})
+    )
+    assert evaluate(row, searches, store) is None
+
+
+def test_association_document_is_not_an_official_site_or_a_matching_business_provider(researched):
+    row, searches, store = researched
+    results = [
+        {
+            "url": "https://ogwa.ca/wp-content/uploads/2026/01/OGWA-Directory-2026.pdf",
+            "title": "Ontario Ground Water Association",
+            "content": "Synthetic Plumbing 519-217-2389",
+        },
+        {"url": "https://canpages.ca/synthetic-519-217-2389", "title": "Synthetic Plumbing"},
+    ]
+    for search in searches:
+        search["report"]["artifact"] = store.add(
+            canonical({"results": results, "unresponsive_engines": []})
+        )
+    assert evaluate(row, searches, store) is None
+    results.append({"url": "https://yellowpages.ca/synthetic", "title": "Synthetic Plumbing"})
+    for search in searches:
+        search["report"]["artifact"] = store.add(
+            canonical({"results": results, "unresponsive_engines": []})
+        )
+    assert evaluate(row, searches, store) is not None
 
 
 @pytest.mark.parametrize(

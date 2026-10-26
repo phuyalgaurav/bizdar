@@ -6,6 +6,7 @@ import re
 from urllib.parse import urlsplit, urlunsplit
 
 from bizdar.discovery.identity import NON_OFFICIAL_HOSTS, discovery_site, host, name_matches
+from bizdar.discovery.profiles import profile_host
 
 SOCIAL = {"facebook.com", "instagram.com", "linkedin.com", "x.com", "twitter.com"}
 LINK = re.compile(r"(?i)(?:https?://|\bwww\.)[^\s<>\"']+")
@@ -73,9 +74,19 @@ def website_hints(row, results):
         except ValueError:
             continue
         domain = host(source)
-        if not any(
-            domain == d or domain.endswith("." + d) for d in NON_OFFICIAL_HOSTS - SOCIAL
-        ) or not name_matches(row["canonical_name"], title.replace("&", " and ")):
+        profile = profile_host(source, title=title)
+        known = (
+            profile is not None
+            or (domain == "n49.com" and origin.path.startswith("/biz/"))
+            or any(domain == d or domain.endswith("." + d) for d in NON_OFFICIAL_HOSTS - SOCIAL)
+        )
+        # Association directory titles name the publisher; their result snippet
+        # may contain several members. Any embedded site in a matching snippet
+        # remains counterevidence, even if it later proves to be another member.
+        matches = name_matches(row["canonical_name"], title.replace("&", " and ")) or (
+            profile == "ogwa.ca" and name_matches(row["canonical_name"], content)
+        )
+        if not known or not matches:
             continue
         text = html.unescape(content)
         values = [match[0] for match in LINK.finditer(text)]

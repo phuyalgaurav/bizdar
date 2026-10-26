@@ -19,11 +19,17 @@ from bizdar.discovery.identity import (
     trading_names,
 )
 from bizdar.discovery.preview import canonical, strict_json
+from bizdar.discovery.profiles import profile_host
 from bizdar.discovery.site_hints import website_hints
 
-POLICY = "bounded-website-presence-v5"
+POLICY = "bounded-website-presence-v6"
 LEGACY_POLICY = "bounded-website-presence-v3"
-SUPPORTED_POLICIES = {POLICY, LEGACY_POLICY, "bounded-website-presence-v4"}
+SUPPORTED_POLICIES = {
+    POLICY,
+    LEGACY_POLICY,
+    "bounded-website-presence-v4",
+    "bounded-website-presence-v5",
+}
 COUNTRIES = {"CA": "Canada", "US": "United States", "GB": "United Kingdom", "AU": "Australia"}
 LISTING_HOSTS = NON_OFFICIAL_HOSTS - {"google.com", "bing.com"}
 
@@ -41,8 +47,10 @@ def queries(row):
     return [f'{name} "{formatted}" {country}', f'"{formatted}" {country}']
 
 
-def listing_host(url, *, policy_version=POLICY):
+def listing_host(url, *, policy_version=POLICY, title=""):
     domain = host(url)
+    if policy_version == POLICY and (profile := profile_host(url, title=title)):
+        return profile
     if (
         policy_version != LEGACY_POLICY
         and domain == "n49.com"
@@ -101,7 +109,9 @@ def review_searches(row, searches, store, expected, *, now=None, policy_version=
         for result in results:
             url = result.get("url", "")
             parts = urlsplit(url)
-            directory = listing_host(url, policy_version=policy_version)
+            directory = listing_host(
+                url, policy_version=policy_version, title=result.get("title", "")
+            )
             if parts.scheme not in {"https", "http"} or parts.username or not directory:
                 return None
             title = result.get("title", "")

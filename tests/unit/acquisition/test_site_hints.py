@@ -74,3 +74,30 @@ def test_inspects_beyond_shortlist_and_deduplicates_bounded_links():
     results.extend([hit("Website: www.syntheticplumbing.example")] * 2)
     assert len(website_hints(ROW, results)) == 1
     assert len(website_hints(ROW, [hit(f"Website: www.site-{n}.example") for n in range(30)])) == 10
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://www.phonepages.ca/ON/Toronto/Synthetic-Plumbing-b12345",
+        "https://www.canadapages.com/synthetic-plumbing-toronto-on-5192172389/",
+        "https://canadaregistry.ca/listing/synthetic-plumbing.html",
+        "https://www.nexdu.com/ca/toronto-on/business/synthetic-plumbing-12345",
+        "https://www.411reverselookup.ca/519-217-2389/",
+        "https://www.kijiji.ca/v-farming-equipment/toronto/used-equipment/12345",
+        "https://www.n49.com/biz/123/synthetic/",
+    ],
+)
+def test_scoped_profiles_preserve_positive_company_website_links(url):
+    hints = website_hints(ROW, [hit("Website: www.syntheticplumbing.example", url=url)])
+    assert hints[0]["url"] == "https://www.syntheticplumbing.example/"
+    assert hints[0]["source_url"] == url
+
+
+def test_association_directory_snippet_with_multiple_members_preserves_website_counterevidence():
+    result = hit(
+        "Synthetic Plumbing 519-217-2389 · Another Member · Website: www.member.example",
+        url="https://ogwa.ca/wp-content/uploads/2026/01/OGWA-Directory-2026.pdf",
+        title="Ontario Ground Water Association",
+    )
+    assert website_hints(ROW, [result])[0]["url"] == "https://www.member.example/"

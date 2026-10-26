@@ -623,3 +623,62 @@ def test_discovery_listing_outside_business_query_is_captured_but_never_override
         conn, store, claim, packet, row, result, [artifact], presence_context=context
     )
     assert bool(published.get("directory_website_gap")) is (not counterevidence)
+
+
+@pytest.mark.parametrize("counterevidence", [False, True])
+def test_scoped_profile_admission_replays_sql_and_keeps_old_policy_membership(
+    directory_candidate, counterevidence
+):
+    from bizdar.discovery.directory_presence import derive, head
+
+    conn, store, claim, packet, row, result, artifact, context, request, report = (
+        directory_candidate
+    )
+    root, binary, artifact_root, folder = context
+    results = [
+        {
+            "url": "https://phonepages.ca/ON/Toronto/Synthetic-Cafe-b123",
+            "title": "Synthetic Cafe",
+            "content": "519-217-2389",
+        },
+        {"url": "https://canpages.ca/synthetic", "title": "Synthetic Cafe"},
+    ]
+    if counterevidence:
+        results[0]["content"] += " Website: www.synthetic.example.com"
+    raw = store.put(
+        io.BytesIO(canonical({"results": results, "unresponsive_engines": []})), max_bytes=4096
+    )
+    report = dict(
+        report,
+        candidates=[{k: v for k, v in r.items() if k != "content"} for r in results],
+        artifact={"sha256": raw.sha256, "byte_count": raw.byte_count},
+    )
+    result["search_ref"] = report["artifact"]
+    retain_search(conn, store, root, binary, artifact_root, folder, request, report)
+    before = conn.execute("SELECT * FROM resource_budgets ORDER BY id").fetchall()
+    published = publish_identity(
+        conn, store, claim, packet, row, result, [artifact], presence_context=context
+    )
+    assert bool(published.get("directory_website_gap")) is (not counterevidence)
+    current = head(conn, row["business_id"])
+    # v2 did not recognize this profile. It must stay ineligible when replayed
+    # after v3 adds the publisher; no historical proof silently gains coverage.
+    assert (
+        derive(
+            conn,
+            store,
+            root,
+            binary,
+            artifact_root,
+            folder,
+            current,
+            policy_version="explicit-directory-website-gap-v2",
+        )
+        is None
+    )
+    if not counterevidence:
+        assert (
+            current_reviews(conn, store, root, artifact_root)[0]["version"]
+            == "explicit-directory-website-gap-v3"
+        )
+    assert conn.execute("SELECT * FROM resource_budgets ORDER BY id").fetchall() == before
