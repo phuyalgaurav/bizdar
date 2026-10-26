@@ -86,9 +86,16 @@ def test_directory_gap_publishes_after_fenced_identity_and_api_replays_it(
     root, _, artifact_root, _ = context
     data = WorkbenchData(database.dsn, database.dsn, artifact_root, source_root=root).discovery()
     assert data["directory_website_gap_count"] == data["qualified_count"] == 1
+    assert data["review_ranked_count"] == 1
     lead = data["prospects"][0]
     assert lead["label"] == "No website listed" and lead["quote"] == "Website URL: n/a"
     assert lead["source_artifact_id"] == str(artifact.artifact_id)
+    priority = lead["review_priority"]
+    assert priority["position"] == 1 and priority["problem"] == "no_website_listed"
+    assert priority["proof_ref"] == lead["proof_ref"]
+    assert datetime.fromisoformat(priority["valid_until"]) == datetime.fromisoformat(
+        lead["valid_until"]
+    )
     assert lead["valid_until"] <= (artifact.captured_at + timedelta(days=1)).isoformat()
     assert data["corroborated_sites"] == 0
     assert conn.execute("SELECT count(*) AS n FROM predictions").fetchone()["n"] == 0

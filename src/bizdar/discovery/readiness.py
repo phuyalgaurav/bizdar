@@ -141,7 +141,7 @@ def current_reviews(conn, store):
     from bizdar.discovery.site_audit import current_identity
 
     rows = conn.execute(
-        "SELECT DISTINCT ON (entity_id) entity_id,payload FROM audit_events "
+        "SELECT DISTINCT ON (entity_id) id,entity_id,payload FROM audit_events "
         "WHERE action='discovery.website_readiness_checked' AND payload->>'outcome'='pre_launch' "
         "AND recorded_at>clock_timestamp()-interval '1 day' "
         "ORDER BY entity_id,recorded_at DESC,id DESC"
@@ -169,6 +169,7 @@ def current_reviews(conn, store):
             leads.append(
                 {
                     "kind": "website_build_review",
+                    "proof_ref": "record:" + str(row["id"]),
                     "business_id": str(identity.business_id),
                     "canonical_name": identity.row["canonical_name"],
                     "display_name": (

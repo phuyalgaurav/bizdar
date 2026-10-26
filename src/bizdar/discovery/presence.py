@@ -219,6 +219,7 @@ def current_reviews(conn, store, root, artifact_root):
                     dict(
                         proof,
                         kind="no_website_review",
+                        proof_ref=payload["result_ref"],
                         business_id=str(row["business_id"]),
                         canonical_name=row["canonical_name"],
                         country=row["country"],
