@@ -40,6 +40,7 @@ or a need to rebuild the entire site.
 | Website build lead | A corroborated business has a short placeholder homepage with no offered product/service route, form, app control or embedded product. The concrete gap is an unlaunched website; buying intent is unknown. |
 | No website listed | A captured business listing explicitly declares no website, matches the registry name and phone, and passes a complete counter-search. The card shows the exact field and source capture. |
 | No website found | A registered business has no supplied website; complete name and phone searches find matching listings from two providers and no possible company site. This is a bounded search finding, with one-day evidence expiry. |
+| Evidence review priority | The live qualified list ordered by verified problem, measured repair breadth, original proof expiry and stable IDs. Positions reference the replayed proof; they are not model scores or buying probabilities. |
 | Provisional model rank | A reproducible ordering of supported assessments under a declared policy. |
 | Sales eligibility | Current identity, evidence, route, policy, review, and suppression checks permit the proposed action. |
 | Payment outcome | An operator-recorded, attributable monetary event. A score or quote is not a payment. |
@@ -98,8 +99,9 @@ verified website captures and corroborated explicit directory website gaps to K2
 then publishes assessments that pass the matching creation or repair evidence
 gate. A directory gap requires a registry identity, matching public business phone,
 the captured missing website field, and a complete retained counter-search.
-Search-only absence findings remain unranked. Healthy sites and unknown assessments stay out
-of the ranking. These paths establish
+Search-only absence findings do not enter model ranks. Healthy sites and unknown
+assessments stay out of those saved ranks. The live Opportunities queue gives all
+current qualified findings a separate evidence review position. These paths establish
 a service gap or research finding, not buying intent or permission to contact.
 
 ### 1. Configuration and orchestration
@@ -217,6 +219,11 @@ service severity, evidence freshness, and explicit tie-breaks. Sales-mode orderi
 also considers supported intent. [Rank publication](../src/bizdar/platform/ranks.py)
 replays inputs and atomically stores a saved list under the current job lease.
 See [models](models.md) and [ranking](ranking.md).
+
+[Review priority](../src/bizdar/ranking/reviews.py) orders the live qualified
+queue independently of model inference. It preserves original proof references
+and expiry, identifies equal problem indicators, and excludes expired findings.
+The API returns the versioned, content-hashed snapshot alongside the ordered list.
 
 ### 5. Workbench and sales records
 
