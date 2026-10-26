@@ -1115,6 +1115,46 @@ frozen held-out labels. Validation: 777 unit tests, Go checks, 34 shared fixture
 build. Private receipts: `data/benchmarks/2026-10-26-scoped-profiles-100s/` and
 `data/acceptance/profile-classification-2026-10-26/`.
 
+## 2026-10-26 12:38:01 NPT — evidence review priority
+
+Model: `IFM/K2-Type-0.9B` @ `0648c43e30d20d85b621e3604c397f8af4d5b1de`
+
+Commit: `311eff8410fa4189ffeda8d67d2092367a6f0acc` (clean main)
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no independent frozen labels | 38.378 s; 9 current prioritized reviews; 0 new distinct leads or businesses | N/A — evidence priority is a declared rule; 0 K2-ranked entries |
+
+**Result: the qualified review queue has a usable proof-bound order; new-lead
+throughput and model ranking still fail this window.** Protocol
+`live-review-priority-v21` kept the v20 stage commands, limits, warm K2, 16 GiB/eight
+worker setup and 64 GiB/5,000-search allowance. Research took 2.965 s and the
+controller 34.399 s; both exited normally. This protocol additionally reads the
+live authenticated discovery API in baseline/final snapshots inside the timer.
+The owned engine was stopped for deployment/timing and restored with a fresh
+heartbeat and login startup enabled. The dashboard was reloaded before timing.
+
+The same nine existing lead IDs were current at baseline and final snapshot.
+All nine have separate `evidence_review` positions under
+`website-review-priority-v1`, with unique business IDs, original qualification
+proof references and expiry. Its SHA-256 manifest replays. Problem indicators,
+measured repair breadth, original proof expiry and stable IDs decide the order;
+these are research positions, not K2 severity, buyer intent or probability.
+No old review was counted as a new lead. Four identity jobs completed. Business
+and source-record counts and predictions were unchanged; ten model rank snapshots
+contained zero entries. Twenty real K2 calls produced twenty retained responses,
+all unknown under unchanged confidence gates. The window committed three requests
+and 6,841,385 conservatively accounted bytes. No usage, deadline or age was reset.
+
+The post-window API confirmed nine prioritized reviews and excluded Pump Shop;
+the served JavaScript includes priority display. Rendered browser interaction was
+not exercised. Validation: 784 unit tests, Go checks, 34 shared fixtures, 357
+disposable PostgreSQL tests with 17 explicit opt-in skips, JavaScript syntax,
+docs and package build. The ordering checks establish policy replay, not empirical
+commercial relevance accuracy. Private receipts:
+`data/benchmarks/2026-10-26-review-priority-100s/` and
+`data/acceptance/review-priority-2026-10-26/`.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
@@ -1133,8 +1173,12 @@ verify a fresh running heartbeat afterward. Do not restart healthy services just
 to manufacture a cold run.
 
 Inside the timer, snapshot business/qualified-candidate/ranking IDs and counts,
-source records, artifacts, predictions, and queue status. Repeat the current
-live-scoped-profiles-v20 protocol with a 16 GiB budget and eight I/O workers:
+source records, artifacts, predictions, and queue status. Include authenticated
+GET /api/discovery in both timed snapshots. Preserve its evidence_review priority
+manifest, original proof references/expiry and snapshot SHA-256. Report these
+research positions separately from saved K2 rank entries; they are not empirical
+relevance accuracy. Repeat the current
+live-review-priority-v21 protocol with a 16 GiB budget and eight I/O workers:
 1. research --businesses 50 --no-wait --ram-gb 16 --workers 8 (20 s maximum).
 2. daily run --businesses 50 --batches 8 --ram-gb 16 --workers 8 (65 s maximum).
    Use the production controller's discovery, research, audit, delivery, model
