@@ -46,6 +46,26 @@ func sourceFixture() (Candidate, SourcePolicy, time.Time) {
 	return c, p, now
 }
 
+func TestScopedDistributionURLsDoNotAuthorizeOverlappingSubsetFiles(t *testing.T) {
+	c, p, now := sourceFixture()
+	p.Rules[0].DistributionURLs = []string{*c.DistributionURL}
+	if err := p.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if got := p.PermitPreview(c, now); got.Status != "preview_allowed" {
+		t.Fatalf("exact source rejected: %+v", got)
+	}
+	u := "https://files.example.com/overlapping-subset.csv"
+	c.DistributionURL = &u
+	if got := p.PermitPreview(c, now); got.Approval != nil {
+		t.Fatal("unreviewed subset inherited approval")
+	}
+	p.Rules[0].DistributionURLs = []string{"https://other.example.com/source.csv"}
+	if err := p.Validate(); err == nil {
+		t.Fatal("URL outside allowed origins was accepted")
+	}
+}
+
 func TestSourcePolicyRequiresExactCurrentRightsAndOrigin(t *testing.T) {
 	c, p, now := sourceFixture()
 	got := p.PermitPreview(c, now)

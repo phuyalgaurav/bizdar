@@ -12,7 +12,7 @@ from typing import Literal
 from urllib.parse import quote_plus, urljoin, urlsplit, urlunsplit
 from uuid import NAMESPACE_URL, UUID, uuid5
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from bizdar.contracts.acquisition import SourceCandidate
 from bizdar.contracts.common import Record, Sha256, Timestamp
@@ -29,10 +29,26 @@ class SourceRule(Record):
     publisher: str
     license_ids: list[str]
     distribution_origins: list[str]
+    distribution_urls: list[str] = Field(
+        default_factory=list, max_length=100, exclude_if=lambda value: not value
+    )
     policy_evidence_url: str
     valid_until: Timestamp
     attribution_notice: str
     legacy_text_encoding: Literal["cp1252"] | None = None
+
+    @model_validator(mode="after")
+    def scoped_urls(self):
+        for value in self.distribution_urls:
+            parts = urlsplit(value)
+            if (
+                origin(value) not in self.distribution_origins
+                or parts.username is not None
+                or parts.password is not None
+                or parts.fragment
+            ):
+                raise ValueError("source distribution URL outside approved origins")
+        return self
 
 
 class SourcePolicy(Record):
@@ -213,6 +229,7 @@ def _authorize(
         if r.catalog_origin == origin(str(c.catalog_url))
         and r.publisher == c.publisher
         and license_id in r.license_ids
+        and (not r.distribution_urls or str(c.distribution_url) in r.distribution_urls)
     ]
     if len(matches) != 1:
         raise ValueError("unknown_or_conflicting_source_rules")

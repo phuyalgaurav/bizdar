@@ -123,6 +123,22 @@ def test_discovered_gap_hint_matches_registry_and_never_publishes_a_lead(
             )
             _audit(conn, checked["entity_id"], "discovery.gap_query_checked", legacy)
         assert gap_candidates.discover(*args, query_limit=0) == hints
+        # Newly admitted source rows change the cohort hash, not the age of an
+        # already captured query. Even old zero-match checks can now find a row.
+        fields = dict(
+            conn.execute(
+                "SELECT fields FROM source_records WHERE id=%s", (packet.source_record_id,)
+            ).fetchone()["fields"]
+        )
+        fields["normalized"] = dict(fields["normalized"], city="New Town", region="ON")
+        conn.execute(
+            "UPDATE source_records SET fields=%s WHERE id=%s",
+            (Jsonb(fields), packet.source_record_id),
+        )
+        for checked in checks:
+            legacy = dict(checked["payload"], business_ids=[])
+            _audit(conn, checked["entity_id"], "discovery.gap_query_checked", legacy)
+        assert gap_candidates.discover(*args, query_limit=0) == hints
         assert calls == list(gap_candidates.QUERIES)
         assert (
             conn.execute(

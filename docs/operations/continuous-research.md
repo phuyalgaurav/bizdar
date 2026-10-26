@@ -105,6 +105,10 @@ and least recently researched businesses. Within each priority band, intake
 interleaves registry-supplied websites with phone/search candidates. Refill
 accounts for both lanes already occupying the bounded queue, so waiting searches
 cannot consume every new slot while direct website checks remain untouched.
+The controller may retain two bounded batches (at most 100 pending/running jobs)
+so newly acquired businesses can enter research while an older batch waits.
+This adds no active workers and preserves old attempts, reservations and retry
+deadlines. The direct intake API retains its original one-batch default.
 Previously unresolved zero-capture records retain preference only within the
 revisit band; they cannot outrank never-checked businesses. An expired placeholder capture cannot
 reuse its longer-lived identity to avoid making a real new website capture.
@@ -116,7 +120,11 @@ cities or the bounded Ontario-postal address shape choose search scopes only;
 they do not assert location or qualify a lead. Completed scopes are skipped until
 the original response expires, and live hints remain queued across batches.
 An unchanged registry capture or identity-check progress does not restart the
-rotation. Missing city information does not prevent ordinary research. Only
+rotation. The original query age also survives a changed source cohort: fresh retained
+responses, including former zero-match responses, are re-matched against current
+registry phone indexes. Towns with unassessed records get scope priority; the
+reviewed plant registry supplies a meat-business scope. Missing city information
+does not prevent ordinary research. Only
 an unambiguous registry name and full-phone match gets queue priority. The snippet
 does not qualify a lead: the worker still captures the scoped directory field and
 checks the complete business-specific search. Queries use the same SearXNG cache,
@@ -250,8 +258,10 @@ and malformed rows are quarantined. Bailiff appointments may explicitly declare
 no expiry; an issued licence needs a valid expiry date. Individual-person files
 are rejected before download. The recipe binds its evaluation date for replay;
 research and current identity checks also reject licences that have since expired.
-No missing registry field alone establishes a website gap. The Ontario licence
-catalogue query is first in a new metadata cycle, ahead of broad catalogues.
+No missing registry field alone establishes a website gap. Reviewed Ontario
+registry queries precede broad catalogue searches in a new metadata cycle.
+An unstarted cycle gets its first probe before retained metadata replay, keeping
+newly configured sources moving while preserving the replay backlog.
 The reviewed website column also contains bare hostnames. A versioned binding
 adds HTTPS to those candidates and retains the exact source declaration; public
 host validation and owned-site corroboration still apply. Older bindings retain

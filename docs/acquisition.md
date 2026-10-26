@@ -14,6 +14,15 @@ source. The current direct Belfast catalog identifies Belfast City Council as
 publisher; its rule is distinct from the older UK catalog's OpenDataNI record.
 Both require the declared OGL licence and the approved distribution origin.
 
+The licensed-meat-plant rule additionally restricts approval to the complete
+Ontario registry CSV URL; its overlapping animal/subset exports are not separate
+business inventories. The reviewed Windows-1252 bilingual schema uses mapping v5,
+preserves plant IDs/public phone fields, and derives Canada only from Ontario
+province, a valid Ontario postal code and Canadian source coverage. Missing or
+contradictory country evidence is quarantined. A missing website column makes no
+absence claim. Older mapping recipes keep their original serialized shape and
+country-derivation rules.
+
 `bizdar discover` runs the coordinator in
 [pipeline.py](../src/bizdar/discovery/pipeline.py):
 

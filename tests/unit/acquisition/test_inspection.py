@@ -1,4 +1,6 @@
 import copy
+import hashlib
+import json
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -8,6 +10,21 @@ from bizdar.discovery.inspect import inspect_run
 from bizdar.discovery.preview import canonical
 
 NOW = datetime(2026, 10, 20, 12, tzinfo=UTC)
+
+
+@pytest.mark.parametrize("allowed", [True, False])
+def test_scoped_distribution_url_is_rechecked_by_the_consumer(captured_preview, allowed):
+    original, policy_bytes, store = captured_preview
+    run = copy.deepcopy(original)
+    policy = json.loads(policy_bytes)
+    source = run["results"][0]["admission"]["candidate"]["distribution_url"]
+    policy["rules"][0]["distribution_urls"] = [
+        source if allowed else source.replace("establishments", "other")
+    ]
+    policy_bytes = canonical(policy)
+    run["policy_sha256"] = hashlib.sha256(policy_bytes).hexdigest()
+    checked = inspect_run(canonical(run), policy_bytes, store, now=NOW)
+    assert (checked["results"][0]["status"] == "preview_validated") is allowed
 
 
 def test_inspection_stages_replayable_sample_records_with_full_lineage(captured_preview):

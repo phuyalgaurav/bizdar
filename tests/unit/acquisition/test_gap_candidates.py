@@ -38,6 +38,29 @@ def test_exact_explicit_field_name_and_full_phone_choose_only_registry_records(c
     assert match_candidates([record], [hit]) == {record["record_id"]: hit["url"]}
 
 
+def test_full_phone_lookup_scales_with_registry_plus_hits_not_their_product(
+    candidates, monkeypatch
+):
+    from bizdar.discovery import gap_candidates
+
+    row, hit = candidates
+    records = [row] + [
+        dict(row, record_id=uuid4(), fields={"normalized": {"business_phone": f"416{i:07d}"}})
+        for i in range(500)
+    ]
+    original = gap_candidates.normalized_phone
+    calls = 0
+
+    def counted(*args):
+        nonlocal calls
+        calls += 1
+        return original(*args)
+
+    monkeypatch.setattr(gap_candidates, "normalized_phone", counted)
+    assert match_candidates(records, [hit] * 20) == {row["record_id"]: hit["url"]}
+    assert calls <= len(records) + 40
+
+
 @pytest.mark.parametrize(
     "case",
     [

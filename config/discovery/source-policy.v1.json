@@ -72,6 +72,24 @@
       "policy_evidence_url": "https://www.ontario.ca/page/open-government-licence-ontario",
       "valid_until": "2027-01-20T00:00:00Z",
       "attribution_notice": "Contains information licensed under the Open Government Licence - Ontario. Source: Select Licence and Registration Data, business distributions only. Research only; personal information and third-party rights are excluded. Licence status does not establish trading, website absence or permission to contact."
+    },
+    {
+      "id": "ontario-licensed-meat-plants-ogl-research-2026-10",
+      "catalog_origin": "https://data.ontario.ca",
+      "publisher": "Agriculture, Food and Rural Affairs",
+      "license_ids": [
+        "OGL-ON-1.0"
+      ],
+      "distribution_origins": [
+        "https://data.ontario.ca"
+      ],
+      "distribution_urls": [
+        "https://data.ontario.ca/dataset/a763088c-018d-48b7-bf47-3027a8c725b8/resource/ee6d559a-78de-40e6-b2ba-ad3c4a674b96/download/1._all_meat_plants.csv"
+      ],
+      "policy_evidence_url": "https://www.ontario.ca/page/open-government-licence-ontario",
+      "valid_until": "2027-01-20T00:00:00Z",
+      "legacy_text_encoding": "cp1252",
+      "attribution_notice": "Contains information licensed under the Open Government Licence - Ontario. Source: provincially licensed meat plants, complete registry distribution only. Business establishment names and public business contacts are used for research; personal information and third-party rights are excluded. A licensed plant listing establishes neither website absence, buying intent nor permission to contact."
     }
   ]
 }

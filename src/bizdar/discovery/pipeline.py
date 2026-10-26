@@ -159,7 +159,7 @@ def catalog_checkpoints(
             (root / "config/discovery/source-policy.v1.json").read_bytes()
         ).hexdigest()
     )
-    _stage(
+    enqueued, _, _ = _stage(
         binary,
         root,
         environment,
@@ -174,6 +174,17 @@ def catalog_checkpoints(
             "--enqueue-catalog-cycle",
         ],
     )
+    # A new refresh/configuration cycle gets its first probe before retained
+    # metadata is replayed under a changed policy. Old preview work stays queued.
+    fresh_job = enqueued.get("job_id")
+    fresh_pending = bool(
+        fresh_job
+        and conn.execute(
+            "SELECT 1 FROM jobs WHERE id=%s AND job_type='catalog_search' "
+            "AND mission_id=%s AND status='pending' AND available_at<=clock_timestamp()",
+            (fresh_job, mission_id),
+        ).fetchone()
+    )
 
     def pending_previews():
         return conn.execute(
@@ -186,12 +197,19 @@ def catalog_checkpoints(
             "AND j.status='succeeded' AND j.mission_id=%s AND NOT EXISTS "
             "(SELECT 1 FROM audit_events a WHERE a.action='discovery.catalog_preview_enqueued' "
             "AND a.entity_id=j.id AND a.payload->>'source_policy_sha256'=%s) "
-            "ORDER BY progress.recorded_at NULLS FIRST,j.completed_at,j.id LIMIT %s",
-            (source_policy_sha256, mission_id, source_policy_sha256, count),
+            "ORDER BY (j.id=%s::uuid) DESC NULLS LAST,"
+            "progress.recorded_at NULLS FIRST,j.completed_at,j.id LIMIT %s",
+            (
+                source_policy_sha256,
+                mission_id,
+                source_policy_sha256,
+                fresh_job if fresh_pending else None,
+                count,
+            ),
         ).fetchall()
 
     rows, code = pending_previews(), 0
-    if not rows or all(row["progress"] is not None for row in rows):
+    if fresh_pending or not rows or all(row["progress"] is not None for row in rows):
         _, _, code = _stage(
             binary,
             root,

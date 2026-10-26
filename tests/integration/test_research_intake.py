@@ -52,6 +52,37 @@ def test_intake_interleaves_direct_sites_with_search_jobs(database, intake):
         assert enqueue_research(conn, intake, "a" * 64, ["CA"], 4) == []
 
 
+def test_bounded_buffer_admits_fresh_work_while_old_searches_wait(database, intake):
+    with database.connect() as conn:
+        old = enqueue_research(conn, intake, "a" * 64, ["CA"], 4)
+        queue = JobQueue(conn)
+        for _ in old:
+            claim = queue.claim("buffer-test", lease_seconds=60, job_types=["identity_resolve"])
+            queue.fail(
+                claim.job_id,
+                claim.lease_token,
+                kind="search_egress_cooldown",
+                retryable=True,
+                available_at=datetime.now(UTC) + timedelta(minutes=30),
+            )
+        before = conn.execute(
+            "SELECT id,attempt_count,available_at FROM jobs WHERE id=ANY(%s::uuid[]) ORDER BY id",
+            (old,),
+        ).fetchall()
+        fresh = enqueue_research(conn, intake, "a" * 64, ["CA"], 4, queue_capacity=8)
+        assert len(fresh) == 4
+        assert enqueue_research(conn, intake, "a" * 64, ["CA"], 4, queue_capacity=8) == []
+        assert queue.claim("new-business", job_types=["identity_resolve"]).job_id in fresh
+        assert (
+            conn.execute(
+                "SELECT id,attempt_count,available_at FROM jobs "
+                "WHERE id=ANY(%s::uuid[]) ORDER BY id",
+                (old,),
+            ).fetchall()
+            == before
+        )
+
+
 def test_never_checked_businesses_outrank_repeated_unresolved_work(database, intake):
     with database.connect() as conn:
         previous = conn.execute(
