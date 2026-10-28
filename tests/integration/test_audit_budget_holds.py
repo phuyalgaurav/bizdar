@@ -5,14 +5,14 @@ from test_daily_delivery import publish
 from test_daily_delivery import repair_prospects as repair_prospects
 
 from bizdar.discovery import site_audit
-from bizdar.discovery.pipeline import daily_budget
+from bizdar.discovery.pipeline import AcquisitionReportUnavailable, daily_budget
 from bizdar.platform.config import load_config
 from tests.support.paths import ROOT
 
 pytestmark = pytest.mark.integration
 
 
-@pytest.mark.parametrize("budget_held", [True, False])
+@pytest.mark.parametrize("case", ["budget_held", "unadmitted", "report_unavailable"])
 def test_unfunded_or_unadmitted_audit_cannot_replace_previous_current_proof(
     database,
     runtime_roles,
@@ -20,8 +20,9 @@ def test_unfunded_or_unadmitted_audit_cannot_replace_previous_current_proof(
     acquisition_binary,
     tmp_path,
     monkeypatch,
-    budget_held,
+    case,
 ):
+    budget_held = case == "budget_held"
     store, entries = repair_prospects
     with runtime_roles.connect("worker") as worker:
         for entry in entries[:3]:
@@ -53,6 +54,8 @@ def test_unfunded_or_unadmitted_audit_cannot_replace_previous_current_proof(
         calls.append(1)
         if budget_held:
             pytest.fail("budget hold dispatched a request")
+        if case == "report_unavailable":
+            raise AcquisitionReportUnavailable("web-0 did not return an acquisition report")
         return {"status": "failed", "capture": {"capture": {"hops": []}}}, None
 
     monkeypatch.setattr(site_audit, "capture_site", unfunded)

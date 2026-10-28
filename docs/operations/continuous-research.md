@@ -131,6 +131,11 @@ all raw results still undergo the company-site counterevidence checks. If the
 second provider is held, the fenced job retains its directory capture and retries
 at that provider's real deadline, without refetching or renewing the listing.
 Partial results and a missing provider remain ineligible. Resource holds propagate.
+If a capture process returns no usable acquisition report, only that identity job
+retries; other ready businesses continue. Uncertain reservations stay charged.
+Audits retain the previous proof and record an unavailable report as a transport
+hold, never a new website fault or an expiry renewal. Unexpected programming
+errors still hold the controller rather than becoming negative evidence.
 Previously unresolved zero-capture records retain preference only within the
 revisit band; they cannot outrank never-checked businesses. An expired placeholder capture cannot
 reuse its longer-lived identity to avoid making a real new website capture.

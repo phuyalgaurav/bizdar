@@ -28,6 +28,10 @@ from bizdar.platform.services import service_environment
 NAMESPACE = UUID("7946169a-5ca8-4fbc-830b-3814a6f7a7f9")
 
 
+class AcquisitionReportUnavailable(RuntimeError):
+    """A capture process returned no usable report; transport outcome is unknown."""
+
+
 def daily_budget(conn, scope: str, limits, *, at: datetime | None = None) -> UUID:
     """Reuse committed allowance on restarts, including uncertain transfers."""
     at = at or datetime.now(UTC)
@@ -130,7 +134,9 @@ def _stage(binary, root, environment, folder, name, arguments):
         report = json.loads(result.stdout)
     except (ValueError, UnicodeError):
         # Subprocess diagnostics can contain database credentials. Do not echo them.
-        raise RuntimeError(f"{name} did not return an acquisition report") from None
+        raise AcquisitionReportUnavailable(f"{name} did not return an acquisition report") from None
+    if not isinstance(report, dict):
+        raise AcquisitionReportUnavailable(f"{name} did not return an acquisition report")
     path = folder / f"{name}.json"
     path.write_bytes(canonical(report))
     path.chmod(0o600)
