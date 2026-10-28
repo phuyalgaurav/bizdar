@@ -1428,6 +1428,52 @@ in `data/acceptance/runtime-hold-watch-2026-10-29/`. Diagnostic work is outside 
 measured window and is not credited as benchmark output. No Tavily, API account,
 key or paid provider was used.
 
+## 2026-10-29 01:23:57 NPT, IFM/K2-Type-0.9B, 8e065fdbf1c7e7edcd4c2d592103b9c1c22f136e
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no independent held-out labels; 2 historical working-site negatives stayed excluded | 91.273 s; 3 completed identity jobs; 0 new businesses and 0 new distinct qualified leads | N/A — 0 K2-ranked entries; no independent ordered relevance labels |
+
+**Result: failed the new-lead bar; controller deadline interrupted.** Protocol
+`live-capture-selection-v29` used a clean main checkout, deep mode, a configured
+16 GiB/eight-worker limit and warm local services/caches. The controller reached
+its 90 s allocation and exited gracefully after termination at 90.139 s. Its final
+application state was `stopped`; the zero exit does not establish a completed
+cycle. Snapshots and final model health brought the measured window to 91.273 s.
+
+Charles Quality Meats, Cease Bailiff Services and Uncle Jim's Meat Market finished
+unresolved. None became a lead. Ten assessment jobs completed: nine retained
+unknown model responses and one was held from inference for unsupported language.
+Total model attempts are N/A because no final intelligence aggregate was emitted.
+Four rank snapshots were empty; business/source counts, predictions and ranked
+entries were unchanged. Seven gap-query checks were recorded. Five historical
+unlaunched-homepage reviews remained current at both snapshots.
+
+The log records 575 local search-stage attempts and 13 web-stage attempts, while
+SQL usage increased by 15 conservatively committed requests and 12,557,537 bytes
+across acquisition. Local stage attempts are not successful upstream queries or
+wire-traffic measurements. This identifies repeated dispatch into provider holds
+as another performance issue. Usage, provider deadlines and original evidence
+age were kept. Differences from v28 are not a paired speed or accuracy comparison.
+
+The tested change prioritizes business-bound website candidates, skips reviewed
+publisher profile paths, and stops untrusted contact-page expansion without a
+matching ownership declaration. Generic-title fallback sites can still reach a
+contact page when they name the owner; all raw results remain counterevidence.
+The unit/SQL cases verify those paths, but this run demonstrates no useful live
+lead-yield improvement. Its inputs differed from the earlier Belle Vallee/Blue Jay
+examples. Offline primary-report replay was not a complete worker replay and is
+not counted as measured savings.
+
+Pump Shop and Graf stayed excluded under the unchanged historical negative
+manifest; they are not a held-out accuracy sample. Background research was
+restored and verified with a fresh heartbeat, 16 GiB/eight workers and login
+startup enabled; local services were ready. Validation: 845 unit tests, Go checks,
+34 shared fixtures, 381 disposable PostgreSQL tests with 17 explicit opt-in skips,
+docs and source/wheel builds; the wheel contains the new selector. Private receipts:
+`data/benchmarks/2026-10-29-capture-selection-100s/`. No Tavily, external search
+account, API key or paid provider was used.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
@@ -1451,7 +1497,7 @@ GET /api/discovery in both timed snapshots. Preserve its evidence_review priorit
 manifest, original proof references/expiry and snapshot SHA-256. Report these
 research positions separately from saved K2 rank entries; they are not empirical
 relevance accuracy. Repeat the current
-live-capture-retries-v28 protocol with a 16 GiB budget and eight I/O workers:
+live-capture-selection-v29 protocol with a 16 GiB budget and eight I/O workers:
 Run daily run --businesses 50 --batches 8 --ram-gb 16 --workers 8 (90 s maximum).
 Use the production controller's discovery, research, audit, delivery, model
 assessment and rank-publication handoffs. Report which stages actually ran.
@@ -1476,7 +1522,9 @@ attempted model requests. An empty published list is zero ranked businesses.
 Track whether newly acquired businesses actually reached each downstream stage;
 processing previously retained businesses does not prove a new-cohort full cycle.
 Disclose protocol and batch-size changes when comparing entries. Report selected
-search engines and provider holds. Snapshot durable domain page counters before
+search engines and provider holds. Count local stage attempts separately from
+funded upstream dispatch and cache replay; a spawned local process is not a lead
+or a completed network query. Snapshot durable domain page counters before
 and after (ceiling, reserved count and UTC refresh). Honor the configured deep
 50-page maximum through normal 8/20/50 promotion; never reset those counters. Single-provider discovery can corroborate a
 positive site, but cannot qualify absence alone. Presence v7 and directory proof
