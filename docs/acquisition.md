@@ -133,6 +133,13 @@ uses the retained business-profile URL/template, never that failed HTTP response
 Embedded company links remain counterevidence, including links in matching
 association snippets. Directory proof v3 uses presence v6; proof v2 keeps presence
 v5 and proof v1 keeps presence v3. Old findings never gain new publisher coverage.
+Presence v7 keeps v6's publisher membership and permits complete, separately
+captured Brave/DuckDuckGo responses for the same query. Directory proof v4 binds
+both immutable reports and body paths, replays each original reservation, and
+expires at the earliest original capture. The worker retains a scoped directory
+capture while waiting at the other provider's actual cooldown deadline. One
+provider, partial results, stale evidence or a possible company site still cannot
+qualify an absence finding; no combined response or timestamp is synthesized.
 
 Publication replays source fields, identity revision, artifact bytes, current
 source policy, suppression, and lease state. A stale worker cannot turn a

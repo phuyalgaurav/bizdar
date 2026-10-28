@@ -800,6 +800,224 @@ def test_scoped_profile_admission_replays_sql_and_keeps_old_policy_membership(
     if not counterevidence:
         assert (
             current_reviews(conn, store, root, artifact_root)[0]["version"]
-            == "explicit-directory-website-gap-v3"
+            == "explicit-directory-website-gap-v4"
+        )
+        assert (
+            derive(
+                conn,
+                store,
+                root,
+                binary,
+                artifact_root,
+                folder,
+                current,
+                policy_version="explicit-directory-website-gap-v3",
+            )
+            is not None
         )
     assert conn.execute("SELECT * FROM resource_budgets ORDER BY id").fetchall() == before
+
+
+def independent_search(candidate, engine, *, seconds_old=0, query=None, counterevidence=False):
+    from bizdar.contracts.jobs import BudgetReservation
+    from bizdar.platform.budgets import BudgetLedger
+
+    conn, store, _, _, _, _, _, context, request, template = candidate
+    root, binary, artifact_root, folder = context
+    budget = conn.execute(
+        "SELECT budget_id FROM budget_reservations WHERE id=%s", (template["reservation_id"],)
+    ).fetchone()["budget_id"]
+    conn.execute("UPDATE resource_budgets SET max_bytes=134217728 WHERE id=%s", (budget,))
+    request = dict(request, engines=[engine], query=query or request["query"])
+    original = store.put(io.BytesIO(canonical(request)), max_bytes=4096)
+    results = [dict(hit, content="519-217-2389") for hit in template["candidates"]]
+    if counterevidence:
+        results.append({"url": "https://synthetic.example.com/", "title": "Synthetic Cafe"})
+    raw = store.put(
+        io.BytesIO(canonical({"results": results, "unresponsive_engines": []})), max_bytes=4096
+    )
+    reservation = BudgetReservation(
+        schema_version="1.0",
+        reservation_id=uuid4(),
+        budget_id=budget,
+        request_allowance=1,
+        byte_allowance=10 << 20,
+        accounting="conservative",
+        extensions={
+            "acquisition.kind": "metasearch",
+            "acquisition.engines": [engine],
+            "acquisition.upstream_wire_bytes_known": False,
+        },
+    )
+    ledger = BudgetLedger(conn)
+    ledger.reserve(reservation)
+    ledger.settle(reservation.reservation_id, requests_used=1, bytes_used=10 << 20)
+    report = dict(
+        template,
+        input_ref=original.ref,
+        reservation_id=str(reservation.reservation_id),
+        artifact={"sha256": raw.sha256, "byte_count": raw.byte_count},
+        captured_at=(datetime.now(UTC).replace(microsecond=123456) - timedelta(seconds=seconds_old))
+        .isoformat()
+        .replace("+00:00", "Z"),
+        candidates=[{"url": hit["url"], "title": hit["title"]} for hit in results],
+        conservative_requests=1,
+        conservative_bytes=10 << 20,
+    )
+    retain_search(conn, store, root, binary, artifact_root, folder, request, report)
+    return {"request": request, "report": report}
+
+
+@pytest.mark.parametrize(
+    "case", ["valid", "missing", "duplicate", "counterevidence", "unfunded", "wrong_query"]
+)
+def test_directory_gap_replays_independent_provider_lineage_and_original_expiry(
+    database, directory_candidate, monkeypatch, case
+):
+    from bizdar.discovery.directory_presence import derive, head
+    from bizdar.recovery.snapshots import references
+
+    conn, store, claim, packet, row, result, artifact, context, *_ = directory_candidate
+    root, binary, artifact_root, folder = context
+    first = independent_search(directory_candidate, "brave", seconds_old=30)
+    second = independent_search(
+        directory_candidate,
+        "duckduckgo",
+        query=first["request"]["query"] + " elsewhere" if case == "wrong_query" else None,
+        counterevidence=case == "counterevidence",
+    )
+    items = [first, second]
+    if case == "valid":
+        from bizdar.discovery import research
+
+        def cached_second(*args):
+            assert args[6] == second["request"]
+            return second["report"], True
+
+        monkeypatch.setattr(research, "search_query", cached_second)
+        items = research.complete_directory_search(
+            conn,
+            store,
+            root,
+            binary,
+            {"BIZDAR_RESEARCH_ARTIFACTS": str(artifact_root)},
+            folder,
+            uuid4(),
+            row["business_id"],
+            claim,
+            artifact,
+            first["request"],
+            first["report"],
+        )
+        assert items == [first, second]
+    if case == "missing":
+        items = [first]
+    elif case == "duplicate":
+        items = [first, first]
+    elif case == "unfunded":
+        second["report"]["reservation_id"] = str(uuid4())
+    result.update(
+        search_ref=first["report"]["artifact"],
+        search_input_ref=first["report"]["input_ref"],
+        directory_searches=items,
+    )
+    before = conn.execute("SELECT * FROM resource_budgets ORDER BY id").fetchall()
+    published = publish_identity(
+        conn, store, claim, packet, row, result, [artifact], presence_context=context
+    )
+    assert bool(published.get("directory_website_gap")) is (case == "valid")
+    current = head(conn, row["business_id"])
+    if case == "valid":
+        proof = current_reviews(conn, store, root, artifact_root)[0]
+        assert proof["version"] == "explicit-directory-website-gap-v4"
+        assert datetime.fromisoformat(proof["valid_until"]) == datetime.fromisoformat(
+            first["report"]["captured_at"]
+        ) + timedelta(days=1)
+        assert {item["report"]["artifact"]["sha256"] for item in items} <= references(proof)
+        assert (
+            derive(
+                conn,
+                store,
+                root,
+                binary,
+                artifact_root,
+                folder,
+                current,
+                policy_version="explicit-directory-website-gap-v3",
+            )
+            is None
+        )
+        data = WorkbenchData(
+            database.dsn, database.dsn, artifact_root, source_root=root
+        ).discovery()
+        assert data["directory_website_gap_count"] == data["qualified_count"] == 1
+        assert data["prospects"][0]["business_id"] == str(row["business_id"])
+    else:
+        assert current_reviews(conn, store, root, artifact_root) == []
+    assert conn.execute("SELECT * FROM resource_budgets ORDER BY id").fetchall() == before
+
+
+def test_held_directory_countersearch_retains_capture_and_fenced_retry_deadline(
+    directory_candidate, monkeypatch
+):
+    from bizdar.discovery import research
+    from bizdar.discovery.directory_presence import artifact_row
+
+    conn, store, claim, _, row, _, artifact, context, *_ = directory_candidate
+    root, binary, artifact_root, folder = context
+    first = independent_search(directory_candidate, "brave")
+    deadline = datetime.now(UTC) + timedelta(minutes=17)
+    calls = []
+
+    def held(*args):
+        calls.append(args[6])
+        return {"status": "deferred", "available_at": deadline.isoformat()}, False
+
+    monkeypatch.setattr(research, "search_query", held)
+    before = conn.execute("SELECT * FROM resource_budgets ORDER BY id").fetchall()
+    outcome = research.complete_directory_search(
+        conn,
+        store,
+        root,
+        binary,
+        {"BIZDAR_RESEARCH_ARTIFACTS": str(artifact_root)},
+        folder,
+        uuid4(),
+        row["business_id"],
+        claim,
+        artifact,
+        first["request"],
+        first["report"],
+    )
+    assert outcome == {"outcome": "deferred", "available_at": deadline.isoformat()}
+    job = conn.execute(
+        "SELECT status,available_at FROM jobs WHERE id=%s", (claim.job_id,)
+    ).fetchone()
+    assert job["status"] == "pending" and job["available_at"] == deadline
+    assert artifact_row(conn, artifact.artifact_id) == artifact
+    assert calls == [dict(first["request"], engines=["duckduckgo"])]
+    assert conn.execute("SELECT * FROM resource_budgets ORDER BY id").fetchall() == before
+    assert (
+        conn.execute(
+            "SELECT count(*) n FROM audit_events WHERE entity_id=%s "
+            "AND action='discovery.identity_checked'",
+            (row["business_id"],),
+        ).fetchone()["n"]
+        == 0
+    )
+    with pytest.raises(psycopg.DatabaseError, match="lease is no longer current"):
+        research.complete_directory_search(
+            conn,
+            store,
+            root,
+            binary,
+            {"BIZDAR_RESEARCH_ARTIFACTS": str(artifact_root)},
+            folder,
+            uuid4(),
+            row["business_id"],
+            claim,
+            artifact,
+            first["request"],
+            first["report"],
+        )
+    assert len(calls) == 1

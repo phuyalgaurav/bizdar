@@ -124,9 +124,13 @@ Brave separately through the same Go admission and accounting path. The selected
 request and engines remain in the immutable search lineage. If both are held,
 discovery is rescheduled for the earlier provider deadline; each provider's actual
 gate remains authoritative. A single-provider response may find a site for normal
-name/phone corroboration, but cannot establish website absence or qualify the
-explicit-directory gap path. Those paths still require the complete two-provider
-counter-search. Resource holds propagate, and fallback never renews cached age.
+name/phone corroboration; it cannot establish website absence by itself. Directory
+proof v4 can use separately funded, complete Brave and DuckDuckGo captures of the
+same business query. Each original response must remain fresh and pass replay;
+all raw results still undergo the company-site counterevidence checks. If the
+second provider is held, the fenced job retains its directory capture and retries
+at that provider's real deadline, without refetching or renewing the listing.
+Partial results and a missing provider remain ineligible. Resource holds propagate.
 Previously unresolved zero-capture records retain preference only within the
 revisit band; they cannot outrank never-checked businesses. An expired placeholder capture cannot
 reuse its longer-lived identity to avoid making a real new website capture.
