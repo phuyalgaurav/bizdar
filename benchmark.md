@@ -1384,6 +1384,50 @@ run in `data/acceptance/runtime-hold-2026-10-29/` did not reproduce the RuntimeE
 before its 90 s stop; it is not credited to this benchmark and does not establish
 that the controller hold is fixed.
 
+## 2026-10-29 00:47:53 NPT, IFM/K2-Type-0.9B, 021a4c6cf91a7ab743e0ec8063c23f1eefa66a1f
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no independent held-out labels; 2 historical working-site negatives stayed excluded | 91.313 s; 4 completed identity jobs; 0 new businesses and 0 new distinct qualified leads | N/A — 0 K2-ranked entries; no independent ordered relevance labels |
+
+**Result: failed the new-lead bar; controller deadline interrupted.** Protocol
+`live-capture-retries-v28` used a clean main checkout, deep mode, a configured
+16 GiB/eight-worker limit and warm local services/caches. The controller remained
+active until its 90 s allocation; bounded cleanup required killing its owned
+process group, exit -9. Baseline, final snapshot persistence and final model
+health brought the measured window to 91.313 s. There was no final application
+aggregate, so this is not a completed eight-batch cycle or a paired speedup.
+
+Four identity jobs completed: Hammers Well Drilling was corroborated against its
+working website; Belle Vallee, Blue Jay Wholesale and Uncle Jim's Meat Market
+remained unresolved. None was a new lead. One retry outcome was logged while
+other research continued. Eight newly completed assessments retained model
+responses, all unknown; total inference attempts are N/A because the interrupted
+controller emitted no final aggregate. Four ranking snapshots were empty, with
+zero new predictions or ranked entries. Seven gap-query checks were recorded.
+Five historical unlaunched-homepage reviews remained current at both snapshots.
+Committed usage increased by 44 requests and 15,978,947 conservatively accounted
+bytes; original usage, host holds and domain counters were not reset.
+
+The live trace preceding this fix identified an unavailable acquisition report
+escaping its identity worker and halting the whole batch. The new typed failure
+retries that job while preserving uncertain charges; audits retain earlier proof
+without turning missing reports into faults. Regression tests verify this path.
+This timed run still establishes no useful lead yield. Its captured work includes
+unnecessary directory About/Contact pages and unrelated company sites, which need
+capture-admission improvements without discarding website counterevidence.
+
+Pump Shop and Graf remained excluded under the unchanged two-case historical
+negative manifest; those cases are not held-out accuracy. Background research was
+restored and verified running with a fresh heartbeat, 16 GiB/eight workers and
+login startup enabled; local services were ready. Validation: 825 unit tests,
+Go tests/checks, 34 shared fixtures, 379 disposable PostgreSQL tests with 17 explicit
+opt-in skips, documentation checks and source/wheel builds. Private receipts:
+`data/benchmarks/2026-10-29-capture-retries-100s/`; the reproduced pre-fix trace is
+in `data/acceptance/runtime-hold-watch-2026-10-29/`. Diagnostic work is outside the
+measured window and is not credited as benchmark output. No Tavily, API account,
+key or paid provider was used.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
@@ -1407,7 +1451,7 @@ GET /api/discovery in both timed snapshots. Preserve its evidence_review priorit
 manifest, original proof references/expiry and snapshot SHA-256. Report these
 research positions separately from saved K2 rank entries; they are not empirical
 relevance accuracy. Repeat the current
-live-independent-coverage-v27 protocol with a 16 GiB budget and eight I/O workers:
+live-capture-retries-v28 protocol with a 16 GiB budget and eight I/O workers:
 Run daily run --businesses 50 --batches 8 --ram-gb 16 --workers 8 (90 s maximum).
 Use the production controller's discovery, research, audit, delivery, model
 assessment and rank-publication handoffs. Report which stages actually ran.
