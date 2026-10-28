@@ -131,6 +131,12 @@ all raw results still undergo the company-site counterevidence checks. If the
 second provider is held, the fenced job retains its directory capture and retries
 at that provider's real deadline, without refetching or renewing the listing.
 Partial results and a missing provider remain ineligible. Resource holds propagate.
+Workers remember explicit Go host-cooldown reports in a bounded process-local
+cache, scoped to the egress state directory, search origin and provider set.
+They check retained query results first; otherwise a known hold avoids another
+process launch until its original deadline. These scheduling hints contain no
+business evidence, never extend a deadline, and clear on restart. Actual requests
+still pass Go admission and the shared ledger.
 If a capture process returns no usable acquisition report, only that identity job
 retries; other ready businesses continue. Uncertain reservations stay charged.
 Audits retain the previous proof and record an unavailable report as a transport

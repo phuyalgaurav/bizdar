@@ -40,6 +40,7 @@ from bizdar.discovery.pipeline import (
     daily_budget,
 )
 from bizdar.discovery.preview import canonical, strict_json
+from bizdar.discovery.search_cooldown import SEARCH_COOLDOWNS
 from bizdar.features.worker import _LeaseRenewal
 from bizdar.platform.artifacts import ArtifactStore
 from bizdar.platform.config import load_config
@@ -81,6 +82,7 @@ def recipe(root: Path, binary: Path) -> str:
                         "src/bizdar/discovery/directory_presence.py",
                         "src/bizdar/discovery/research.py",
                         "src/bizdar/discovery/search_cache.py",
+                        "src/bizdar/discovery/search_cooldown.py",
                         "src/bizdar/discovery/capture_selection.py",
                         "src/bizdar/platform/search_limits.py",
                         "src/bizdar/discovery/budget_gate.py",
@@ -586,6 +588,9 @@ def search_query(
     )
     if cached is not None:
         return cached, True
+    deferred = SEARCH_COOLDOWNS.deferred(root, environment, request)
+    if deferred is not None:
+        return deferred, False
     path = folder / f"{label}-input.json"
     path.write_bytes(canonical(request))
     path.chmod(0o600)
@@ -612,6 +617,7 @@ def search_query(
         ],
     )
     if report.get("status") == "deferred":
+        SEARCH_COOLDOWNS.remember(root, environment, request, report)
         return report, False
     if report.get("status") != "captured":
         raise OSError("search unavailable")
