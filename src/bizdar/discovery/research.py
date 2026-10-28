@@ -30,7 +30,14 @@ from bizdar.discovery.identity import (
     trading_names,
     verify_site_identity,
 )
-from bizdar.discovery.pipeline import NAMESPACE, _audit, _stage, crawler_binary, daily_budget
+from bizdar.discovery.pipeline import (
+    NAMESPACE,
+    AcquisitionReportUnavailable,
+    _audit,
+    _stage,
+    crawler_binary,
+    daily_budget,
+)
 from bizdar.discovery.preview import canonical, strict_json
 from bizdar.features.worker import _LeaseRenewal
 from bizdar.platform.artifacts import ArtifactStore
@@ -1071,8 +1078,10 @@ def research_once(dsn, root, binary, environment, store, budget, recipe_sha256):
             }
         except StaleLeaseError:
             raise
-        except (ValueError, OSError, psycopg.DatabaseError) as error:
-            transient = isinstance(error, (OSError, psycopg.OperationalError))
+        except (ValueError, OSError, psycopg.DatabaseError, AcquisitionReportUnavailable) as error:
+            transient = isinstance(
+                error, (OSError, psycopg.OperationalError, AcquisitionReportUnavailable)
+            )
             queue.fail(
                 claim.job_id,
                 claim.lease_token,

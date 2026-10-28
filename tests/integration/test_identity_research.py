@@ -516,3 +516,116 @@ def test_elapsed_licence_expiry_blocks_identity_replay_and_new_research(
         with pytest.raises(ValueError, match="licence has expired"):
             registry_record(conn, packet.source_record_id)
         assert enqueue_research(conn, store, "b" * 64, ["CA"], 1) == []
+
+
+def test_unusable_capture_report_retries_one_job_and_keeps_other_research_ready(
+    database, ingest_snapshot, tmp_path, monkeypatch
+):
+    from bizdar.contracts.jobs import BudgetReservation
+    from bizdar.discovery import research as module
+    from bizdar.discovery.pipeline import AcquisitionReportUnavailable
+    from bizdar.platform.budgets import BudgetLedger
+
+    run, policy, store = ingest_snapshot
+    raw = (
+        b"business_name,business_id,country_code,business_phone\n"
+        b"Broken Cafe,001,CA,(519) 217-2389\n"
+        b"Synthetic Cafe,002,CA,(519) 217-2390\n"
+    )
+    saved = store.put(io.BytesIO(raw), max_bytes=4096)
+    run["results"][0]["capture"]["artifact"] = {
+        "sha256": saved.sha256,
+        "byte_count": saved.byte_count,
+    }
+    run["results"][0]["capture"]["hops"][0]["body_bytes"] = saved.byte_count
+    queued(database, (run, policy, store))
+    assert run_once(database.dsn, tmp_path / "artifacts", policy)["counts"]["new_businesses"] == 2
+    with database.connect() as conn:
+        assert len(enqueue_research(conn, store, "a" * 64, ["CA"], 2)) == 2
+        budget = daily_budget(
+            conn, "capture-report-retry", load_config(ROOT / "config/runtime.toml").limits
+        )
+    body = b'<meta property="og:site_name" content="Synthetic Cafe"><p>519-217-2390</p>'
+    saved = store.put(io.BytesIO(body), max_bytes=4096)
+    artifact = EvidenceArtifact(
+        artifact_id=uuid4(),
+        sha256=saved.sha256,
+        path=saved.path,
+        source_url="https://example.com/",
+        captured_at=datetime.now(UTC),
+        mime_type="text/html",
+        byte_count=saved.byte_count,
+    )
+    reservation_id = uuid4()
+
+    def searched(*args):
+        request = args[6]
+        bad = "broken cafe" in request["query"]
+        hits = [
+            {
+                "url": "https://broken.example.com/" if bad else "https://example.com/",
+                "title": "Broken Cafe" if bad else "Synthetic Cafe",
+            }
+        ]
+        raw = store.put(
+            io.BytesIO(canonical({"results": hits, "unresponsive_engines": []})), max_bytes=4096
+        )
+        return {
+            "status": "captured",
+            "candidates": hits,
+            "artifact": {"sha256": raw.sha256, "byte_count": raw.byte_count},
+            "input_ref": "urn:sha256:" + hashlib.sha256(canonical(request)).hexdigest(),
+            "unresponsive_engines": [],
+        }, False
+
+    def captured(*args):
+        if "broken.example.com" in args[4]:
+            # Simulate a dispatched capture whose response was lost. Its
+            # uncertain reservation must survive the job's retry transition.
+            with database.connect() as conn:
+                BudgetLedger(conn).reserve(
+                    BudgetReservation(
+                        schema_version="1.0",
+                        reservation_id=reservation_id,
+                        budget_id=budget,
+                        request_allowance=1,
+                        byte_allowance=(2 << 20) + 1,
+                        accounting="conservative",
+                        extensions={"acquisition.kind": "html"},
+                    )
+                )
+            raise AcquisitionReportUnavailable("web-0 did not return an acquisition report")
+        return {"status": "captured"}, artifact
+
+    monkeypatch.setattr(module, "search_query", searched)
+    monkeypatch.setattr(module, "capture_site", captured)
+    environment = {
+        "BIZDAR_RESEARCH_ARTIFACTS": str(tmp_path / "artifacts"),
+        "BIZDAR_SEARCH_ORIGIN": "http://127.0.0.1:8888",
+    }
+    first = research_once(database.dsn, ROOT, None, environment, store, budget, "a" * 64)
+    second = research_once(database.dsn, ROOT, None, environment, store, budget, "a" * 64)
+    assert first["outcome"] == "retry" and first["error_type"] == "AcquisitionReportUnavailable"
+    assert second["outcome"] == "verified"
+    with database.connect() as conn:
+        jobs = conn.execute(
+            "SELECT b.canonical_name,j.status,j.available_at FROM jobs j "
+            "JOIN businesses b ON b.id=j.entity_id WHERE j.job_type='identity_resolve' "
+            "ORDER BY b.canonical_name"
+        ).fetchall()
+        assert jobs[0]["status"] == "pending" and jobs[0]["available_at"] > datetime.now(UTC)
+        assert jobs[1]["status"] == "succeeded"
+        state = conn.execute(
+            "SELECT state FROM budget_reservations WHERE id=%s", (reservation_id,)
+        ).fetchone()["state"]
+        assert state == "held"
+        remaining = conn.execute(
+            "SELECT requests_committed,bytes_committed FROM resource_budgets WHERE id=%s", (budget,)
+        ).fetchone()
+        assert remaining == {"requests_committed": 1, "bytes_committed": (2 << 20) + 1}
+        assert (
+            conn.execute(
+                "SELECT count(*) n FROM audit_events WHERE action='discovery.identity_checked'"
+            ).fetchone()["n"]
+            == 1
+        )

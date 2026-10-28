@@ -20,7 +20,12 @@ from uuid import UUID, uuid4
 from bizdar.contracts.acquisition import EvidenceArtifact
 from bizdar.discovery.budget_gate import AcquisitionBudgetHeld, require_acquisition_budget
 from bizdar.discovery.identity import host, verify_site_identity
-from bizdar.discovery.pipeline import _audit, crawler_binary, daily_budget
+from bizdar.discovery.pipeline import (
+    AcquisitionReportUnavailable,
+    _audit,
+    crawler_binary,
+    daily_budget,
+)
 from bizdar.discovery.preview import canonical, strict_json
 from bizdar.discovery.research import capture_artifact, capture_site, registry_record
 from bizdar.platform.artifacts import ArtifactStore
@@ -673,6 +678,15 @@ def _audit_candidate(
                 "outcome": "budget_held",
                 "budget_held": True,
             }
+        except AcquisitionReportUnavailable:
+            _audit(
+                conn,
+                identity.business_id,
+                "discovery.site_audit_held",
+                {"state": "transport_report_unavailable"},
+                reason="Capture report unavailable; no new observation or expiry renewal",
+            )
+            return None
         except AuditNotDispatched:
             _audit(
                 conn,
