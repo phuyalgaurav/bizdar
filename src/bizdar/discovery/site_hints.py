@@ -6,7 +6,7 @@ import re
 from urllib.parse import urlsplit, urlunsplit
 
 from bizdar.discovery.identity import NON_OFFICIAL_HOSTS, discovery_site, host, name_matches
-from bizdar.discovery.profiles import profile_host
+from bizdar.discovery.profiles import capture_profile_host
 
 SOCIAL = {"facebook.com", "instagram.com", "linkedin.com", "x.com", "twitter.com"}
 LINK = re.compile(r"(?i)(?:https?://|\bwww\.)[^\s<>\"']+")
@@ -74,7 +74,7 @@ def website_hints(row, results):
         except ValueError:
             continue
         domain = host(source)
-        profile = profile_host(source, title=title)
+        profile = capture_profile_host(source, title=title)
         known = (
             profile is not None
             or (domain == "n49.com" and origin.path.startswith("/biz/"))

@@ -629,3 +629,116 @@ def test_unusable_capture_report_retries_one_job_and_keeps_other_research_ready(
             ).fetchone()["n"]
             == 1
         )
+
+
+@pytest.mark.parametrize("owned_site", [False, True])
+def test_capture_selection_skips_directory_recursion_and_limits_unrelated_hosts(
+    database, identity_candidate, tmp_path, monkeypatch, owned_site
+):
+    from bizdar.discovery import research as module
+
+    store, claim, _, _, _, _ = identity_candidate
+    with database.connect() as conn:
+        JobQueue(conn).fail(
+            claim.job_id,
+            claim.lease_token,
+            kind="test_requeue",
+            retryable=True,
+            available_at=datetime.now(UTC),
+        )
+        budget = daily_budget(
+            conn, "selection-test", load_config(ROOT / "config/runtime.toml").limits
+        )
+    hits = [
+        {
+            "url": "https://canadianbusinessphonebook.com/on/Synthetic_Cafe.html",
+            "title": "Synthetic Cafe",
+        },
+        {
+            "url": "https://thelocalbusinessdirectory.ca/on/Synthetic_Cafe.html",
+            "title": "Synthetic Cafe",
+        },
+        {
+            "url": "https://citybusinesslisting.com/company/Synthetic_Cafe/",
+            "title": "Synthetic Cafe",
+        },
+        {"url": "https://unrelated.example/", "title": "Other Company"},
+        {"url": "https://another.example/", "title": "Another Company"},
+    ]
+    raw = store.put(
+        io.BytesIO(canonical({"results": hits, "unresponsive_engines": []})), max_bytes=4096
+    )
+
+    def searched(*args):
+        request = args[6]
+        return {
+            "status": "captured",
+            "candidates": hits,
+            "artifact": {"sha256": raw.sha256, "byte_count": raw.byte_count},
+            "input_ref": "urn:sha256:" + hashlib.sha256(canonical(request)).hexdigest(),
+            "unresponsive_engines": [],
+        }, False
+
+    calls = []
+
+    def capture(*args):
+        url = args[4]
+        calls.append(url)
+        name = b"Synthetic Cafe" if owned_site else b"Other Company"
+        body = (
+            b'<meta property="og:site_name" content="' + name + b'">'
+            b'<a href="/about">About</a><a href="/contact">Contact</a>'
+        )
+        if owned_site and url.endswith("/contact"):
+            body += b"<p>519-217-2389</p>"
+        saved = store.put(io.BytesIO(body), max_bytes=4096)
+        artifact = EvidenceArtifact(
+            artifact_id=uuid4(),
+            sha256=saved.sha256,
+            path=saved.path,
+            source_url=url,
+            captured_at=datetime.now(UTC),
+            mime_type="text/html",
+            byte_count=saved.byte_count,
+        )
+        return {"status": "captured"}, artifact
+
+    monkeypatch.setattr(module, "search_query", searched)
+    monkeypatch.setattr(module, "capture_site", capture)
+    result = research_once(
+        database.dsn,
+        ROOT,
+        None,
+        {
+            "BIZDAR_RESEARCH_ARTIFACTS": str(tmp_path / "artifacts"),
+            "BIZDAR_SEARCH_ORIGIN": "http://127.0.0.1:8888",
+        },
+        store,
+        budget,
+        "a" * 64,
+    )
+    expected = [
+        "https://unrelated.example/",
+        "https://unrelated.example/about",
+        "https://unrelated.example/contact",
+    ]
+    assert calls == (expected if owned_site else expected[:1])
+    assert result["outcome"] == ("verified" if owned_site else "unresolved")
+    assert not result.get("presence")
+    assert not result.get("directory_website_gap")
+    assert result["search_ref"] == {"sha256": raw.sha256, "byte_count": raw.byte_count}
+    with database.connect() as conn:
+        assert (
+            conn.execute("SELECT status FROM jobs WHERE id=%s", (claim.job_id,)).fetchone()[
+                "status"
+            ]
+            == "succeeded"
+        )
+        assert (
+            conn.execute(
+                "SELECT count(*) n FROM audit_events "
+                "WHERE action='discovery.directory_presence_checked' "
+                "AND payload->>'outcome'='no_website_listed'"
+            ).fetchone()["n"]
+            == 0
+        )
