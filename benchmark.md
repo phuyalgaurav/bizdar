@@ -1287,6 +1287,54 @@ captured results failed relevance checks, and the tested Google route returned
 806 unit tests, Go tests/checks, 34 shared fixtures, 362 disposable PostgreSQL
 tests with 17 explicit opt-in skips, documentation checks and source/wheel builds.
 
+## 2026-10-28 20:57:46 NPT, IFM/K2-Type-0.9B, 731765be026b5dbdf8c3c8f2210a68dde504d91e
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no independent held-out labels; 2 historical working-site negatives stayed excluded | 68.924 s; 1 completed identity job; 0 new businesses and 0 new distinct qualified leads | N/A — 0 K2-ranked entries; no independent ordered relevance labels |
+
+**Result: failed the new-lead bar.** Protocol `live-directory-research-v26`
+completed all eight production-controller batches in 67.876 s. Baseline, final
+snapshot persistence and orchestration brought the measured window to 68.924 s.
+The tested main checkout was clean, using deep mode, 16 GiB/eight workers and
+warm local services/caches. No synthetic input, new provider or account was used.
+
+Business/source counts, predictions and ranked entries were unchanged. Ten
+ranking runs were empty. There were 17 attempted model calls and 17 newly
+completed assessments with retained actual K2 responses; none produced a rank.
+Berube Poultry reached unresolved identity research through Brave alone: one
+candidate capture failed and two were blocked. It is not a qualified lead.
+Two gap-query checks were recorded. Committed usage increased by five requests
+and 5,809,116 conservatively accounted bytes. Five historical unlaunched-homepage
+reviews were current at both snapshots; none was newly found in this run.
+
+The capture fix permits gathering a supported directory's website field before
+absence qualification, including from a partial search. This run did not establish
+new useful directory yield. Complete two-provider coverage and working-site
+counterevidence still govern qualification. Pump Shop and Graf stayed excluded
+under the unchanged two-case historical manifest; that is not overall accuracy.
+The 64 GiB/5,000-search allowance, usage history and provider cooldowns were kept.
+
+The preceding v25 attempt on the same commit was killed at its outer 105 s runner
+limit before saving final results. Its controller log reports eight completed
+batches, but its unsaved final attribution is not credited. The driver rebuilt a
+large identity-history map for every succeeded job; v26 builds it once and saves
+timed baseline/final snapshots immediately. Reporting is outside the measured
+pipeline window. This runner correction is not an application throughput speedup.
+Both attempts are retained privately under
+`data/benchmarks/2026-10-28-directory-research-100s/` and
+`data/benchmarks/2026-10-28-directory-research-linear-100s/`.
+
+Background research was restored and verified with a fresh running heartbeat,
+16 GiB/eight workers and login startup enabled. K2, PostgreSQL and the bounded
+local search service were ready; health probes do not establish provider query
+success. Validation of the tested application: 806 unit tests, Go tests/checks,
+34 shared fixtures, 370 disposable PostgreSQL tests with 17 explicit opt-in skips,
+documentation checks and source/wheel builds. A separate manual Qwant preflight
+returned HTTP 403 with a verification frame; it was rejected without retries,
+challenge solving, account creation or production deployment. Tavily was abandoned
+at the operator's request and was never integrated.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
@@ -1310,7 +1358,7 @@ GET /api/discovery in both timed snapshots. Preserve its evidence_review priorit
 manifest, original proof references/expiry and snapshot SHA-256. Report these
 research positions separately from saved K2 rank entries; they are not empirical
 relevance accuracy. Repeat the current
-live-domain-ceiling-v24 protocol with a 16 GiB budget and eight I/O workers:
+live-directory-research-v26 protocol with a 16 GiB budget and eight I/O workers:
 Run daily run --businesses 50 --batches 8 --ram-gb 16 --workers 8 (90 s maximum).
 Use the production controller's discovery, research, audit, delivery, model
 assessment and rank-publication handoffs. Report which stages actually ran.
@@ -1411,6 +1459,8 @@ DATE/TIME NPT, Model, full tested commit hash
 
 Below it include before/after counts, worth-it/good-ranking definitions, per-stage
 times and failures, coverage gaps, and an ignored private raw-artifact location.
-Publish only the aggregate report. Use the tested commit, not the later commit
-that adds the benchmark results. Do not claim success if the pipeline is partial.
+Publish only the aggregate report. Use linear-time job ID maps for history comparisons. Save timed baseline and
+final snapshots immediately, and retain failed runner attempts without crediting
+unsaved output. Keep reporting outside the measured pipeline window.
+Use the tested commit, not the later commit that adds the benchmark results. Do not claim success if the pipeline is partial.
 ```
