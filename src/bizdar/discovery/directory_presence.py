@@ -23,11 +23,12 @@ from bizdar.discovery.presence import POLICY as SEARCH_POLICY
 from bizdar.discovery.presence import queries, review_searches
 from bizdar.discovery.preview import canonical, strict_json
 
-POLICY = "explicit-directory-website-gap-v3"
+POLICY = "explicit-directory-website-gap-v4"
 LEGACY_POLICY = "explicit-directory-website-gap-v1"
 SEARCH_POLICIES = {
     LEGACY_POLICY: LEGACY_SEARCH_POLICY,
     "explicit-directory-website-gap-v2": "bounded-website-presence-v5",
+    "explicit-directory-website-gap-v3": "bounded-website-presence-v6",
     POLICY: SEARCH_POLICY,
 }
 DIRECTORY_HOST = "ibegin.com"
@@ -294,6 +295,7 @@ def derive(conn, store, root, binary, artifact_root, folder, current, *, policy_
         (result["search_input_ref"],),
     ).fetchall()
     search, search_ref = None, None
+    additional_searches = []
     for event in reports:
         report = strict_json(store.read(event["ref"][11:], max_bytes=64 << 10).decode())
         at = datetime.fromisoformat(report["captured_at"].replace("Z", "+00:00"))
@@ -302,9 +304,35 @@ def derive(conn, store, root, binary, artifact_root, folder, current, *, policy_
         ] + timedelta(seconds=60):
             continue
         validate_report(conn, store, root, binary, artifact_root, folder, request, report)
+        searches = [{"request": request, "report": report}]
+        if policy_version == POLICY and result.get("directory_searches") is not None:
+            searches = result["directory_searches"]
+            if (
+                not isinstance(searches, list)
+                or len(searches) != 2
+                or searches[0] != {"request": request, "report": report}
+            ):
+                return None
+            other = searches[1]
+            validate_report(
+                conn, store, root, binary, artifact_root, folder, other["request"], other["report"]
+            )
+            other_report = other["report"]
+            if datetime.fromisoformat(other_report["captured_at"].replace("Z", "+00:00")) > (
+                current["recorded_at"] + timedelta(seconds=60)
+            ):
+                return None
+            encoded = canonical(other_report)
+            ref = "urn:sha256:" + hashlib.sha256(encoded).hexdigest()
+            if store.read(ref[11:], max_bytes=64 << 10) != encoded:
+                raise ValueError("directory supplemental report differs from retained bytes")
+            digest = other_report["artifact"]["sha256"]
+            additional_searches = [
+                {"search_report_ref": ref, "search_body_path": f"sha256/{digest[:2]}/{digest}"}
+            ]
         search = review_searches(
             row,
-            [{"request": request, "report": report}],
+            searches,
             store,
             expected[:1],
             policy_version=SEARCH_POLICIES[policy_version],
@@ -325,7 +353,7 @@ def derive(conn, store, root, binary, artifact_root, folder, current, *, policy_
         expiry = min(
             datetime.fromisoformat(search["valid_until"]), artifact.captured_at + timedelta(days=1)
         )
-        return dict(
+        proof = dict(
             search,
             version=policy_version,
             problem="no_website_listed",
@@ -346,6 +374,9 @@ def derive(conn, store, root, binary, artifact_root, folder, current, *, policy_
             ).isoformat(),
             valid_until=expiry.isoformat(),
         )
+        if additional_searches:
+            proof["additional_searches"] = additional_searches
+        return proof
     return None
 
 

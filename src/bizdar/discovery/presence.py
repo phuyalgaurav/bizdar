@@ -22,13 +22,14 @@ from bizdar.discovery.preview import canonical, strict_json
 from bizdar.discovery.profiles import profile_host
 from bizdar.discovery.site_hints import website_hints
 
-POLICY = "bounded-website-presence-v6"
+POLICY = "bounded-website-presence-v7"
 LEGACY_POLICY = "bounded-website-presence-v3"
 SUPPORTED_POLICIES = {
     POLICY,
     LEGACY_POLICY,
     "bounded-website-presence-v4",
     "bounded-website-presence-v5",
+    "bounded-website-presence-v6",
 }
 COUNTRIES = {"CA": "Canada", "US": "United States", "GB": "United Kingdom", "AU": "Australia"}
 LISTING_HOSTS = NON_OFFICIAL_HOSTS - {"google.com", "bing.com"}
@@ -49,7 +50,9 @@ def queries(row):
 
 def listing_host(url, *, policy_version=POLICY, title=""):
     domain = host(url)
-    if policy_version == POLICY and (profile := profile_host(url, title=title)):
+    if policy_version in {POLICY, "bounded-website-presence-v6"} and (
+        profile := profile_host(url, title=title)
+    ):
         return profile
     if (
         policy_version != LEGACY_POLICY
@@ -60,23 +63,58 @@ def listing_host(url, *, policy_version=POLICY, title=""):
     return next((d for d in sorted(LISTING_HOSTS) if domain == d or domain.endswith("." + d)), None)
 
 
+def search_coverage(searches, expected, policy_version):
+    """Bind each query to both providers without synthesizing a combined report."""
+    if not expected or len(set(expected)) != len(expected):
+        return None
+    if policy_version != POLICY:
+        if len(searches) != len(expected):
+            return None
+        return list(zip(expected, searches, strict=True))
+    if not len(expected) <= len(searches) <= 2 * len(expected):
+        return None
+    groups = {query: [] for query in expected}
+    covered = {query: set() for query in expected}
+    templates = {}
+    for item in searches:
+        request = item["request"]
+        query, engines = request.get("query"), request.get("engines")
+        if (
+            not isinstance(query, str)
+            or query not in groups
+            or engines not in (["brave"], ["duckduckgo"], ["brave", "duckduckgo"])
+            or covered[query].intersection(engines)
+        ):
+            return None
+        template = {key: value for key, value in request.items() if key != "engines"}
+        if query in templates and templates[query] != template:
+            return None
+        templates[query] = template
+        groups[query].append(item)
+        covered[query].update(engines)
+    if any(engines != {"brave", "duckduckgo"} for engines in covered.values()):
+        return None
+    return [(query, item) for query in expected for item in groups[query]]
+
+
 def review_searches(row, searches, store, expected, *, now=None, policy_version=POLICY):
     if policy_version not in SUPPORTED_POLICIES:
         raise ValueError("unsupported website-presence policy")
     now = now or datetime.now(UTC)
-    if not expected or len(searches) != len(expected):
+    coverage = search_coverage(searches, expected, policy_version)
+    if coverage is None:
         return None
     listings = {}
     matched_hosts = set()
     phone_corroborated = False
     expected_phone = normalized_phone(row["fields"]["normalized"]["business_phone"], row["country"])
     captured = []
-    for expected_query, item in zip(expected, searches, strict=True):
+    for expected_query, item in coverage:
         query_matches = 0
         request, report = item["request"], item["report"]
         if (
             request.get("query") != expected_query
-            or request.get("engines") != ["brave", "duckduckgo"]
+            or (policy_version != POLICY and request.get("engines") != ["brave", "duckduckgo"])
             or report.get("status") != "captured"
             or report.get("unresponsive_engines") != []
             or report.get("input_ref")
@@ -162,7 +200,7 @@ def validate(
     from bizdar.discovery.search_cache import validate_report
 
     store.read(row["fields"]["raw_artifact_sha256"], max_bytes=8 << 20)
-    if len(searches) != 2:
+    if search_coverage(searches, queries(row), policy_version) is None:
         return None
     for item in searches:
         validate_report(

@@ -376,6 +376,26 @@ def contact_pages(body, url):
     return links
 
 
+def retain_artifacts(conn, artifacts):
+    """Keep original capture metadata; callers fence the owning job transaction."""
+    for artifact in artifacts:
+        conn.execute(
+            "INSERT INTO evidence_artifacts(id,sha256,path,source_url,mime_type,byte_count,"
+            "captured_at,expires_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s) "
+            "ON CONFLICT(sha256,source_url,captured_at) DO NOTHING",
+            (
+                artifact.artifact_id,
+                artifact.sha256,
+                artifact.path,
+                str(artifact.source_url),
+                artifact.mime_type,
+                artifact.byte_count,
+                artifact.captured_at,
+                artifact.captured_at + timedelta(days=7),
+            ),
+        )
+
+
 def publish_identity(conn, store, claim, packet, row, result, artifacts, *, presence_context=None):
     from bizdar.discovery.readiness import record
 
@@ -439,22 +459,7 @@ def publish_identity(conn, store, claim, packet, row, result, artifacts, *, pres
             ).fetchone()["blocked"]
         ):
             raise ValueError("identity domain is suppressed")
-        for artifact in artifacts:
-            conn.execute(
-                "INSERT INTO evidence_artifacts(id,sha256,path,source_url,mime_type,byte_count,"
-                "captured_at,expires_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s) "
-                "ON CONFLICT(sha256,source_url,captured_at) DO NOTHING",
-                (
-                    artifact.artifact_id,
-                    artifact.sha256,
-                    artifact.path,
-                    str(artifact.source_url),
-                    artifact.mime_type,
-                    artifact.byte_count,
-                    artifact.captured_at,
-                    artifact.captured_at + timedelta(days=7),
-                ),
-            )
+        retain_artifacts(conn, artifacts)
         _audit(
             conn,
             packet.business_id,
@@ -603,6 +608,59 @@ def search_query(
         raise OSError("search unavailable")
     retain_search(conn, store, root, binary, store_path(environment), folder, request, report)
     return report, False
+
+
+def complete_directory_search(
+    conn,
+    store,
+    root,
+    binary,
+    environment,
+    folder,
+    budget,
+    business_id,
+    claim,
+    artifact,
+    request,
+    report,
+):
+    """Finish a directory countersearch across independent provider windows.
+
+    A held second provider leaves the job pending at its actual deadline. Keep
+    the already captured listing so retry neither refetches nor renews its age.
+    """
+    if request["engines"] not in (["brave"], ["duckduckgo"]) or (
+        report.get("unresponsive_engines") != []
+    ):
+        return None
+    with conn.transaction():
+        conn.execute("SELECT bizdar_heartbeat_job(%s,%s,180)", (claim.job_id, claim.lease_token))
+        retain_artifacts(conn, [artifact])
+    other = "duckduckgo" if request["engines"] == ["brave"] else "brave"
+    selected = dict(request, engines=[other])
+    supplemental, _ = search_query(
+        conn,
+        store,
+        root,
+        binary,
+        environment,
+        folder,
+        selected,
+        business_id,
+        budget,
+        "directory-countersearch-" + other,
+    )
+    if supplemental.get("status") == "deferred":
+        until = datetime.fromisoformat(supplemental["available_at"].replace("Z", "+00:00"))
+        JobQueue(conn).fail(
+            claim.job_id,
+            claim.lease_token,
+            kind="search_egress_cooldown",
+            retryable=True,
+            available_at=until,
+        )
+        return {"outcome": "deferred", "available_at": until.isoformat()}
+    return [{"request": request, "report": report}, {"request": selected, "report": supplemental}]
 
 
 def identity_search(conn, store, root, binary, environment, folder, request, business_id, budget):
@@ -936,6 +994,24 @@ def research_once(dsn, root, binary, environment, store, budget, recipe_sha256):
                             )
                     if matched is not None:
                         break
+                directory_searches = None
+                if matched is None and declared and declared["state"] == "missing":
+                    directory_searches = complete_directory_search(
+                        conn,
+                        store,
+                        root,
+                        binary,
+                        environment,
+                        folder,
+                        budget,
+                        packet.business_id,
+                        claim,
+                        directory_artifact,
+                        search_request,
+                        searched,
+                    )
+                    if isinstance(directory_searches, dict):
+                        return directory_searches
                 if renewal.lost.is_set():
                     raise StaleLeaseError("identity lease renewal lost")
                 result = {
@@ -965,6 +1041,8 @@ def research_once(dsn, root, binary, environment, store, budget, recipe_sha256):
                     result["website_link_hints"] = website_links
                 if directory_artifact is not None:
                     result["directory_artifact_id"] = str(directory_artifact.artifact_id)
+                if directory_searches is not None:
+                    result["directory_searches"] = directory_searches
                 proof = None if matched else evaluate_presence(row, presence_searches, store)
                 if proof is not None:
                     result.update(presence=proof, presence_searches=presence_searches)

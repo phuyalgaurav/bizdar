@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from bizdar.discovery.presence import evaluate, queries
+from bizdar.discovery.presence import POLICY, evaluate, queries
 from bizdar.discovery.preview import canonical
 
 
@@ -75,6 +75,7 @@ def test_complete_name_and_phone_searches_support_only_the_bounded_finding(resea
         "bounded-website-presence-v4",
         "bounded-website-presence-v5",
         "bounded-website-presence-v6",
+        "bounded-website-presence-v7",
     ],
 )
 @pytest.mark.parametrize(
@@ -143,7 +144,8 @@ def test_new_profile_membership_does_not_reinterpret_legacy_searches(researched,
         search["report"]["artifact"] = store.add(
             canonical({"results": results, "unresponsive_engines": []})
         )
-    assert evaluate(row, searches, store)["version"] == "bounded-website-presence-v6"
+    assert evaluate(row, searches, store)["version"] == POLICY
+    assert evaluate(row, searches, store, policy_version="bounded-website-presence-v6")
     for legacy in [
         "bounded-website-presence-v3",
         "bounded-website-presence-v4",
@@ -305,3 +307,81 @@ def test_name_only_matches_cannot_substitute_for_matching_registered_phone(resea
         }
         search["report"]["artifact"] = store.add(canonical(response))
     assert evaluate(row, searches, store) is None
+
+
+def split_providers(searches):
+    result = []
+    for item in searches:
+        for engine in ("brave", "duckduckgo"):
+            split = copy.deepcopy(item)
+            split["request"]["engines"] = [engine]
+            split["report"]["input_ref"] = (
+                "urn:sha256:" + hashlib.sha256(canonical(split["request"])).hexdigest()
+            )
+            result.append(split)
+    return result
+
+
+def test_independent_fresh_captures_cover_both_providers_without_changing_legacy(researched):
+    row, searches, store = researched
+    split = split_providers(searches)
+    earlier = datetime.now(UTC) - timedelta(minutes=12)
+    split[0]["report"]["captured_at"] = earlier.isoformat()
+    proof = evaluate(row, split, store)
+    assert proof and datetime.fromisoformat(proof["valid_until"]) == earlier + timedelta(days=1)
+    assert evaluate(row, split, store, policy_version="bounded-website-presence-v6") is None
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "missing",
+        "duplicate",
+        "overlap",
+        "wrong_query",
+        "wrong_origin",
+        "stale",
+        "partial",
+        "counterevidence",
+        "embedded_site",
+        "bad_binding",
+    ],
+)
+def test_independent_captures_never_replace_missing_or_conflicting_coverage(researched, case):
+    row, searches, store = researched
+    split = split_providers(searches)
+    if case == "missing":
+        split.pop()
+    elif case == "duplicate":
+        split[1] = copy.deepcopy(split[0])
+    elif case == "overlap":
+        split.append(copy.deepcopy(searches[0]))
+    elif case == "wrong_query":
+        split[1]["request"]["query"] = queries(row)[1]
+    elif case == "wrong_origin":
+        split[1]["request"]["origin"] = "http://127.0.0.1:9999"
+        split[1]["report"]["input_ref"] = (
+            "urn:sha256:" + hashlib.sha256(canonical(split[1]["request"])).hexdigest()
+        )
+    elif case == "stale":
+        split[1]["report"]["captured_at"] = (datetime.now(UTC) - timedelta(days=2)).isoformat()
+    elif case == "partial":
+        split[1]["report"]["unresponsive_engines"] = [["duckduckgo", "CAPTCHA"]]
+    elif case in {"counterevidence", "embedded_site"}:
+        results = list(split[1]["report"]["candidates"])
+        results.extend([{"url": "https://canpages.ca/other", "title": "Other business"}] * 10)
+        results.append(
+            {"url": "https://working.example.com/", "title": "Synthetic Plumbing"}
+            if case == "counterevidence"
+            else {
+                "url": "https://canpages.ca/synthetic",
+                "title": "Synthetic Plumbing",
+                "content": "Website: www.working.example.com",
+            }
+        )
+        split[1]["report"]["artifact"] = store.add(
+            canonical({"results": results, "unresponsive_engines": []})
+        )
+    elif case == "bad_binding":
+        split[1]["report"]["input_ref"] = "urn:sha256:" + "0" * 64
+    assert evaluate(row, split, store) is None
