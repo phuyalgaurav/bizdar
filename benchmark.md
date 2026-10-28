@@ -1335,6 +1335,55 @@ returned HTTP 403 with a verification frame; it was rejected without retries,
 challenge solving, account creation or production deployment. Tavily was abandoned
 at the operator's request and was never integrated.
 
+## 2026-10-29 00:22:41 NPT, IFM/K2-Type-0.9B, 2b89075eaff68f49bd88cd1719fc99b7d92c5a2e
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no independent held-out labels; 2 historical working-site negatives stayed excluded | 33.792 s; 2 completed identity jobs; 0 new businesses and 0 new distinct qualified leads | N/A — 0 K2-ranked entries; no independent ordered relevance labels |
+
+**Result: failed lead yield and incomplete controller cycle.** Protocol
+`live-independent-coverage-v27` measured a clean main checkout in deep mode,
+16 GiB/eight workers and warm local services/caches. The process returned zero
+after 32.506 s, but its application result was `held` with `RuntimeError` after
+one completed batch, rather than eight completed batches. A zero process exit
+must not override this failed application state. Timed snapshot persistence and
+orchestration brought elapsed time to 33.792 s.
+
+Two retained identities completed unresolved: Uncle Jim's Meat Market and Belle
+Vallee. Neither became a lead. One attempted directory capture advanced iBegin's
+same-day reserved counter from 5 to 6 under its eight-page stage; this was not
+an exhausted publisher allowance. No newly completed identity used a separate
+provider bundle in this window, so the tested mechanism has no demonstrated live
+lead-yield improvement yet. Four gap-query checks and 50 directory backfill checks
+were reported, with no new findings.
+
+Business/source counts, predictions and ranked entries were unchanged. Three
+ranking runs were empty. Six newly completed assessment jobs retained model
+responses, all unknown. The last fully merged intelligence aggregate records four
+model calls; the held batch left the total attempt count incomplete, so the total
+is **N/A**, not four. A retained raw response alone does not prove a new inference
+request. Five historical unlaunched-homepage reviews remained current at both
+snapshots. Committed usage increased by 23 requests and 6,315,656 conservatively
+accounted bytes. No provider deadline, budget or evidence age was reset.
+
+The new policy retains complete independent Brave/DuckDuckGo receipts for the
+same query, replays each original reservation and checks every raw result. A
+held second provider leaves the listing capture reusable under the current job's
+fenced retry. Partial or single-provider evidence alone still cannot qualify.
+The frozen Pump Shop/Graf regression cases stayed excluded; those two historical
+negatives are not held-out accuracy. Background research was restored with a fresh
+running heartbeat and login startup enabled; local service health was ready.
+
+Validation: 819 unit tests, Go tests/checks, 34 shared fixtures, 377 disposable
+PostgreSQL integration tests with 17 explicit opt-in skips, documentation checks
+and source/wheel builds. The six independent-provider integration cases were
+rerun with worker-helper-to-API assertions. Private timed receipts and a correction
+for the incomplete aggregate are under
+`data/benchmarks/2026-10-29-independent-coverage-100s/`. A separate bounded diagnostic
+run in `data/acceptance/runtime-hold-2026-10-29/` did not reproduce the RuntimeError
+before its 90 s stop; it is not credited to this benchmark and does not establish
+that the controller hold is fixed.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
@@ -1358,7 +1407,7 @@ GET /api/discovery in both timed snapshots. Preserve its evidence_review priorit
 manifest, original proof references/expiry and snapshot SHA-256. Report these
 research positions separately from saved K2 rank entries; they are not empirical
 relevance accuracy. Repeat the current
-live-directory-research-v26 protocol with a 16 GiB budget and eight I/O workers:
+live-independent-coverage-v27 protocol with a 16 GiB budget and eight I/O workers:
 Run daily run --businesses 50 --batches 8 --ram-gb 16 --workers 8 (90 s maximum).
 Use the production controller's discovery, research, audit, delivery, model
 assessment and rank-publication handoffs. Report which stages actually ran.
@@ -1366,7 +1415,10 @@ Use the repository's configured local runtime and restricted roles. Reserve the
 remaining 10 seconds for baseline/final snapshots and bounded cleanup. Stop only
 owned benchmark process groups when their time expires. Keep every stage inside
 the overall deadline; record a timeout or unvisited stage instead of silently
-extending it. A graceful zero exit after deadline interruption is still a timeout.
+extending it. A graceful zero exit after deadline interruption is still a timeout. Also inspect
+the application state: held/failed/waiting is not a completed controller cycle,
+even if the process exits zero. A failed batch can leave aggregate model counters
+partial; report total attempts as N/A and preserve the last reported count separately.
 
 Do not seed synthetic businesses, invent model inputs, bypass permissions, reset
 budgets, refund uncertain requests, weaken storage guards, contact businesses,
@@ -1383,7 +1435,10 @@ Disclose protocol and batch-size changes when comparing entries. Report selected
 search engines and provider holds. Snapshot durable domain page counters before
 and after (ceiling, reserved count and UTC refresh). Honor the configured deep
 50-page maximum through normal 8/20/50 promotion; never reset those counters. Single-provider discovery can corroborate a
-positive site, but cannot qualify absence. Keep the frozen historical negative
+positive site, but cannot qualify absence alone. Presence v7 and directory proof
+v4 may use complete, fresh independently funded captures from both providers for
+the same query and settings. Replay every original receipt and inspect all raw
+results; do not synthesize a combined report or renew original expiry. Keep the frozen historical negative
 sanity cases separate from held-out accuracy and record their manifest SHA.
 
 Count only concrete, evidenced service gaps. Missing directory/registry URLs,
