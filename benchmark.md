@@ -1474,6 +1474,54 @@ docs and source/wheel builds; the wheel contains the new selector. Private recei
 `data/benchmarks/2026-10-29-capture-selection-100s/`. No Tavily, external search
 account, API key or paid provider was used.
 
+## 2026-10-29 01:46:52 NPT, IFM/K2-Type-0.9B, 7b4ffadb2689bfcf7b053c69aac8751279c9cd99
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no independently labelled holdout; 2 historical working-site negatives stayed excluded | 91.212 s; 3 completed identity jobs; 0 new businesses and 0 new distinct qualified leads | N/A — 0 ranked entries and no independent ordered relevance labels |
+
+**Result: failed the new-lead bar; controller deadline interrupted.** Protocol
+`live-provider-cooldowns-v30` tested clean main with warm services/caches and a
+16 GiB/eight-worker limit. The controller used 90.099 s, received termination at
+its allocation and returned zero with application state `stopped`. That is not a
+completed eight-batch cycle. The final snapshot was persisted at 91.195 s; final
+model health brought the measured time to 91.212 s. Actual admitted parallel task
+counts are unavailable because the final controller aggregate was not emitted.
+
+Uncle Jim's Meat Market, Corporate Civil Recovery and D & J Sausage Factory
+completed unresolved. Failed/blocked sites and publisher listings did not become
+leads. Businesses stayed at 2,136, source records at 14,606, predictions at zero,
+rank snapshots at 972, and rank entries at zero. No assessment job completed and
+no new raw model response was retained; total inference attempts remain N/A
+without the interrupted aggregate. Seven gap-query checks were recorded. Five
+historical unlaunched-homepage reviews remained current; they are not new leads.
+
+There were 21 local search-stage attempts and 13 web-stage attempts. SQL usage
+increased by 15 conservatively committed requests and 9,964,051 bytes across
+acquisition. These stage launches are not successful upstream queries or wire
+measurements. The previous run observed 575 search-stage attempts, but inputs,
+provider state and caches differed: this is not a paired speedup or accuracy
+comparison. The change caches only explicit Go host deferrals, checks valid
+retained search responses first, isolates runtime/origin/provider combinations,
+and preserves the original deadline. It grants no traffic permission and creates
+no business evidence. Daily allowances and provider holds were not reset.
+
+A separate diagnostic of the latest 40 unresolved reports found 38 single-Brave
+primary responses and two combined responses. These may repeat businesses and
+are not a quality sample. Incomplete provider coverage remains inconclusive;
+unknown result hosts also remain counterevidence. No new directory membership or
+absence policy was introduced to inflate output.
+
+Pump Shop and Graf stayed excluded under the unchanged historical negative
+manifest. The automatic engine was restored with a fresh heartbeat, 16 GiB/eight
+workers and login startup enabled; local services were ready. Validation: 859
+unit tests, Go tests/vet, 34 shared fixtures, 382 disposable PostgreSQL tests with
+17 explicit opt-in skips, docs/lint and source/wheel builds. The real Go/SQL test
+verifies one host hold defers 30 other queries without more dispatch, charges or
+deadline changes, while valid immutable capture replay still works. Private
+receipts: `data/benchmarks/2026-10-29-provider-cooldowns-100s/`. No Tavily, external
+account, API key or paid provider was used.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
@@ -1497,7 +1545,7 @@ GET /api/discovery in both timed snapshots. Preserve its evidence_review priorit
 manifest, original proof references/expiry and snapshot SHA-256. Report these
 research positions separately from saved K2 rank entries; they are not empirical
 relevance accuracy. Repeat the current
-live-capture-selection-v29 protocol with a 16 GiB budget and eight I/O workers:
+live-provider-cooldowns-v30 protocol with a 16 GiB budget and eight I/O workers:
 Run daily run --businesses 50 --batches 8 --ram-gb 16 --workers 8 (90 s maximum).
 Use the production controller's discovery, research, audit, delivery, model
 assessment and rank-publication handoffs. Report which stages actually ran.
@@ -1590,7 +1638,9 @@ queries, and planned scopes separately from businesses or leads.
 For bounded-search runs, record the deployed profile and capture-report version.
 Keep legacy reservations unchanged. A healthy profile probe is not a provider
 query; a held scope is not a dispatched search. Report fresh v2 captures and
-retained v1 cache hits separately. Never reset a daily allowance to make the
+retained v1 cache hits separately. Count local acquisition-stage launches separately
+from dispatched requests. Report cached scheduling deferrals as holds, never as
+search responses or business evidence; retain their original host deadlines. Never reset a daily allowance to make the
 benchmark pass; record its real remaining bytes and reset time. If the operator
 authorizes a new operating allowance, record the old/new ceilings and unchanged
 committed usage before timing. Disclose the configuration change and do not call
