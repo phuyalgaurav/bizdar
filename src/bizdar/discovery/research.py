@@ -21,6 +21,7 @@ from bizdar.contracts.acquisition import EvidenceArtifact
 from bizdar.contracts.common import Record, Sha256
 from bizdar.contracts.jobs import JobEnvelope
 from bizdar.discovery.budget_gate import AcquisitionBudgetHeld, require_acquisition_budget
+from bizdar.discovery.capture_selection import search_results, select_captures
 from bizdar.discovery.gap_candidates import DirectoryHint
 from bizdar.discovery.identity import (
     POLICY,
@@ -80,6 +81,7 @@ def recipe(root: Path, binary: Path) -> str:
                         "src/bizdar/discovery/directory_presence.py",
                         "src/bizdar/discovery/research.py",
                         "src/bizdar/discovery/search_cache.py",
+                        "src/bizdar/discovery/capture_selection.py",
                         "src/bizdar/platform/search_limits.py",
                         "src/bizdar/discovery/budget_gate.py",
                         "src/bizdar/discovery/gap_candidates.py",
@@ -839,18 +841,17 @@ def research_once(dsn, root, binary, environment, store, budget, recipe_sha256):
                 presence_searches = []
                 candidates = list(searched.get("candidates", []))
                 website_links = []
+                capture_results = []
+                trusted_urls = {registry_website} if registry_website else set()
                 directory_artifact = None
                 declared = None
                 if presence_queries and not registry_website:
                     from bizdar.discovery.directory_presence import capture_listing
                     from bizdar.discovery.site_hints import website_hints
 
-                    raw = searched.get("artifact")
-                    if raw:
-                        document = strict_json(
-                            store.read(raw["sha256"], max_bytes=2 << 20).decode()
-                        )
-                        website_links = website_hints(row, document.get("results", []))
+                    capture_results = search_results(store, searched)
+                    website_links = website_hints(row, capture_results)
+                    trusted_urls.update(link["url"] for link in website_links)
                     candidates = [*website_links, *candidates]
                     directory_capture = None
                     if not website_links:
@@ -889,6 +890,7 @@ def research_once(dsn, root, binary, environment, store, budget, recipe_sha256):
                         artifacts.append(directory_artifact)
                     if declared and declared["state"] == "website":
                         candidates.insert(0, {"url": declared["url"]})
+                        trusted_urls.add(declared["url"])
                     presence_searches.append({"request": search_request, "report": searched})
                     if (
                         not (declared and declared["state"] in {"missing", "website"})
@@ -930,11 +932,14 @@ def research_once(dsn, root, binary, environment, store, budget, recipe_sha256):
                                 {"request": phone_request, "report": phone_search}
                             )
                             candidates.extend(phone_search.get("candidates", []))
+                            capture_results.extend(search_results(store, phone_search))
                         # A secondary search failure never becomes negative evidence.
                 seen = set()
                 visited_urls = set()
                 matched = None
-                for candidate in candidates:
+                for candidate in select_captures(
+                    row, candidates, capture_results, trusted_urls=trusted_urls
+                ):
                     url = candidate["url"]
                     if (
                         not discovery_site(url, title=candidate.get("title", ""))
@@ -992,6 +997,14 @@ def research_once(dsn, root, binary, environment, store, budget, recipe_sha256):
                         checks.append(check.model_dump(mode="json"))
                         if check.outcome == "verified":
                             matched = check
+                            break
+                        if not discovery_site(str(artifact.source_url)) or (
+                            candidate["url"] not in trusted_urls
+                            and "no_matching_first_party_ownership_declaration" in check.reasons
+                        ):
+                            # A publisher/unrelated site's Contact page is not
+                            # another route to this business's phone. Keep its
+                            # search result as counterevidence, but stop crawling.
                             break
                         if len(pending) == 0:
                             pending.extend(

@@ -17,6 +17,11 @@ PROFILES = {
     "kijiji.ca": r"/v-[a-z0-9-]+/[a-z0-9-]+/[a-z0-9-]+/[0-9]+/?",
     "ogwa.ca": r"/wp-content/uploads/[0-9]{4}/[0-9]{2}/OGWA-Directory-[a-z0-9-]+\.pdf",
 }
+CAPTURE_PROFILES = {
+    "canadianbusinessphonebook.com": rf"/{PROVINCES}/[a-z0-9_-]+\.html",
+    "thelocalbusinessdirectory.ca": rf"/{PROVINCES}/[a-z0-9_-]+\.html",
+    "citybusinesslisting.com": r"/company/[a-z0-9_-]+/?",
+}
 REGIONAL_INDEX = re.compile(
     r"[a-z0-9-]+\.(?:alberta|british-columbia|manitoba|new-brunswick|newfoundland|"
     r"nova-scotia|ontario|prince-edward-island|quebec|saskatchewan)\.westoba\.ca"
@@ -25,6 +30,15 @@ REGIONAL_INDEX = re.compile(
 
 def profile_host(url, *, title=""):
     """Recognize only reviewed profile/index paths on exact publisher hosts."""
+    return _profile_host(url, title=title, capture=False)
+
+
+def capture_profile_host(url, *, title=""):
+    """Additional reviewed publisher paths choose captures, not absence coverage."""
+    return _profile_host(url, title=title, capture=True)
+
+
+def _profile_host(url, *, title, capture):
     try:
         parsed = urlsplit(url)
         if (
@@ -37,7 +51,7 @@ def profile_host(url, *, title=""):
         ):
             return None
         domain = (parsed.hostname or "").lower().removeprefix("www.")
-        pattern = PROFILES.get(domain)
+        pattern = PROFILES.get(domain) or (CAPTURE_PROFILES.get(domain) if capture else None)
         if pattern and re.fullmatch(pattern, parsed.path, re.I):
             return domain
         if (

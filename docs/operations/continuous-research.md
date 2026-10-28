@@ -136,6 +136,17 @@ retries; other ready businesses continue. Uncertain reservations stay charged.
 Audits retain the previous proof and record an unavailable report as a transport
 hold, never a new website fault or an expiry renewal. Unexpected programming
 errors still hold the controller rather than becoming negative evidence.
+Website captures prioritize registry/directory-supplied URLs, matching full phones,
+then matching business titles. At most one unbound host is kept as a fallback for
+generic titles. Reviewed profile paths on Canadian Business Phonebook, The Local
+Business Directory and City Business Listing are skipped as website candidates,
+so research does not follow the publisher's About/Contact pages. Embedded company
+website links remain candidates. These capture-only roles do not change historical
+absence policies: all raw results, including skipped hosts, remain counterevidence.
+For an untrusted search URL, contact-page expansion stops if the captured page
+has no matching ownership declaration. Registry/directory-supplied website URLs
+retain normal expansion, and a matching owner with a missing phone can still
+reach its contact page. Redirects to recognized directory profiles stop expansion.
 Previously unresolved zero-capture records retain preference only within the
 revisit band; they cannot outrank never-checked businesses. An expired placeholder capture cannot
 reuse its longer-lived identity to avoid making a real new website capture.
