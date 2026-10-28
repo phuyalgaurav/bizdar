@@ -1,7 +1,10 @@
 """Real SQL ledger plus the actual offline Go parser; no HTTP search is mocked as success."""
 
 import copy
+import hashlib
 import io
+import json
+import os
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -115,6 +118,72 @@ def test_repeated_cache_hits_keep_original_time_and_all_shared_charges(cached_qu
     )
     changed_request = {**args[-1], "query": "different query"}
     assert retained_search(*args[:-1], changed_request, uuid4()) is None
+
+
+def test_real_go_host_hold_skips_other_queries_without_charges_and_keeps_cached_evidence(
+    cached_query, tmp_path, database, monkeypatch
+):
+    from bizdar.discovery import research
+    from bizdar.discovery.search_cooldown import SearchCooldowns
+
+    args, captured, budget = cached_query
+    conn, store, root, binary, artifact_root, folder, request = args
+    state = tmp_path / "held-egress"
+    state.mkdir(mode=0o700)
+    until = (datetime.now(UTC) + timedelta(minutes=5)).replace(microsecond=123456)
+    # Canonical Go state belongs only to this disposable test runtime. No live
+    # provider is contacted; the real binary must reject at host admission.
+    path = state / ("host-" + hashlib.sha256(b"search.brave.com").hexdigest() + ".json")
+    path.write_text(
+        json.dumps(
+            {
+                "version": "host-egress-deadline-v1",
+                "host": "search.brave.com",
+                "not_before": until.isoformat().replace("+00:00", "Z"),
+            },
+            separators=(",", ":"),
+        )
+        + "\n"
+    )
+    path.chmod(0o600)
+    environment = dict(
+        os.environ,
+        BIZDAR_DATABASE_URL=database.dsn,
+        BIZDAR_EGRESS_STATE_DIR=str(state),
+        BIZDAR_RESEARCH_ARTIFACTS=str(artifact_root),
+    )
+    monkeypatch.setattr(research, "SEARCH_COOLDOWNS", SearchCooldowns())
+    before = conn.execute("SELECT * FROM resource_budgets WHERE id=%s", (budget,)).fetchone()
+    stage, launches = research._stage, []
+
+    def observed_stage(*args):
+        launches.append(args[4])
+        return stage(*args)
+
+    monkeypatch.setattr(research, "_stage", observed_stage)
+
+    def query(selected):
+        return research.search_query(
+            conn, store, root, binary, environment, folder, selected, uuid4(), budget, "held-query"
+        )
+
+    first, cached = query(request)
+    assert first["status"] == "deferred" and not cached
+    assert datetime.fromisoformat(first["available_at"].replace("Z", "+00:00")) == until
+    for index in range(30):
+        deferred, cached = query(dict(request, query=f"Other synthetic business {index}"))
+        assert deferred["deferred_by"] == "retained_host_cooldown" and not cached
+        assert datetime.fromisoformat(deferred["available_at"]) == until
+        assert set(deferred) == {"status", "error_kind", "available_at", "deferred_by"}
+    assert launches == ["held-query"]
+    assert json.loads(path.read_text())["not_before"] == until.isoformat().replace("+00:00", "Z")
+    retain_search(*args, captured)
+    assert query(request) == (captured, True)
+    assert launches == ["held-query"]
+    assert (
+        conn.execute("SELECT * FROM resource_budgets WHERE id=%s", (budget,)).fetchone() == before
+    )
+    assert conn.execute("SELECT count(*) n FROM budget_reservations").fetchone()["n"] == 1
 
 
 @pytest.mark.parametrize("matching_phone", [True, False])
