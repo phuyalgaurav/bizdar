@@ -532,6 +532,120 @@ def test_unfunded_directory_capture_holds_before_any_transport(directory_candida
         )
 
 
+@pytest.mark.parametrize("case", ["partial", "unknown_site", "beyond_shortlist", "website"])
+def test_directory_research_collects_evidence_without_relaxing_lead_admission(
+    directory_candidate, monkeypatch, case
+):
+    from bizdar.discovery import research
+    from bizdar.discovery.directory_presence import capture_listing
+
+    conn, store, claim, packet, row, result, artifact, context, request, report = (
+        directory_candidate
+    )
+    root, binary, artifact_root, folder = context
+    results = list(report["candidates"])
+    unavailable = [["brave", "CAPTCHA"]] if case == "partial" else []
+    if case in {"unknown_site", "beyond_shortlist"}:
+        # A company site still blocks a missing-website lead even when an
+        # explicit missing-field listing was fetched for further research.
+        prefix = [{"url": "https://synthetic.example.com/", "title": "Synthetic Cafe"}]
+        if case == "beyond_shortlist":
+            prefix.extend(
+                {"url": f"https://unknown{i}.example.com/", "title": "Other company"}
+                for i in range(9)
+            )
+        results = [*prefix, *results]
+    if case == "website":
+        body = BODY.replace(
+            b"<em>n/a</em>", b'<a href="https://synthetic.example.com/">Website</a>'
+        )
+        saved = store.put(io.BytesIO(body), max_bytes=4096)
+        artifact = artifact.model_copy(
+            update={"sha256": saved.sha256, "path": saved.path, "byte_count": saved.byte_count}
+        )
+    raw = store.put(
+        io.BytesIO(canonical({"results": results, "unresponsive_engines": unavailable})),
+        max_bytes=64 << 10,
+    )
+    report = dict(
+        report,
+        candidates=[{k: v for k, v in r.items() if k != "content"} for r in results[:10]],
+        artifact={"sha256": raw.sha256, "byte_count": raw.byte_count},
+        unresponsive_engines=unavailable,
+    )
+    result["search_ref"] = report["artifact"]
+    retain_search(conn, store, root, binary, artifact_root, folder, request, report)
+    calls = []
+
+    def capture(*args):
+        calls.append(args[4])
+        return {"status": "captured", "input_ref": "test"}, artifact
+
+    monkeypatch.setattr(research, "capture_site", capture)
+    budget = conn.execute(
+        "SELECT budget_id FROM budget_reservations WHERE id=%s", (report["reservation_id"],)
+    ).fetchone()["budget_id"]
+    captured, declared, receipt = capture_listing(
+        conn,
+        store,
+        root,
+        binary,
+        {"BIZDAR_RESEARCH_ARTIFACTS": str(artifact_root)},
+        folder,
+        budget,
+        row,
+        request,
+        report,
+    )
+    assert calls == [str(artifact.source_url)]
+    assert captured == artifact and receipt["purpose"] == "business_directory"
+    assert declared["state"] == ("website" if case == "website" else "missing")
+    if case == "website":
+        assert declared["url"] == "https://synthetic.example.com/"
+    published = publish_identity(
+        conn, store, claim, packet, row, result, [artifact], presence_context=context
+    )
+    assert not published.get("directory_website_gap")
+
+
+@pytest.mark.parametrize("case", ["request", "unfunded", "corrupt_body", "stale"])
+def test_directory_research_rejects_unreplayable_search_before_transport(
+    directory_candidate, monkeypatch, case
+):
+    from bizdar.discovery import research
+    from bizdar.discovery.directory_presence import capture_listing
+
+    conn, store, _, _, row, _, _, context, request, report = directory_candidate
+    root, binary, artifact_root, folder = context
+    report = dict(report)
+    if case == "request":
+        report["input_ref"] = "urn:sha256:" + "0" * 64
+    elif case == "unfunded":
+        report["reservation_id"] = str(uuid4())
+    elif case == "corrupt_body":
+        report["artifact"] = dict(report["artifact"], byte_count=1)
+    elif case == "stale":
+        report["captured_at"] = (datetime.now(UTC) - timedelta(days=2)).isoformat()
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("unreplayable query must not dispatch a directory capture")
+
+    monkeypatch.setattr(research, "capture_site", forbidden)
+    with pytest.raises(ValueError):
+        capture_listing(
+            conn,
+            store,
+            root,
+            binary,
+            {"BIZDAR_RESEARCH_ARTIFACTS": str(artifact_root)},
+            folder,
+            uuid4(),
+            row,
+            request,
+            report,
+        )
+
+
 @pytest.mark.parametrize("case", ["valid", "wrong_url", "wrong_phone", "unfunded", "expired"])
 def test_queued_directory_hint_replays_original_search_and_accounting(directory_candidate, case):
     from bizdar.discovery.gap_candidates import DirectoryHint, report_hints, resolve_hint

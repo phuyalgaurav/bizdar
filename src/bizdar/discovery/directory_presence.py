@@ -200,30 +200,36 @@ def capture_listing(
     listing_hint=None,
 ):
     from bizdar.discovery.budget_gate import require_acquisition_budget
-    from bizdar.discovery.research import capture_site
+    from bizdar.discovery.research import capture_site, store_path
+    from bizdar.discovery.search_cache import validate_report
 
     expected = queries(row)
-    if (
-        not expected
-        or request.get("query") != expected[0]
-        or (
-            listing_hint is None
-            and review_searches(row, [{"request": request, "report": report}], store, expected[:1])
-            is None
-        )
-    ):
+    if not expected or request.get("query") != expected[0] or report.get("status") != "captured":
         return None, None, None
-    candidates = report.get("candidates", [])
+    # Research admission is separate from absence qualification. A partial
+    # search or an unknown company site can still disclose a useful listing,
+    # including its positive Website URL. Replay its original funding and bytes
+    # before following anything; derive still requires complete countersearch.
+    raw = report["artifact"]
+    document = strict_json(store.read(raw["sha256"], max_bytes=2 << 20).decode())
+    candidates = document["results"]
     if listing_hint is not None:
         # Validated discovery material chooses a capture only. Admission still
         # replays the independent business query and the captured vcard in derive.
         candidates = [{"url": listing_hint, "title": row["canonical_name"]}, *candidates]
     for candidate in candidates:
-        url = candidate["url"]
-        if host(url) != DIRECTORY_HOST or not name_matches(
-            row["canonical_name"], candidate["title"]
+        if not isinstance(candidate, dict):
+            continue
+        url, title = candidate.get("url"), candidate.get("title", "")
+        if (
+            not isinstance(url, str)
+            or not url.startswith("https://www.ibegin.com/directory/ca/")
+            or host(url) != DIRECTORY_HOST
+            or not isinstance(title, str)
+            or not name_matches(row["canonical_name"], title.replace("&", " and "))
         ):
             continue
+        validate_report(conn, store, root, binary, store_path(environment), folder, request, report)
         cached = conn.execute(
             "SELECT id FROM evidence_artifacts WHERE source_url=%s AND "
             "captured_at>clock_timestamp()-interval '1 day' AND expires_at>clock_timestamp() "

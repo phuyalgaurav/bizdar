@@ -1252,6 +1252,41 @@ PostgreSQL tests with 17 explicit opt-in skips, documentation and source/wheel
 builds. Private receipts: `data/benchmarks/2026-10-27-ready-drain-100s/` and
 `data/acceptance/research-profile-2026-10-27/`.
 
+## 2026-10-27 05:31:11 NPT, IFM/K2-Type-0.9B, 12d96d8bb33eb36a98c1b066e074910efb243e30
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no independent held-out labels; 2 historical working-site negatives stayed excluded | 90.919 s; 8 completed identity jobs; 0 new businesses and 0 new distinct qualified leads | N/A — 0 K2-ranked entries; no independent ordered relevance labels |
+
+**Result: failed the new-lead bar.** Protocol `live-domain-ceiling-v24` used one
+production controller with a 90 s stage allocation, 16 GiB and eight workers.
+It was interrupted at 90.102 s; its graceful zero exit does not establish a
+completed cycle. Warm services/caches and the clean tested checkout were used.
+The same six historical evidence-prioritized reviews remained current. They are
+research work positions, not six new leads or model ranks.
+
+Business/source counts stayed 2,136/8,500. Eight identity jobs completed, seven
+gap-query checks were recorded, and one actual retained K2 response was unknown.
+Attempted model calls are N/A because the interrupted controller did not emit its
+aggregate. Two empty ranking runs added zero entries and zero predictions.
+Committed usage increased by 23 requests and 15,721,300 conservatively accounted
+bytes. The 64 GiB/5,000-search allowance and provider deadlines were unchanged.
+
+The fix removed the research caller's hardcoded eight-page maximum. In the timed
+snapshots, `canadaplumberspot.com` advanced from 8 reserved/8 ceiling to 14/20 on
+the same UTC refresh day, through normal durable promotion toward the configured
+50-page deep ceiling. The iBegin counter stayed 6/8. No counters were reset or
+refunded. This proves configured stage promotion, not a paired speed improvement
+or a successful lead qualification. Pump Shop and Graf remained excluded under
+the same historical negative manifest as v23; these are not held-out accuracy.
+
+Private receipts: `data/benchmarks/2026-10-27-domain-ceiling-100s/`. Bing/Google
+provider experiments were outside this measured run and were rejected: Bing's
+captured results failed relevance checks, and the tested Google route returned
+403. Neither experimental provider was deployed. Validation of the tested fix:
+806 unit tests, Go tests/checks, 34 shared fixtures, 362 disposable PostgreSQL
+tests with 17 explicit opt-in skips, documentation checks and source/wheel builds.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
@@ -1275,7 +1310,7 @@ GET /api/discovery in both timed snapshots. Preserve its evidence_review priorit
 manifest, original proof references/expiry and snapshot SHA-256. Report these
 research positions separately from saved K2 rank entries; they are not empirical
 relevance accuracy. Repeat the current
-live-ready-drain-v23 protocol with a 16 GiB budget and eight I/O workers:
+live-domain-ceiling-v24 protocol with a 16 GiB budget and eight I/O workers:
 Run daily run --businesses 50 --batches 8 --ram-gb 16 --workers 8 (90 s maximum).
 Use the production controller's discovery, research, audit, delivery, model
 assessment and rank-publication handoffs. Report which stages actually ran.
@@ -1297,7 +1332,9 @@ attempted model requests. An empty published list is zero ranked businesses.
 Track whether newly acquired businesses actually reached each downstream stage;
 processing previously retained businesses does not prove a new-cohort full cycle.
 Disclose protocol and batch-size changes when comparing entries. Report selected
-search engines and provider holds. Single-provider discovery can corroborate a
+search engines and provider holds. Snapshot durable domain page counters before
+and after (ceiling, reserved count and UTC refresh). Honor the configured deep
+50-page maximum through normal 8/20/50 promotion; never reset those counters. Single-provider discovery can corroborate a
 positive site, but cannot qualify absence. Keep the frozen historical negative
 sanity cases separate from held-out accuracy and record their manifest SHA.
 

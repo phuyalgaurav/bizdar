@@ -167,7 +167,11 @@ The supported iBegin record must name the registered business, corroborate its
 full phone and country, and explicitly show `Website URL: n/a`. A complete
 counter-search must contain two matching listing providers and no company site.
 One supported listing can be captured through the existing Go transport or
-replayed from current retained bytes. A later capture, changed identity/source,
+replayed from current retained bytes. Research can fetch a matching iBegin listing
+from any position in a funded search response, including partial searches or ones
+containing unknown sites. This gathers evidence only: a listed website becomes
+a candidate for ownership verification; a missing field still needs the complete
+counter-search above before it can qualify. A later capture, changed identity/source,
 suppression or one-day expiry removes the finding. The score producer prioritizes
 these captures for website-creation research under `business_verified` identity,
 with no official URL/domain and no first-party buying intent. Proof is replayed
