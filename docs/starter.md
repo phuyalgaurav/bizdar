@@ -139,6 +139,10 @@ York Region's Open Data Licence. A declared URL saves discovery work; it still
 needs a fresh identity check and an evidenced problem before becoming a lead.
 The survey does not establish current trading or permission to contact.
 
+Acquisition resumes permitted downloads left in a partial preview before
+replaying older untouched metadata. It still advances the catalogue frontier
+between download waves and rechecks the current source policy before capture.
+
 ### 3. Website identity and measured repair evidence
 
 [research.py](../src/bizdar/discovery/research.py) searches business names through
