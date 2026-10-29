@@ -1834,9 +1834,8 @@ docs and source/wheel builds passed. Private receipts:
 `data/acceptance/exa-framing-2026-10-29/`.
 
 Post-run provider research is separate from acquisition and quality credit.
-Mojeek requires authorized API use for automation; the installed web adapter
-solves a CAPTCHA and was not adopted. Mwmbl's indexed dataset is noncommercial
-under its published terms, and a bounded known-business query returned no
+[Mojeek requires authorized API use for automation](https://www.mojeek.com/about/terms.html); the installed web adapter
+solves a CAPTCHA and was not adopted. [Mwmbl's published terms](https://mwmbl.org/terms) make its indexed dataset noncommercial, and a bounded known-business query returned no
 result. A bounded Bing RSS check returned unrelated Chrome support pages for the
 known company query and was also rejected. Browser use was disabled in Work
 settings, so a browser comparison was unavailable. No signup, paid provider or
