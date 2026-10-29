@@ -51,6 +51,10 @@ class AuditNotDispatched(RuntimeError):
     pass
 
 
+class AuditLineageUnavailable(ValueError):
+    """An external redirect cannot establish an owned customer-path observation."""
+
+
 def safe_target(value, website):
     """Do not follow external, credentialled, destructive or parameterized actions."""
     try:
@@ -290,7 +294,7 @@ def read_report(store, ref, target, website, *, now):
     if capture.get("requested_url") != target or not all(
         safe_target(h.get("url"), website) for h in hops
     ):
-        raise ValueError("transport report has foreign or mismatched URL lineage")
+        raise AuditLineageUnavailable("transport report has foreign or mismatched URL lineage")
     try:
         at = datetime.fromisoformat(capture["captured_at"].replace("Z", "+00:00"))
         reservation = str(UUID(hops[-1]["reservation_id"]))
@@ -685,6 +689,15 @@ def _audit_candidate(
                 "discovery.site_audit_held",
                 {"state": "transport_report_unavailable"},
                 reason="Capture report unavailable; no new observation or expiry renewal",
+            )
+            return None
+        except AuditLineageUnavailable:
+            _audit(
+                conn,
+                identity.business_id,
+                "discovery.site_audit_held",
+                {"state": "transport_lineage_unavailable"},
+                reason="Redirect lineage is outside the verified site; previous proof retained",
             )
             return None
         except AuditNotDispatched:
