@@ -170,6 +170,12 @@ Gap discovery can also fall back to anonymous Exa when both original providers
 are held. Its results only choose registry-matched businesses for research; they
 cannot qualify a lead. The same quota, host holds, funding and immutable replay
 apply. Business-specific absence proof still needs complete independent coverage.
+Discovery looks up registered names and full phones before broad city/trade
+queries, prioritizing businesses without a recent identity outcome. A matching
+directory snippet may omit the website field and still select a page to capture.
+An explicit positive or ambiguous website field is not a missing-website hint.
+The actual captured missing field and complete counter-search remain mandatory
+for qualification. Existing query history, capture age and expiry are retained.
 Workers remember explicit Go host-cooldown reports in a bounded process-local
 cache, scoped to the egress state directory, search origin and provider set.
 They check retained query results first; otherwise a known hold avoids another

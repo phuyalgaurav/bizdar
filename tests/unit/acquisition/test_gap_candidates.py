@@ -38,6 +38,12 @@ def test_exact_explicit_field_name_and_full_phone_choose_only_registry_records(c
     assert match_candidates([record], [hit]) == {record["record_id"]: hit["url"]}
 
 
+def test_omitted_snippet_field_selects_capture_without_asserting_a_missing_website(candidates):
+    record, hit = deepcopy(candidates)
+    hit["content"] = "Phone: (519) 217-2389 · Published: n/a"
+    assert match_candidates([record], [hit]) == {record["record_id"]: hit["url"]}
+
+
 def test_full_phone_lookup_scales_with_registry_plus_hits_not_their_product(
     candidates, monkeypatch
 ):
@@ -131,12 +137,13 @@ def test_query_rotation_moves_to_unvisited_towns_and_keeps_expired_work(candidat
     other.update(business_id=uuid4(), record_id=uuid4(), canonical_name="Synthetic Well Drilling")
     other["fields"]["normalized"].update(city="Ottawa")
     pool = query_pool([row, other])
-    assert pool[:2] == list(QUERIES)
-    assert len(pool) == 4 and pool[2:] == query_pool([other, row])[2:]
+    assert len(pool) == 6 and pool == query_pool([other, row])
+    assert all('"519-217-2389"' in query for query in pool[:2])
+    assert pool[2:4] == list(QUERIES)
     now = datetime.now(UTC)
-    checked = {q: {"valid_until": (now + timedelta(hours=1)).isoformat()} for q in QUERIES}
-    assert select_queries(pool, checked, now=now) == pool[2:]
-    assert all('"Website URL" "n/a"' in query for query in pool)
+    checked = {q: {"valid_until": (now + timedelta(hours=1)).isoformat()} for q in pool[:4]}
+    assert select_queries(pool, checked, now=now) == pool[4:]
+    assert all('"Website URL" "n/a"' in query for query in pool[2:])
     checked[pool[2]] = {"valid_until": now.isoformat()}
     assert select_queries(pool, checked, now=now)[0] == pool[2]
     assert (
@@ -147,6 +154,17 @@ def test_query_rotation_moves_to_unvisited_towns_and_keeps_expired_work(candidat
         )
         == []
     )
+
+
+def test_profile_lookups_prioritize_unchecked_businesses_and_deduplicate_captures(candidates):
+    row, _ = deepcopy(candidates)
+    row["identity_outcome"] = "unresolved"
+    new = deepcopy(row)
+    new.update(business_id=uuid4(), record_id=uuid4(), canonical_name="Zebra Plumbing")
+    new["identity_outcome"] = ""
+    pool = query_pool([row, new, deepcopy(row)])
+    assert "zebra plumbing" in pool[0] and "synthetic plumbing" in pool[1]
+    assert len(pool) == 4
 
 
 def test_capture_ids_and_identity_progress_do_not_restart_query_rotation(candidates):
