@@ -1,0 +1,306 @@
+"""Synthetic MCP response with real SQL funding and offline native Go replay; no network."""
+
+import io
+import json
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
+
+import pytest
+from psycopg.types.json import Jsonb
+from test_search_cache import acquisition_binary as acquisition_binary
+from test_search_cache import cached_query as cached_query
+from test_search_cache import identity_candidate as identity_candidate
+from test_search_cache import ingest_snapshot as ingest_snapshot
+
+from bizdar.contracts.jobs import BudgetReservation
+from bizdar.discovery.capture_selection import search_results
+from bizdar.discovery.presence import review_searches
+from bizdar.discovery.preview import canonical
+from bizdar.discovery.search_cache import retain_search, retained_search, validate_report
+from bizdar.discovery.site_hints import website_hints
+from bizdar.platform.budgets import BudgetLedger
+from bizdar.platform.search_limits import EXA_PROFILE, EXA_VERSION, allowance
+
+pytestmark = pytest.mark.integration
+
+
+@pytest.fixture
+def exa_query(cached_query):
+    args, _, budget = cached_query
+    conn, store, root, binary, artifacts, folder, _ = args
+    request = {
+        "version": "anonymous-exa-search-v1",
+        "origin": "https://mcp.exa.ai",
+        "query": 'synthetic cafe "519-217-2389" Canada',
+        "engines": ["exa"],
+    }
+    objective = (
+        "Find the official website and directory profiles for this exact business. "
+        "Include possible company websites, hosted company sites "
+        "and public business contact facts. "
+        "Do not assume a website is absent. Exclude unrelated businesses."
+    )
+    rpc = json.loads(
+        canonical(
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {
+                    "name": "web_search_exa",
+                    "arguments": {
+                        "query": request["query"],
+                        "objective": objective,
+                        "numResults": 10,
+                    },
+                },
+            }
+        )
+    )
+    content = (
+        "Published: N/A\nAuthor: N/A\nHighlights:\n"
+        "Website: www.synthetic.example.com Phone 519-217-2389"
+    )
+    title, url = "Synthetic Cafe", "https://www.canpages.ca/synthetic"
+    raw = (
+        "event: message\ndata: "
+        + canonical(
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "result": {
+                    "content": [{"type": "text", "text": f"Title: {title}\nURL: {url}\n{content}"}]
+                },
+            }
+        ).decode()
+        + "\n\n"
+    )
+    # Struct field order matches the documented native replay envelope. This is
+    # synthetic transport material, not a mocked successful live provider.
+    envelope = {
+        "_bizdar_exa_profile": EXA_PROFILE,
+        "provider_mime": "text/event-stream",
+        "provider_status": 200,
+        "provider_request": rpc,
+        "provider_response": raw,
+        "results": [{"url": url, "title": title, "content": content}],
+        "unresponsive_engines": [],
+    }
+    body = store.put(
+        io.BytesIO(json.dumps(envelope, separators=(",", ":")).encode()), max_bytes=8192
+    )
+    original = store.put(io.BytesIO(canonical(request)), max_bytes=4096)
+    at = datetime.now(UTC).replace(microsecond=123456)
+    reservation = BudgetReservation(
+        schema_version="1.0",
+        reservation_id=uuid4(),
+        budget_id=budget,
+        request_allowance=1,
+        byte_allowance=allowance(1, version=EXA_VERSION),
+        accounting="conservative",
+        extensions={
+            "acquisition.kind": "metasearch",
+            "acquisition.engines": ["exa"],
+            "acquisition.search_profile": EXA_PROFILE,
+            "acquisition.upstream_wire_bytes_known": False,
+            "acquisition.exa_quota_start": at.isoformat(),
+            "acquisition.exa_quota_ordinal": 1,
+            "acquisition.exa_quota_limit": 40,
+        },
+    )
+    ledger = BudgetLedger(conn)
+    ledger.reserve(reservation)
+    ledger.settle(
+        reservation.reservation_id, requests_used=1, bytes_used=reservation.byte_allowance
+    )
+    report = {
+        "status": "captured",
+        "version": EXA_VERSION,
+        "input_ref": original.ref,
+        "reservation_id": str(reservation.reservation_id),
+        "artifact": {"sha256": body.sha256, "byte_count": body.byte_count},
+        "captured_at": at.isoformat().replace("+00:00", "Z"),
+        "candidates": [{"url": url, "title": title}],
+        "unresponsive_engines": [],
+        "conservative_requests": 1,
+        "conservative_bytes": reservation.byte_allowance,
+        "upstream_wire_bytes_known": False,
+    }
+    return (conn, store, root, binary, artifacts, folder, request), report, budget, envelope
+
+
+def test_exa_cache_retains_real_charges_raw_provider_bytes_and_positive_company_hints(exa_query):
+    args, report, budget, envelope = exa_query
+    conn, store, *_ = args
+    before = conn.execute("SELECT * FROM resource_budgets WHERE id=%s", (budget,)).fetchone()
+    retain_search(*args, report)
+    assert retained_search(*args, uuid4()) == report
+    assert (
+        conn.execute("SELECT * FROM resource_budgets WHERE id=%s", (budget,)).fetchone() == before
+    )
+    assert conn.execute("SELECT count(*) n FROM budget_reservations").fetchone()["n"] == 2
+    assert (
+        json.loads(store.read(report["artifact"]["sha256"], max_bytes=8192))["provider_response"]
+        == envelope["provider_response"]
+    )
+    row = {
+        "canonical_name": "Synthetic Cafe",
+        "country": "CA",
+        "fields": {"normalized": {"business_phone": "5192172389"}},
+    }
+    assert (
+        website_hints(row, search_results(store, report))[0]["url"]
+        == "https://www.synthetic.example.com/"
+    )
+    # Even a funded, complete response is not the missing original provider.
+    assert (
+        review_searches(
+            row,
+            [{"request": args[-1], "report": report}],
+            store,
+            [args[-1]["query"]],
+            policy_version="bounded-website-presence-v8",
+        )
+        is None
+    )
+
+
+@pytest.mark.parametrize(
+    "case", ["quota", "old_window", "wrong_profile", "unfunded", "edited_response", "edited_result"]
+)
+def test_exa_cache_rejects_forged_quota_or_normalization_and_unfunded_capture(exa_query, case):
+    args, report, _, envelope = exa_query
+    conn, store, *_ = args
+    if case in {"quota", "old_window", "wrong_profile"}:
+        changes = {
+            "quota": {"acquisition.exa_quota_ordinal": 41},
+            "old_window": {
+                "acquisition.exa_quota_start": (datetime.now(UTC) - timedelta(days=2)).isoformat()
+            },
+            "wrong_profile": {"acquisition.search_profile": "other"},
+        }[case]
+        conn.execute(
+            "UPDATE budget_reservations SET extensions=extensions||%s WHERE id=%s",
+            (Jsonb(changes), report["reservation_id"]),
+        )
+    elif case == "unfunded":
+        report["reservation_id"] = str(uuid4())
+    else:
+        if case == "edited_response":
+            envelope["provider_response"] = envelope["provider_response"].replace(
+                "Synthetic Cafe", "Another Company"
+            )
+        else:
+            envelope["results"][0]["url"] = "https://other.example.com/"
+        saved = store.put(
+            io.BytesIO(json.dumps(envelope, separators=(",", ":")).encode()), max_bytes=8192
+        )
+        report["artifact"] = {"sha256": saved.sha256, "byte_count": saved.byte_count}
+    with pytest.raises(ValueError):
+        validate_report(*args, report)
+
+
+@pytest.mark.parametrize("valid_hint", [True, False])
+def test_research_worker_uses_exa_only_after_replaying_a_fresh_directory_hint(
+    exa_query, identity_candidate, database, monkeypatch, valid_hint
+):
+    from bizdar.discovery import research
+    from bizdar.discovery.gap_candidates import DirectoryHint
+    from bizdar.discovery.research import enqueue_research, publish_identity, research_once
+
+    args, report, budget, _ = exa_query
+    conn, store, root, binary, artifact_root, folder, _ = args
+    identity_store, old, packet, row, _, artifacts = identity_candidate
+    publish_identity(
+        conn, identity_store, old, packet, row, {"outcome": "unresolved", "identity": None}, []
+    )
+    original = conn.execute(
+        "SELECT extensions FROM budget_reservations WHERE id<>%s ORDER BY created_at LIMIT 1",
+        (report["reservation_id"],),
+    ).fetchone()
+    assert original is not None
+    # A real settled legacy reservation backs this synthetic explicit-gap hint.
+    from bizdar.discovery.search_cache import input_reference
+
+    legacy_request = dict(
+        args[-1],
+        version="local-business-search-v1",
+        origin="http://127.0.0.1:1",
+        engines=["brave", "duckduckgo"],
+    )
+    saved_input = store.put(io.BytesIO(canonical(legacy_request)), max_bytes=4096)
+    result = {
+        "url": "https://www.ibegin.com/directory/ca/ontario/town/synthetic-cafe/",
+        "title": "Synthetic Cafe",
+        "content": "Telephone: 519-217-2389 · Website URL: n/a",
+    }
+    raw = store.put(
+        io.BytesIO(canonical({"results": [result], "unresponsive_engines": []})), max_bytes=4096
+    )
+    reservation = conn.execute(
+        "SELECT id,created_at FROM budget_reservations WHERE id<>%s ORDER BY created_at LIMIT 1",
+        (report["reservation_id"],),
+    ).fetchone()
+    hint_report = dict(
+        report,
+        version="local-business-search-run-v1",
+        input_ref=saved_input.ref,
+        reservation_id=str(reservation["id"]),
+        artifact={"sha256": raw.sha256, "byte_count": raw.byte_count},
+        candidates=[{"url": result["url"], "title": result["title"]}],
+        conservative_requests=2,
+        conservative_bytes=18 << 20,
+    )
+    assert input_reference(legacy_request) == saved_input.ref
+    validate_report(conn, store, root, binary, artifact_root, folder, legacy_request, hint_report)
+    saved = store.put(io.BytesIO(canonical(hint_report)), max_bytes=64 << 10)
+    hint = DirectoryHint(
+        report_ref=saved.ref if valid_hint else "urn:sha256:" + "0" * 64, url=result["url"]
+    )
+    assert enqueue_research(
+        conn, store, "b" * 64, ["CA"], 1, directory_hints={row["source_record_id"]: hint}
+    )
+    calls, captures = [], []
+    until = datetime.now(UTC) + timedelta(minutes=5)
+
+    def search(*call):
+        selected = call[6]
+        calls.append(selected["engines"])
+        if selected["engines"] == ["exa"]:
+            assert selected == args[-1]
+            validate_report(conn, store, root, binary, artifact_root, folder, selected, report)
+            return report, True
+        return {"status": "deferred", "available_at": until.isoformat()}, False
+
+    def capture(*call):
+        captures.append(call[4])
+        return {"status": "captured"}, artifacts[0]
+
+    monkeypatch.setattr(research, "search_query", search)
+    monkeypatch.setattr(research, "capture_site", capture)
+    outcome = research_once(
+        database.dsn,
+        root,
+        binary,
+        {
+            "BIZDAR_RESEARCH_ARTIFACTS": str(artifact_root),
+            "BIZDAR_SEARCH_ORIGIN": "http://127.0.0.1:1",
+        },
+        store,
+        budget,
+        "b" * 64,
+    )
+    assert (["exa"] in calls) is valid_hint
+    if valid_hint:
+        assert outcome["outcome"] == "verified"
+        assert captures == ["https://www.synthetic.example.com/"]
+        job = conn.execute(
+            "SELECT result_ref FROM jobs WHERE job_type='identity_resolve' "
+            "AND extensions->>'identity.recipe_sha256'=%s",
+            ("b" * 64,),
+        ).fetchone()
+        persisted = json.loads(store.read(job["result_ref"][11:], max_bytes=256 << 10))
+        assert persisted["search_input_ref"] == report["input_ref"]
+        assert persisted["search_engines"] == ["exa"] and persisted.get("presence") is None
+    else:
+        assert outcome["outcome"] == "deferred" and not captures

@@ -49,6 +49,7 @@ from bizdar.platform.fingerprints import job_fingerprint
 from bizdar.platform.jobs import JobQueue, StaleLeaseError
 from bizdar.platform.parallel import BoundedPool, parallel_plan
 from bizdar.platform.resources import StoragePolicy
+from bizdar.platform.search_limits import EXA_VERSION, VERSION
 from bizdar.platform.search_limits import allowance as search_allowance
 from bizdar.platform.services import service_environment
 
@@ -600,7 +601,10 @@ def search_query(
         budget,
         kind="search",
         requests=len(request["engines"]),
-        byte_allowance=search_allowance(len(request["engines"])),
+        byte_allowance=search_allowance(
+            len(request["engines"]),
+            version=EXA_VERSION if request["version"] == "anonymous-exa-search-v1" else VERSION,
+        ),
     )
     report, _, _ = _stage(
         binary,
@@ -679,7 +683,9 @@ def complete_directory_search(
     return [{"request": request, "report": report}, {"request": selected, "report": supplemental}]
 
 
-def identity_search(conn, store, root, binary, environment, folder, request, business_id, budget):
+def identity_search(
+    conn, store, root, binary, environment, folder, request, business_id, budget, *, allow_exa=False
+):
     """Find sites through a ready provider without weakening negative evidence.
 
     Every dispatched request still uses Go admission, accounting and immutable
@@ -704,6 +710,25 @@ def identity_search(conn, store, root, binary, environment, folder, request, bus
             deadlines.append(
                 datetime.fromisoformat(fallback["available_at"].replace("Z", "+00:00"))
             )
+    if allow_exa:
+        selected = {
+            **request,
+            "version": "anonymous-exa-search-v1",
+            "origin": "https://mcp.exa.ai",
+            "engines": ["exa"],
+        }
+        try:
+            fallback, cached = search(selected, "search-exa")
+        except (OSError, AcquisitionReportUnavailable):
+            # A failed optional provider does not erase existing host deadlines.
+            pass
+        else:
+            if fallback.get("status") == "captured":
+                return fallback, cached, selected
+            if fallback.get("status") == "deferred":
+                deadlines.append(
+                    datetime.fromisoformat(fallback["available_at"].replace("Z", "+00:00"))
+                )
     # This schedules another discovery attempt when either provider may work.
     # The original Go reports and all actual host deadlines remain unchanged.
     return {**report, "available_at": min(deadlines).isoformat()}, False, request
@@ -818,6 +843,20 @@ def research_once(dsn, root, binary, environment, store, budget, recipe_sha256):
             checks = []
             captures = []
             with _LeaseRenewal(dsn, claim, 180) as renewal:
+                listing_hint = None
+                if packet.directory_hint is not None and not registry_website:
+                    from bizdar.discovery.gap_candidates import resolve_hint
+
+                    listing_hint = resolve_hint(
+                        conn,
+                        store,
+                        root,
+                        binary,
+                        store_path(environment),
+                        folder,
+                        row,
+                        packet.directory_hint,
+                    )
                 if registry_website:
                     searched = {"candidates": [{"url": registry_website}]}
                     cache_hit = False
@@ -832,6 +871,7 @@ def research_once(dsn, root, binary, environment, store, budget, recipe_sha256):
                         search_request,
                         packet.business_id,
                         budget,
+                        allow_exa=listing_hint is not None,
                     )
                     if searched.get("status") == "deferred":
                         until = datetime.fromisoformat(
@@ -862,22 +902,6 @@ def research_once(dsn, root, binary, environment, store, budget, recipe_sha256):
                     candidates = [*website_links, *candidates]
                     directory_capture = None
                     if not website_links:
-                        from bizdar.discovery.gap_candidates import resolve_hint
-
-                        listing_hint = (
-                            resolve_hint(
-                                conn,
-                                store,
-                                root,
-                                binary,
-                                store_path(environment),
-                                folder,
-                                row,
-                                packet.directory_hint,
-                            )
-                            if packet.directory_hint is not None
-                            else None
-                        )
                         directory_artifact, declared, directory_capture = capture_listing(
                             conn,
                             store,
@@ -904,6 +928,7 @@ def research_once(dsn, root, binary, environment, store, budget, recipe_sha256):
                         and not website_links
                         and candidates
                         and searched.get("unresponsive_engines") == []
+                        and search_request["engines"] != ["exa"]
                         and all(
                             not discovery_site(candidate["url"], title=candidate.get("title", ""))
                             for candidate in candidates

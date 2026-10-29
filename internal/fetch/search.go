@@ -55,6 +55,9 @@ func probeSearchProfile(ctx context.Context, client *http.Client, origin string)
 }
 
 func searchAllowance(version string, engines int64) (int64, int64, error) {
+	if version == ExaSearchVersion && engines == 1 {
+		return exaAllowance, searchBodyLimit, nil
+	}
 	if version == "local-business-search-run-v1" {
 		return engines*(8<<20) + searchBodyLimit, searchBodyLimit, nil
 	}
@@ -104,6 +107,9 @@ func ReplaySearchReport(expectedInputRef string, saved SearchReport, store *plat
 	if err := input.Validate(); err != nil {
 		return SearchReport{}, err
 	}
+	if (saved.Version == ExaSearchVersion) != (input.Version == ExaInputVersion) {
+		return SearchReport{}, errors.New("search replay provider version differs")
+	}
 	if saved.Version == boundedSearchVersion && utf8.RuneCountInString(input.Query) > 499 {
 		return SearchReport{}, errors.New("bounded replay query exceeds its engine length limit")
 	}
@@ -120,6 +126,11 @@ func ReplaySearchReport(expectedInputRef string, saved SearchReport, store *plat
 	}
 	if err := validateSearchProfile(body, saved.Version); err != nil {
 		return SearchReport{}, err
+	}
+	if saved.Version == ExaSearchVersion {
+		if err := replayExa(saved, input, body); err != nil {
+			return SearchReport{}, err
+		}
 	}
 	candidates, unavailable, err := parseSearchBody(body, len(input.Engines))
 	if err != nil {
@@ -139,6 +150,14 @@ type SearchInput struct {
 }
 
 func (s SearchInput) Validate() error {
+	if s.Version == ExaInputVersion {
+		if s.Origin != exaOrigin || len(s.Engines) != 1 || s.Engines[0] != "exa" ||
+			strings.TrimSpace(s.Query) == "" || utf8.RuneCountInString(s.Query) > 499 ||
+			strings.ContainsAny(s.Query, "\r\n\x00") {
+			return errors.New("invalid fixed anonymous MCP request")
+		}
+		return nil
+	}
 	u, err := url.Parse(s.Origin)
 	if err != nil || u.Scheme != "http" || (u.Hostname() != "127.0.0.1" && u.Hostname() != "::1") ||
 		u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" ||
@@ -180,6 +199,9 @@ type SearchReport struct {
 // snippets remain candidate discovery only; they cannot verify identity or need.
 func SearchLocal(ctx context.Context, input SearchInput, budget string, ledger Ledger,
 	store *platform.ArtifactStore, admission *SharedAdmission) (SearchReport, error) {
+	if input.Version == ExaInputVersion {
+		return searchExa(ctx, input, budget, ledger, store, admission, nil)
+	}
 	return searchLocal(ctx, input, budget, ledger, store, admission, nil)
 }
 
