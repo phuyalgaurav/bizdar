@@ -15,10 +15,53 @@ from bizdar.contracts.api import SuppressionCommand
 from bizdar.discovery.pipeline import _audit
 from bizdar.discovery.preview import canonical
 from bizdar.discovery.research import publish_identity
-from bizdar.discovery.site_audit import collect_measurements, current_identity, publish_audit
+from bizdar.discovery.site_audit import (
+    audit_candidates,
+    collect_measurements,
+    current_identity,
+    publish_audit,
+)
 from bizdar.platform.suppressions import suppress
 
 pytestmark = pytest.mark.integration
+
+
+def test_fresh_identity_is_audited_before_recipe_replays_and_old_work_remains_eligible(database):
+    old, fresh, changed, current, unresolved = [uuid4() for _ in range(5)]
+    with database.connect() as conn:
+        for ident in (old, fresh, changed, current, unresolved):
+            _audit(
+                conn,
+                ident,
+                "discovery.identity_checked",
+                {
+                    "outcome": "unresolved" if ident == unresolved else "verified",
+                    "result_ref": f"urn:sha256:{str(ident).replace('-', '') * 2}",
+                },
+            )
+        for ident in (old, changed, current):
+            _audit(
+                conn,
+                ident,
+                "discovery.site_audited",
+                {
+                    "identity_ref": "previous-identity"
+                    if ident == changed
+                    else f"urn:sha256:{str(ident).replace('-', '') * 2}",
+                    "recipe_sha256": "current" if ident == current else "old-recipe",
+                },
+            )
+        # Make the replay backlog's identity newest: novelty must take priority
+        # over timestamp ordering alone. A changed identity also needs a check.
+        _audit(
+            conn,
+            old,
+            "discovery.identity_checked",
+            {"outcome": "verified", "result_ref": f"urn:sha256:{str(old).replace('-', '') * 2}"},
+        )
+        assert [row["entity_id"] for row in audit_candidates(conn, "current", 1)] == [changed]
+        selected = [row["entity_id"] for row in audit_candidates(conn, "current", 5)]
+        assert selected == [changed, fresh, old]
 
 
 @pytest.fixture

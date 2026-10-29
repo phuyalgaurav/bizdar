@@ -1842,6 +1842,71 @@ settings, so a browser comparison was unavailable. No signup, paid provider or
 bypass was used. Primary-source references and private receipts are retained in
 `data/acceptance/free-provider-research-2026-10-29/`.
 
+## 2026-10-30 01:20:35 NPT, IFM/K2-Type-0.9B, baa9db0863459278ff5d03cdd00ae0e76cf68c16
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no independent holdout; 2 historical legitimate-site negatives stayed excluded | 92.807 s; 975 new business entities, 25 completed identity jobs, 7 newly verified websites, 0 fresh qualified leads | N/A — 3 empty new rank snapshots, 0 ranked entries and no independent relevance labels |
+
+**Result: failed the fresh-lead bar; controller deadline interrupted.** Protocol
+`live-york-source-v37` tested clean main with the pinned K2 revision
+`0648c43e30d20d85b621e3604c397f8af4d5b1de`, a 16 GiB planning budget and an
+eight-worker ceiling. The timed baseline completed at 1.502 s, the controller
+was interrupted at 90.213 s and required SIGKILL after its graceful deadline
+(return code -9). The final snapshot was saved at 92.787 s; measured elapsed
+was 92.807 s. This was not a completed controller cycle.
+
+The York Region 2024 directory supplied two complete bounded partitions through
+one catalog checkpoint, two captured distributions and two successful ingestion
+jobs. Acquisition took 9.833 s within the timed run. Businesses increased from
+2,136 to 3,111; source records increased by 975. A conservative country and
+normalized business-phone/name key comparison found 961 new contact keys; these
+are duplicate-screening keys, not 961 verified distinct companies. Blank or
+invalid required source fields remained quarantined. The source's declared
+websites did not become identity proof, and missing survey websites did not
+become leads. One 482-row partition had been downloaded during funded preflight;
+its raw bytes could be warm. No canonical businesses or qualifications were
+seeded before timing, and neither capture time nor spending was reset.
+
+Twenty-five identity jobs completed: eighteen unresolved and seven verified.
+Twenty-three completed jobs, including all seven verified sites, belonged to
+newly imported business entities. The verified businesses were Air Tree Water
+Quality, 7 Tones Art, Akex Solutions, Ace Bakery, Accounting by Computer,
+Accord Plastics and All Star Driving School. All seven readiness checks found
+no supported website gap. Accounting by Computer reached an unknown K2
+assessment; its selected severity and evidence probabilities did not meet
+acceptance. Air Tree Water Quality produced an unsupported-language assessment.
+There was one retained raw model response; total inference attempts remain N/A
+because the interrupted controller produced no completed aggregate. No accepted
+prediction or ranked entry was published. Five historical evidence reviews
+remained current; they are neither fresh leads nor model ranks.
+
+The run published 64 audit results, but **none was for a newly imported
+business**. Sixty-two found no confirmed fault, one was inconclusive and one
+replayed The Pump Shop's retained broken link. The Pump Shop stayed excluded
+because its working contact alternative remains counterevidence. This exposed
+a scheduling bottleneck: after a recipe update, older audits consume the initial
+wave before fresh identities reach their checks. A subsequent scheduling change
+must be benchmarked separately; it is not credited to this run. There were also
+101 held score inputs with incomplete evidence packets, which are not model
+calls or accepted predictions.
+
+Shared acquisition usage increased by 54 conservatively committed requests and
+38,990,059 bytes. These totals include held allowances and are not wire-byte
+measurements. The original Exa quota stayed at 40/40 used attempts in its existing
+window. Two gap-query checks were recorded. Host holds, per-site pacing, daily
+allowances, source rights, original evidence expiry and counterevidence guards
+were retained. No Tavily, signup, paid API, CAPTCHA workaround or quota reset
+was used.
+
+Automatic research resumed with a fresh heartbeat, 16 GiB/eight-worker settings
+and login startup enabled. API/service readiness was checked; browser UI
+acceptance was unavailable. Source-change validation passed 952 unit tests,
+411 disposable PostgreSQL tests with 17 explicit opt-in skips, Go/vet, targeted
+Go race tests, 34 shared fixtures, docs and source/wheel builds. Private receipts:
+`data/benchmarks/2026-10-29-york-source-100s/` (directory prepared on October 29;
+actual timed run date above) and `data/acceptance/york-source-2026-10-29/`.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
@@ -1865,7 +1930,7 @@ GET /api/discovery in both timed snapshots. Preserve its evidence_review priorit
 manifest, original proof references/expiry and snapshot SHA-256. Report these
 research positions separately from saved K2 rank entries; they are not empirical
 relevance accuracy. Repeat the current
-live-exa-framing-v36 protocol with a 16 GiB budget and eight I/O workers:
+live-york-source-v37 protocol with a 16 GiB budget and eight I/O workers:
 Run daily run --businesses 50 --batches 8 --ram-gb 16 --workers 8 (90 s maximum).
 Use the production controller's discovery, research, audit, delivery, model
 assessment and rank-publication handoffs. Report which stages actually ran.

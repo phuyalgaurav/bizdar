@@ -329,3 +329,35 @@ def test_cycle_merges_actual_model_work_instead_of_overwriting_with_an_empty_las
     assert whole["model_calls"] == whole["claimed_score_jobs"] == whole["enqueued"] == 3
     assert whole["scoring_passes"] == 4
     assert whole["score_queue"] == {"pending": 0}
+
+
+def test_old_audit_wave_leaves_capacity_for_a_fresh_capture(memory, monkeypatch):
+    from bizdar.discovery import daily
+
+    first_wave = threading.Event()
+    checked_fresh = threading.Event()
+    sizes = []
+
+    def research(*args, **kwargs):
+        assert first_wave.wait(timeout=3)
+        kwargs["on_result"]({"outcome": "verified"})
+        assert checked_fresh.wait(timeout=3), "fresh capture waited behind the full audit backlog"
+        return {"processed": 1}
+
+    def audit(*args, **kwargs):
+        sizes.append(kwargs["businesses"])
+        if len(sizes) == 1:
+            first_wave.set()
+        else:
+            checked_fresh.set()
+        return {"processed": kwargs["businesses"], "attempted": kwargs["businesses"], "results": []}
+
+    monkeypatch.setattr(daily, "research", research)
+    monkeypatch.setattr(daily, "audit_sites", audit)
+    monkeypatch.setattr(daily, "score_sites", lambda *a, **k: {"claimed_score_jobs": 0})
+    monkeypatch.setattr(daily, "deliver_current", lambda *a: {"new_deliveries": 0})
+    result = daily.run_batch(
+        None, None, daily.DailyOptions(workers=4), research_size=2, audit_size=50
+    )
+    assert sizes == [4, 4]
+    assert result["audit"]["attempted"] == 8
