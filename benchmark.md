@@ -1575,6 +1575,65 @@ outside the timer and are not production discovery, leads or accuracy evidence.
 Exa was not integrated or counted in this run. No Tavily, signup, API key or paid
 provider was used. Preflight receipts: `data/acceptance/exa-source-2026-10-29/`.
 
+## 2026-10-29 10:29:30 NPT, IFM/K2-Type-0.9B, 7dcf9cce6953ad9889af8a2938e08fb3fddfd148
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no independently labelled holdout; 2 historical legitimate-site negatives stayed excluded | 91.912 s; 7 completed identity jobs; 629 additional source records; 0 new businesses and 0 never-before-qualified leads | N/A — 4 empty new rank snapshots, 0 ranked entries and no independent relevance labels |
+
+**Result: failed the new-lead bar; controller deadline interrupted.** Protocol
+`live-exa-coverage-v32` tested clean main with warm services/caches, a 16 GiB
+budget and eight-worker limit. The controller reached its 90 s allocation,
+returned zero after termination at 90.132 s, and reported application state
+`stopped`. That is not a completed eight-batch cycle. The final snapshot was
+persisted at 91.893 s; final model health brought elapsed time to 91.912 s.
+
+Businesses stayed at 2,136; source records rose from 16,725 to 17,354. These 629
+additional source records are not new businesses or leads. Predictions remained
+zero; ranking runs increased from 1,064 to 1,068 with no new ranked entry. Seven
+identity jobs completed, all unresolved: Steve Rosenburg Custom Plumbing,
+Marleau Well Drilling, Uncle Jim's Meat Market, Noto Bros., Dixie Trading,
+Limlaw Well Drilling and Robert Ruth Well Drilling. Six gap-query checks were
+recorded. Eight completed assessment jobs retained unknown K2 responses; total
+inference attempts are N/A because the interrupted run emitted no aggregate.
+The model's unknown support/evidence decisions were not overridden.
+
+Seven evidence reviews were already visible at the baseline: five historical
+unlaunched-homepage reviews and two explicit-directory missing-website reviews
+(Marleau and Steve Rosenburg). All seven stayed current. The two directory
+businesses first qualified during automatic operation before this timed window,
+under v5, and cannot be credited again when v6 republishes their proof. Their
+review positions are separate from saved K2 ranks. Post-run review of Steve's
+publisher listing and association entry supports further website-presence review;
+it is not a held-out label or proof of global absence/buying intent. Independent
+opening of Marleau's listing was unavailable. Development review is retained
+separately from quality measurements.
+
+There were five local search-stage attempts and 99 web-stage attempts. The search
+ledger records two new settled anonymous Exa reservations, and its durable
+40-attempt/24-hour window advanced from one used attempt to three. Total shared
+usage across acquisition increased by 107 conservatively committed requests and
+35,663,092 bytes. Local stage launches are not successful upstream queries or
+wire-traffic measurements. Existing allowances, original capture age and all
+provider cooldowns were preserved; no signup, key, Tavily or paid service was used.
+
+The tested changes add bounded native Exa transport and offline replay, current
+Brave/Exa explicit-directory coverage (presence v9 / proof v6), ready-provider
+routing for discovery-only snippets, and a specific inconclusive hold for
+external audit redirects. Old proof versions retain original semantics; all raw
+company-site results and embedded website links still block absence findings.
+Two actual Exa captures completed, but their businesses did not qualify: the
+transport improvement is not a live lead-yield or accuracy improvement.
+
+Pump Shop and Graf stayed excluded under the unchanged historical negative
+manifest. Automatic research was restored with a fresh heartbeat, 16 GiB/eight
+workers and login startup enabled; local service health was ready. Validation:
+898 final unit tests, Go/vet and native transport race tests, 34 shared fixtures,
+395 disposable SQL tests with 17 explicit opt-in skips, 77 final coverage/discovery
+SQL cases and 51 audit/daily SQL cases, docs and source/wheel builds. Private
+receipts: `data/benchmarks/2026-10-29-exa-coverage-100s/`; funded native preflight
+and reproduced redirect failure: `data/acceptance/exa-native-2026-10-29/`.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
@@ -1598,7 +1657,7 @@ GET /api/discovery in both timed snapshots. Preserve its evidence_review priorit
 manifest, original proof references/expiry and snapshot SHA-256. Report these
 research positions separately from saved K2 rank entries; they are not empirical
 relevance accuracy. Repeat the current
-live-name-formatting-v31 protocol with a 16 GiB budget and eight I/O workers:
+live-exa-coverage-v32 protocol with a 16 GiB budget and eight I/O workers:
 Run daily run --businesses 50 --batches 8 --ram-gb 16 --workers 8 (90 s maximum).
 Use the production controller's discovery, research, audit, delivery, model
 assessment and rank-publication handoffs. Report which stages actually ran.
@@ -1692,7 +1751,10 @@ For bounded-search runs, record the deployed profile and capture-report version.
 Keep legacy reservations unchanged. A healthy profile probe is not a provider
 query; a held scope is not a dispatched search. Report fresh v2 captures and
 retained v1 cache hits separately. Count local acquisition-stage launches separately
-from dispatched requests. Report cached scheduling deferrals as holds, never as
+from dispatched requests. Snapshot native Exa quota state and provider-specific
+SQL reservations before/after; distinguish fresh Exa captures from retained
+responses. Do not count preflight or outside-window automatic discoveries as new
+timed output, and never reset an anonymous provider quota. Report cached scheduling deferrals as holds, never as
 search responses or business evidence; retain their original host deadlines. Never reset a daily allowance to make the
 benchmark pass; record its real remaining bytes and reset time. If the operator
 authorizes a new operating allowance, record the old/new ceilings and unchanged
