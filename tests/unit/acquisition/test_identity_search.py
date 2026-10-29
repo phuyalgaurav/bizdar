@@ -65,3 +65,56 @@ def test_resource_hold_is_not_hidden_by_fallback(monkeypatch):
     with pytest.raises(AcquisitionBudgetHeld):
         research.identity_search(None, None, None, None, None, None, REQUEST, None, None)
     assert len(calls) == 2
+
+
+@pytest.mark.parametrize("outcome", ["captured", "deferred", "error"])
+def test_scarce_anonymous_fallback_keeps_actual_request_and_original_provider_deadlines(
+    monkeypatch, outcome
+):
+    until = datetime.now(UTC) + timedelta(minutes=5)
+    calls = []
+
+    def dispatch(*args):
+        selected = args[6]
+        calls.append(selected)
+        if selected["engines"] != ["exa"]:
+            return {"status": "deferred", "available_at": until.isoformat()}, False
+        assert selected["version"] == "anonymous-exa-search-v1"
+        assert selected["origin"] == "https://mcp.exa.ai"
+        if outcome == "error":
+            raise OSError("optional provider unavailable")
+        if outcome == "captured":
+            return {"status": "captured", "candidates": [{"url": "https://example.com/"}]}, True
+        return {
+            "status": "deferred",
+            "available_at": (until + timedelta(days=1)).isoformat(),
+        }, False
+
+    monkeypatch.setattr(research, "search_query", dispatch)
+    report, cached, actual = research.identity_search(
+        None, None, None, None, None, None, REQUEST, None, None, allow_exa=True
+    )
+    assert len(calls) == 4
+    if outcome == "captured":
+        assert cached and actual == calls[-1] and report["status"] == "captured"
+    else:
+        assert (
+            not cached
+            and actual == REQUEST
+            and datetime.fromisoformat(report["available_at"]) == until
+        )
+
+
+def test_optional_exa_still_propagates_shared_resource_hold(monkeypatch):
+    until = datetime.now(UTC) + timedelta(minutes=5)
+
+    def dispatch(*args):
+        if args[6]["engines"] == ["exa"]:
+            raise AcquisitionBudgetHeld(until)
+        return {"status": "deferred", "available_at": until.isoformat()}, False
+
+    monkeypatch.setattr(research, "search_query", dispatch)
+    with pytest.raises(AcquisitionBudgetHeld):
+        research.identity_search(
+            None, None, None, None, None, None, REQUEST, None, None, allow_exa=True
+        )

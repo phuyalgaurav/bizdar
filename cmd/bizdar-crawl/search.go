@@ -49,6 +49,9 @@ func captureSearchInput(ctx context.Context, path, budget string, store *platfor
 		if result.ReservationID != "" {
 			failure["reservation_id"] = result.ReservationID
 		}
+		if result.Artifact.SHA256 != "" {
+			failure["artifact"] = result.Artifact
+		}
 		var delayed *fetch.AdmissionDelay
 		if errors.As(err, &delayed) {
 			failure["status"], failure["error_kind"], failure["available_at"] = "deferred", "shared_egress_cooldown", delayed.Until

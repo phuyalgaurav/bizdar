@@ -43,3 +43,11 @@ def test_unbounded_engine_counts_cannot_select_an_allowance(count):
 def test_unknown_capture_version_cannot_select_an_allowance():
     with pytest.raises(ValueError):
         allowance(2, version="unreviewed")
+
+
+def test_native_anonymous_exa_allowance_cannot_be_used_for_fanout():
+    from bizdar.platform.search_limits import EXA_VERSION
+
+    assert allowance(1, version=EXA_VERSION) == 3 << 20
+    with pytest.raises(ValueError):
+        allowance(2, version=EXA_VERSION)

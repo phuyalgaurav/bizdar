@@ -11,10 +11,30 @@ from uuid import UUID, uuid5
 
 from bizdar.discovery.pipeline import NAMESPACE, _audit
 from bizdar.discovery.preview import canonical, strict_json
-from bizdar.platform.search_limits import PROFILE, VERSION, allowance
+from bizdar.platform.search_limits import EXA_PROFILE, EXA_VERSION, PROFILE, VERSION, allowance
 from bizdar.platform.services import _private_file
 
 MAX_REPORT = 64 << 10
+
+
+def _exa_quota(extensions, created_at):
+    try:
+        at = datetime.fromisoformat(
+            extensions["acquisition.exa_quota_start"].replace("Z", "+00:00")
+        )
+        ordinal = extensions["acquisition.exa_quota_ordinal"]
+        return (
+            at.tzinfo is not None
+            and at <= created_at + timedelta(seconds=60)
+            and created_at < at + timedelta(days=1)
+            and type(ordinal) is int
+            and 1 <= ordinal <= 40
+            and type(extensions.get("acquisition.exa_quota_limit")) is int
+            and extensions["acquisition.exa_quota_limit"] == 40
+            and extensions.get("acquisition.upstream_wire_bytes_known") is False
+        )
+    except (KeyError, AttributeError, TypeError, ValueError):
+        return False
 
 
 def input_reference(request):
@@ -57,6 +77,16 @@ def validate_report(conn, store, root, binary, artifact_root, folder, request, r
         or (
             report["version"] == VERSION
             and row["extensions"].get("acquisition.search_profile") != PROFILE
+        )
+        or (
+            report["version"] == EXA_VERSION
+            and (
+                request.get("version") != "anonymous-exa-search-v1"
+                or request.get("origin") != "https://mcp.exa.ai"
+                or engines != ["exa"]
+                or row["extensions"].get("acquisition.search_profile") != EXA_PROFILE
+                or not _exa_quota(row["extensions"], row["created_at"])
+            )
         )
         or at.tzinfo is None
         or at < row["created_at"] - timedelta(seconds=60)

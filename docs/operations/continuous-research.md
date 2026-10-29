@@ -137,6 +137,16 @@ and separates joined words such as `WellDrilling`. It does not guess business
 aliases or expand initials. Historical versions retain their earlier name/query
 semantics, including independent-provider coverage. Full phone matching, scoped
 directory fields and all raw company-site counterevidence remain required.
+When both original search providers are held, a fresh, replayed explicit-gap
+directory hint can use the anonymous Exa MCP fallback for positive site discovery.
+The native Go transport allows one fixed HTTPS POST, a 512 KiB response and 64 KiB
+headers, with no redirects, credentials or automatic signup. It keeps original
+MCP bytes with the parsed results, reserves the full 3 MiB allowance and validates
+the same SQL lineage on replay. A durable private quota admits at most 40 attempts
+per 24-hour window, including uncertain attempts; provider denial/rate limits
+hold that endpoint for at least 24 hours and honor longer Retry-After values.
+This finite free fallback does not promise continuous unlimited search. Its
+results do not count as DuckDuckGo or satisfy existing website-absence coverage.
 Workers remember explicit Go host-cooldown reports in a bounded process-local
 cache, scoped to the egress state directory, search origin and provider set.
 They check retained query results first; otherwise a known hold avoids another
