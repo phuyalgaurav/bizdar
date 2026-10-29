@@ -328,6 +328,7 @@ def discover(conn, store, root, binary, environment, folder, budget, countries, 
                 request,
                 key,
                 budget,
+                allow_exa=True,
                 label="gap-discovery",
             )
         except (OSError, ValueError, RuntimeError) as error:

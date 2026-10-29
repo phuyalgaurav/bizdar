@@ -166,6 +166,10 @@ embedded company links remain counterevidence. This classifies a publisher only;
 Openbiz registration, financial and missing-website claims are not imported as
 business facts or used in place of the captured iBegin field and registry phone.
 Historical proof versions retain their old publisher membership.
+Gap discovery can also fall back to anonymous Exa when both original providers
+are held. Its results only choose registry-matched businesses for research; they
+cannot qualify a lead. The same quota, host holds, funding and immutable replay
+apply. Business-specific absence proof still needs complete independent coverage.
 Workers remember explicit Go host-cooldown reports in a bounded process-local
 cache, scoped to the egress state directory, search origin and provider set.
 They check retained query results first; otherwise a known hold avoids another

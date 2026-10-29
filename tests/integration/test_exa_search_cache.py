@@ -29,7 +29,7 @@ pytestmark = pytest.mark.integration
 @pytest.fixture
 def exa_query(cached_query, request):
     variant = getattr(request, "param", True)
-    include_website = variant not in {False, "reviewed"}
+    include_website = variant not in {False, "reviewed", "discovery"}
     args, _, budget = cached_query
     conn, store, root, binary, artifacts, folder, _ = args
     query_input = {
@@ -74,6 +74,9 @@ def exa_query(cached_query, request):
         if isinstance(variant, str) and variant.startswith("reviewed")
         else ("Synthetic Cafe", "https://www.canpages.ca/synthetic")
     )
+    if variant == "discovery":
+        url = "https://www.ibegin.com/directory/ca/ontario/city/synthetic-cafe/"
+        content += " · Website URL: n/a"
     raw = (
         "event: message\ndata: "
         + canonical(
@@ -140,6 +143,69 @@ def exa_query(cached_query, request):
         "upstream_wire_bytes_known": False,
     }
     return (conn, store, root, binary, artifacts, folder, query_input), report, budget, envelope
+
+
+@pytest.mark.parametrize("exa_query", ["discovery"], indirect=True)
+@pytest.mark.parametrize("available", [True, False])
+def test_discovery_can_use_funded_exa_when_original_providers_are_held_without_qualifying(
+    exa_query, identity_candidate, monkeypatch, available
+):
+    from bizdar.discovery import gap_candidates, research
+
+    args, report, budget, _ = exa_query
+    conn, store, root, binary, artifact_root, folder, request = args
+    _, _, packet, row, _, _ = identity_candidate
+    retain_search(*args, report)
+    before = conn.execute("SELECT * FROM resource_budgets ORDER BY id").fetchall()
+    until = datetime.now(UTC) + timedelta(hours=1)
+    calls = []
+
+    def search(*search_args):
+        selected = search_args[6]
+        calls.append(selected["engines"])
+        if selected["engines"] == ["exa"] and available:
+            assert selected == request
+            return report, True
+        return {"status": "deferred", "available_at": until.isoformat()}, False
+
+    monkeypatch.setattr(research, "search_query", search)
+    monkeypatch.setattr(gap_candidates, "query_pool", lambda records: [request["query"]])
+    hints = gap_candidates.discover(
+        conn,
+        store,
+        root,
+        binary,
+        {"BIZDAR_SEARCH_ORIGIN": "http://127.0.0.1:8888"},
+        folder,
+        budget,
+        ["CA"],
+        query_limit=1,
+    )
+    assert calls == [["brave", "duckduckgo"], ["duckduckgo"], ["brave"], ["exa"]]
+    assert bool(hints) is available
+    event = conn.execute(
+        "SELECT payload FROM audit_events WHERE action='discovery.gap_query_checked' "
+        "ORDER BY recorded_at DESC,id DESC LIMIT 1"
+    ).fetchone()["payload"]
+    assert event["scope"] == "research_priority_only"
+    if available:
+        assert list(hints) == [packet.source_record_id]
+        assert event["engines"] == ["exa"]
+        hint = hints[packet.source_record_id]
+        assert (
+            gap_candidates.resolve_hint(conn, store, root, binary, artifact_root, folder, row, hint)
+            == hint.url
+        )
+    else:
+        assert event["outcome"] == "held"
+    assert (
+        conn.execute(
+            "SELECT count(*) n FROM audit_events "
+            "WHERE action='discovery.directory_presence_checked'"
+        ).fetchone()["n"]
+        == 0
+    )
+    assert conn.execute("SELECT * FROM resource_budgets ORDER BY id").fetchall() == before
 
 
 def test_exa_cache_retains_real_charges_raw_provider_bytes_and_positive_company_hints(exa_query):
