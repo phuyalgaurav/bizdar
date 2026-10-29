@@ -322,3 +322,43 @@ def test_single_ready_provider_can_discover_priority_hints_without_claiming_abse
             ).fetchone()["n"]
             == 0
         )
+
+
+@pytest.mark.parametrize("kind", ["directory", "presence", "readiness"])
+def test_fresh_discovery_does_not_spend_queries_on_previous_qualified_businesses(
+    database, identity_candidate, tmp_path, monkeypatch, kind
+):
+    from bizdar.discovery.pipeline import _audit
+
+    store, _, packet, _, _, _ = identity_candidate
+    action, payload = {
+        "directory": ("discovery.directory_presence_checked", {"outcome": "no_website_listed"}),
+        "presence": (
+            "discovery.identity_checked",
+            {"presence": {"problem": "no_official_website_found"}},
+        ),
+        "readiness": ("discovery.website_readiness_checked", {"outcome": "pre_launch"}),
+    }[kind]
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("fresh discovery spent a query on an already qualified business")
+
+    monkeypatch.setattr(research, "identity_search", forbidden)
+    with database.connect() as conn:
+        # Synthetic scheduling history only, not publishable business proof.
+        _audit(conn, packet.business_id, action, payload)
+        assert (
+            gap_candidates.discover(
+                conn,
+                store,
+                ROOT,
+                None,
+                {"BIZDAR_SEARCH_ORIGIN": "http://127.0.0.1:8888"},
+                tmp_path,
+                None,
+                ["CA"],
+            )
+            == {}
+        )
+        # Ordinary identity refresh remains eligible through its existing queue.
+        assert len(research.enqueue_research(conn, store, "e" * 64, ["CA"], 1)) == 1

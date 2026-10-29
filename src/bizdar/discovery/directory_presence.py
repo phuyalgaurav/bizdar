@@ -24,7 +24,7 @@ from bizdar.discovery.presence import POLICY as SEARCH_POLICY
 from bizdar.discovery.presence import queries, review_searches
 from bizdar.discovery.preview import canonical, strict_json
 
-POLICY = "explicit-directory-website-gap-v6"
+POLICY = "explicit-directory-website-gap-v7"
 LEGACY_POLICY = "explicit-directory-website-gap-v1"
 SEARCH_POLICIES = {
     LEGACY_POLICY: LEGACY_SEARCH_POLICY,
@@ -32,6 +32,7 @@ SEARCH_POLICIES = {
     "explicit-directory-website-gap-v3": "bounded-website-presence-v6",
     "explicit-directory-website-gap-v4": "bounded-website-presence-v7",
     "explicit-directory-website-gap-v5": "bounded-website-presence-v8",
+    "explicit-directory-website-gap-v6": "bounded-website-presence-v9",
     POLICY: SEARCH_POLICY,
 }
 DIRECTORY_HOST = "ibegin.com"
@@ -155,7 +156,12 @@ def listing(row, artifact, body, *, now=None, policy_version=POLICY):
             not phone
             or not (
                 research_name_matches
-                if policy_version in {POLICY, "explicit-directory-website-gap-v5"}
+                if policy_version
+                in {
+                    POLICY,
+                    "explicit-directory-website-gap-v5",
+                    "explicit-directory-website-gap-v6",
+                }
                 else name_matches
             )(row["canonical_name"], name.replace("&", " and "))
             or country is None
@@ -314,7 +320,12 @@ def derive(conn, store, root, binary, artifact_root, folder, current, *, policy_
         searches = [{"request": request, "report": report}]
         if (
             policy_version
-            in {POLICY, "explicit-directory-website-gap-v4", "explicit-directory-website-gap-v5"}
+            in {
+                POLICY,
+                "explicit-directory-website-gap-v4",
+                "explicit-directory-website-gap-v5",
+                "explicit-directory-website-gap-v6",
+            }
             and result.get("directory_searches") is not None
         ):
             searches = result["directory_searches"]
@@ -493,7 +504,11 @@ def current_reviews(conn, store, root, artifact_root):
                     display_name=(
                         research_names(source["canonical_name"])
                         if snapshot.proof["version"]
-                        in {POLICY, "explicit-directory-website-gap-v5"}
+                        in {
+                            POLICY,
+                            "explicit-directory-website-gap-v5",
+                            "explicit-directory-website-gap-v6",
+                        }
                         else trading_names(source["canonical_name"])
                     )[0],
                     domain=None,

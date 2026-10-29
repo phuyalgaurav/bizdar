@@ -800,7 +800,7 @@ def test_scoped_profile_admission_replays_sql_and_keeps_old_policy_membership(
     if not counterevidence:
         assert (
             current_reviews(conn, store, root, artifact_root)[0]["version"]
-            == "explicit-directory-website-gap-v6"
+            == "explicit-directory-website-gap-v7"
         )
         assert (
             derive(
@@ -929,7 +929,7 @@ def test_directory_gap_replays_independent_provider_lineage_and_original_expiry(
     current = head(conn, row["business_id"])
     if case == "valid":
         proof = current_reviews(conn, store, root, artifact_root)[0]
-        assert proof["version"] == "explicit-directory-website-gap-v6"
+        assert proof["version"] == "explicit-directory-website-gap-v7"
         legacy = derive(
             conn,
             store,

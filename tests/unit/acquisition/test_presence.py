@@ -78,6 +78,7 @@ def test_complete_name_and_phone_searches_support_only_the_bounded_finding(resea
         "bounded-website-presence-v7",
         "bounded-website-presence-v8",
         "bounded-website-presence-v9",
+        "bounded-website-presence-v10",
     ],
 )
 @pytest.mark.parametrize(

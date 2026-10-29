@@ -5,7 +5,7 @@ Unknown paths, custom subdomains and company website links remain counterevidenc
 """
 
 import re
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 PROVINCES = r"(?:ab|bc|mb|nb|nl|ns|nt|nu|on|pe|qc|sk|yt)"
 PROFILES = {
@@ -35,7 +35,53 @@ def profile_host(url, *, title=""):
 
 def capture_profile_host(url, *, title=""):
     """Additional reviewed publisher paths choose captures, not absence coverage."""
-    return _profile_host(url, title=title, capture=True)
+    return reviewed_profile_host(url, title=title) or _profile_host(url, title=title, capture=True)
+
+
+def reviewed_profile_host(url, *, title=""):
+    """Additional publishers for presence v10; historical coverage stays fixed.
+
+    Classification identifies the publisher, never the truth of its profile's
+    contact, company-registration, financial or missing-website claims.
+    """
+    try:
+        parsed = urlsplit(url)
+        if (
+            parsed.scheme not in {"http", "https"}
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.port not in {None, 80 if parsed.scheme == "http" else 443}
+            or parsed.fragment
+        ):
+            return None
+        domain = (parsed.hostname or "").lower().removeprefix("www.")
+        if (
+            domain == "openbiz.ca"
+            and not parsed.query
+            and re.fullmatch(
+                r"/(?:industry|region|general)/[0-9]{1,10}-[a-z0-9-]+/", parsed.path, re.I
+            )
+            and isinstance(title, str)
+            and re.search(r"\bCanadian business list of companies\b", title, re.I)
+        ):
+            return domain
+        if (
+            domain in {"canada411.ca", "mobile.canada411.ca", "m.canada411.ca"}
+            and re.fullmatch(
+                r"/search/si/[1-9][0-9]?/[a-z0-9+%_-]+/[a-z0-9+%_-]+/", parsed.path, re.I
+            )
+            and not re.search(r"%(?!20)", parsed.path, re.I)
+            and (
+                not parsed.query
+                or parse_qsl(parsed.query, keep_blank_values=True) == [("pgLen", "25")]
+            )
+        ):
+            # Canada411 is a YP search surface, not another independent listing
+            # publisher alongside yellowpages.ca. Do not inflate corroboration.
+            return "yellowpages.ca"
+        return None
+    except (TypeError, ValueError):
+        return None
 
 
 def _profile_host(url, *, title, capture):
