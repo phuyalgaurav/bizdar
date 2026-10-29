@@ -1682,6 +1682,54 @@ explicit opt-in skips, Go/vet, 34 shared contract fixtures, docs and source/whee
 builds. Private receipts: `data/benchmarks/2026-10-29-fresh-publishers-100s/` and
 `data/acceptance/audit-cadence-2026-10-29/`.
 
+## 2026-10-29 11:01:17 NPT, IFM/K2-Type-0.9B, 8e47429d5e09bbbd7cdb743e18728d9e51da1877
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no independent holdout; 2 historical legitimate-site negatives stayed excluded | 78.091 s; 4 completed identity jobs; 0 new businesses and 0 never-before-qualified leads | N/A — 10 empty new rank snapshots, 0 ranked entries and no independent relevance labels |
+
+**Result: failed the fresh-lead bar.** Protocol `live-exa-discovery-v34` tested
+clean main with warm services/caches, the same 16 GiB budget, eight-worker limit
+and `daily run --businesses 50 --batches 8`. The controller completed its bounded
+cycle as `batch_limit_reached` in 76.428 s. The final snapshot was persisted at
+78.073 s; final health brought measured elapsed time to 78.091 s. This is not a
+paired speed comparison with v33: it performed additional provider requests and
+started with different cache/queue state.
+
+Businesses stayed at 2,136 and source records at 17,354. Four identity jobs
+completed, all unresolved: Dixie Trading, Noto Bros., Belle Vallee and Uncle Jim's
+Meat Market. Eighteen model calls retained eighteen unknown responses. Two other
+assessment jobs completed with unsupported-language outcomes and no model
+response. No prediction was accepted; ten new rank snapshots were empty. Eight
+historical evidence reviews remained current, with no new qualification or
+never-before-qualified business. Their research positions are not K2 ranks.
+
+The new discovery fallback was exercised: six discovery-query checks produced
+four captured Exa responses and two holds, with zero registry-matched explicit-gap
+hints. The original providers' holds were preserved. The durable anonymous Exa
+window advanced from four to nine used attempts out of forty: four Exa
+reservations settled and one remained held; one additional DuckDuckGo reservation
+remained held. Shared acquisition usage increased by 14 conservatively committed
+requests and 21,911,779 bytes. There were nine local gap-discovery stage attempts
+and eight web-stage attempts. Local attempts, settled captures, quota attempts
+and conservative charges are distinct measurements.
+
+Post-run inspection found that the captured Exa snippets omitted the explicit
+`Website URL: n/a` field required by the current discovery matcher. A separate
+phone/name-only diagnostic found two results for one registered business,
+Greater Sudbury Plumbing; those matches establish neither a missing website nor
+a useful lead. Other returned businesses did not match this registry cohort.
+These are development diagnostics outside timing, not newly acquired evidence
+or independent accuracy labels. No absence or ranking gate was relaxed to turn
+these results into benchmark output.
+
+The automatic engine resumed with a fresh heartbeat, 16 GiB/eight workers and
+login startup enabled. Local health was ready; browser UI acceptance was not run.
+Validation: 932 unit tests, 404 disposable PostgreSQL tests with 17 explicit
+opt-in skips, Go/vet, 34 shared contract fixtures, docs and source/wheel builds.
+Private receipts: `data/benchmarks/2026-10-29-exa-discovery-100s/` and
+`data/acceptance/audit-cadence-2026-10-29/`.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
@@ -1705,7 +1753,7 @@ GET /api/discovery in both timed snapshots. Preserve its evidence_review priorit
 manifest, original proof references/expiry and snapshot SHA-256. Report these
 research positions separately from saved K2 rank entries; they are not empirical
 relevance accuracy. Repeat the current
-live-fresh-publishers-v33 protocol with a 16 GiB budget and eight I/O workers:
+live-exa-discovery-v34 protocol with a 16 GiB budget and eight I/O workers:
 Run daily run --businesses 50 --batches 8 --ram-gb 16 --workers 8 (90 s maximum).
 Use the production controller's discovery, research, audit, delivery, model
 assessment and rank-publication handoffs. Report which stages actually ran.
