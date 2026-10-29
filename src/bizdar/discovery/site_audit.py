@@ -712,6 +712,25 @@ def _audit_candidate(
         return publish_audit(conn, store, identity, measurements, recipe_sha256)
 
 
+def audit_candidates(conn, recipe_sha256, limit):
+    """Check new identities before replaying old audits under a changed recipe."""
+    return conn.execute(
+        "WITH latest AS (SELECT DISTINCT ON (entity_id) entity_id,payload,recorded_at "
+        "FROM audit_events WHERE action='discovery.identity_checked' "
+        "ORDER BY entity_id,recorded_at DESC,id DESC) SELECT entity_id FROM latest i "
+        "WHERE payload->>'outcome'='verified' AND NOT EXISTS (SELECT 1 FROM audit_events a "
+        "WHERE a.action='discovery.site_audited' AND a.entity_id=i.entity_id "
+        "AND a.payload->>'identity_ref'=i.payload->>'result_ref' "
+        "AND a.payload->>'recipe_sha256'=%s "
+        "AND a.recorded_at>clock_timestamp()-interval '1 day') "
+        "ORDER BY NOT EXISTS (SELECT 1 FROM audit_events a "
+        "WHERE a.action='discovery.site_audited' AND a.entity_id=i.entity_id "
+        "AND a.payload->>'identity_ref'=i.payload->>'result_ref') DESC,"
+        "recorded_at DESC,entity_id LIMIT %s",
+        (recipe_sha256, limit),
+    ).fetchall()
+
+
 def audit_sites(
     root: Path, runtime_root: Path, *, businesses=6, ram_gb=16, workers=8, io_budget=None
 ):
@@ -749,18 +768,7 @@ def audit_sites(
         ).fetchone()["acquired"]:
             raise RuntimeError("customer path auditing is already active")
         budget = daily_budget(conn, "automatic-discovery", config.limits)
-        candidates = conn.execute(
-            "WITH latest AS (SELECT DISTINCT ON (entity_id) entity_id,payload,recorded_at "
-            "FROM audit_events WHERE action='discovery.identity_checked' "
-            "ORDER BY entity_id,recorded_at DESC,id DESC) SELECT entity_id FROM latest i "
-            "WHERE payload->>'outcome'='verified' AND NOT EXISTS (SELECT 1 FROM audit_events a "
-            "WHERE a.action='discovery.site_audited' AND a.entity_id=i.entity_id "
-            "AND a.payload->>'identity_ref'=i.payload->>'result_ref' "
-            "AND a.payload->>'recipe_sha256'=%s "
-            "AND a.recorded_at>clock_timestamp()-interval '1 day') "
-            "ORDER BY recorded_at,entity_id LIMIT %s",
-            (recipe_sha256, businesses),
-        ).fetchall()
+        candidates = audit_candidates(conn, recipe_sha256, businesses)
 
         def work(candidate):
             return _audit_candidate(

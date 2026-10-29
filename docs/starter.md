@@ -184,6 +184,11 @@ apart, with reconciled accounting. Reachable alternatives are retained. These
 are source-HTML and HTTP measurements; the collector does not execute JavaScript
 or prove that a form submits successfully.
 
+New or changed website identities get audit priority over replaying earlier
+audits after a code update. While identity research runs, audits use one worker
+wave at a time so fresh captures can enter the next wave. The batch allowance
+still caps total audit attempts, and retained sites remain eligible for refresh.
+
 [delivery.py](../src/bizdar/discovery/delivery.py) replays that evidence against
 current source, identity, freshness, and suppression state before publishing a
 repair prospect. A single broken link with a working contact alternative does not

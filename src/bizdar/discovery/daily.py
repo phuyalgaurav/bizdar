@@ -266,7 +266,11 @@ def run_batch(root, runtime, options, *, research_size, audit_size):
                 audit = audit_sites(
                     root,
                     runtime,
-                    businesses=remaining_audits,
+                    # Recheck the queue between worker-sized waves so newly
+                    # verified sites can enter before an old replay backlog.
+                    businesses=min(remaining_audits, budget.capacity)
+                    if research_size
+                    else remaining_audits,
                     ram_gb=options.ram_gb,
                     workers=budget.capacity,
                     io_budget=budget,
