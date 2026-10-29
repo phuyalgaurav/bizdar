@@ -19,7 +19,7 @@ import (
 
 func TestShippedBootstrap(t *testing.T) {
 	cfg, hash, err := config("../../config/catalog-bootstrap/roots.v1.json")
-	if err != nil || len(cfg.Roots) != 4 || len(hash) != 64 {
+	if err != nil || len(cfg.Roots) != 5 || len(hash) != 64 {
 		t.Fatalf("bootstrap: %+v %s %v", cfg, hash, err)
 	}
 }

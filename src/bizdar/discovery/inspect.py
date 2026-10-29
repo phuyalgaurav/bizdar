@@ -114,7 +114,11 @@ class PreviewRun(Record):
     catalog_run_sha256: Sha256
     policy_sha256: Sha256
     catalog_parser_version: Literal[
-        "catalog-parser-v1", "catalog-parser-v2", "catalog-parser-v3", "catalog-parser-v4"
+        "catalog-parser-v1",
+        "catalog-parser-v2",
+        "catalog-parser-v3",
+        "catalog-parser-v4",
+        "catalog-parser-v5",
     ]
     mission_id: UUID
     evaluated_at: Timestamp
@@ -146,7 +150,13 @@ def _objects(value) -> list[dict]:
 
 def _metadata_license(candidate: SourceCandidate, store: ArtifactStore) -> str:
     ext = candidate.extensions
-    if ext.get("acquisition.family") not in {"ckan", "stac", "dcat-us", "dcat-rdf"}:
+    if ext.get("acquisition.family") not in {
+        "ckan",
+        "stac",
+        "dcat-us",
+        "dcat-rdf",
+        "york-business-v1",
+    }:
         raise ValueError("unsupported_metadata_provenance_family")
     metadata = store.read(candidate.metadata_hash, max_bytes=8 << 20)
     dataset_id, metadata_url = (
@@ -163,6 +173,10 @@ def _metadata_license(candidate: SourceCandidate, store: ArtifactStore) -> str:
     raw = strict_json(metadata.decode("utf-8-sig"))
     if not isinstance(raw, dict):
         raise ValueError("malformed_metadata_object")
+    if family == "york-business-v1":
+        from bizdar.discovery.york import metadata_license
+
+        return metadata_license(candidate, raw, metadata_url)
     matches = []
     if family == "ckan" and raw.get("success") is True:
         for dataset in _objects(_object(raw.get("result")).get("results")):

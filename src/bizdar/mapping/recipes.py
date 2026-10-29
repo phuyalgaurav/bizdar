@@ -132,6 +132,26 @@ def _plant_columns(columns):
     return len(names) == len(PLANT_COLUMNS) and set(names) == PLANT_COLUMNS
 
 
+YORK_FIELDS = {
+    "businessid": "external_id",
+    "name": "name",
+    "country": "country",
+    "phone_no": "business_phone",
+    "website": "website",
+    "province": "region",
+    "municipality": "city",
+    "post_code": "postal_code",
+}
+
+
+def _york_columns(columns):
+    names = [key(c.name) for c in columns]
+    return len(names) == len(set(names)) and set(names) in (
+        set(YORK_FIELDS),
+        set(YORK_FIELDS) | {"objectid"},
+    )
+
+
 class Binding(Record):
     source_column: str
     target_field: TargetField
@@ -210,6 +230,7 @@ class MappingRecipe(Record):
         "declarative-mapping-v3",
         "declarative-mapping-v4",
         "declarative-mapping-v5",
+        "declarative-mapping-v6",
     ] = VERSION
     source_schema_hash: Sha256
     bindings: list[Binding]
@@ -256,6 +277,8 @@ def schema_request(preview: Preview, *, language: str = "en") -> SchemaDecisionR
     columns = []
     for column in preview.columns:
         matches = [target for target, names in ALIASES.items() if key(column.name) in names]
+        if _york_columns(preview.columns) and key(column.name) in YORK_FIELDS:
+            matches = [YORK_FIELDS[key(column.name)]]
         if _plant_columns(preview.columns) and key(column.name) in PLANT_FIELDS:
             matches = [PLANT_FIELDS[key(column.name)]]
         if _licence_columns(preview.columns) and key(column.name) == "telephone":
@@ -380,7 +403,9 @@ def propose_mapping(
         )
     types = {c.name: c.types for c in preview.columns}
     recipe = MappingRecipe(
-        version="declarative-mapping-v5"
+        version="declarative-mapping-v6"
+        if _york_columns(preview.columns)
+        else "declarative-mapping-v5"
         if derive_plant_country
         else "declarative-mapping-v4"
         if isinstance(row_gate, LicenceRowGate)
@@ -392,7 +417,8 @@ def propose_mapping(
                 target_field=target,
                 observed_types=types[name],
                 transform="registry-website-hostname-v1"
-                if isinstance(row_gate, LicenceRowGate) and target == "website"
+                if (isinstance(row_gate, LicenceRowGate) or _york_columns(preview.columns))
+                and target == "website"
                 else "validated-business-field-v2",
             )
             for name, target in sorted(chosen.items())
@@ -567,7 +593,11 @@ def _apply_rows(
             binding.source_column not in columns
             or not (
                 binding.transform == expected_transform
-                or isinstance(expected_gate, LicenceRowGate)
+                or (
+                    isinstance(expected_gate, LicenceRowGate)
+                    or recipe.version == "declarative-mapping-v6"
+                    and _york_columns(preview.columns)
+                )
                 and binding.target_field == "website"
                 and binding.transform == "registry-website-hostname-v1"
             )
@@ -581,6 +611,9 @@ def _apply_rows(
                 or isinstance(expected_gate, LicenceRowGate)
                 and binding.target_field == "business_phone"
                 and key(binding.source_column) == "telephone"
+                or recipe.version == "declarative-mapping-v6"
+                and _york_columns(preview.columns)
+                and YORK_FIELDS.get(key(binding.source_column)) == binding.target_field
                 or recipe.version == "declarative-mapping-v5"
                 and _plant_columns(preview.columns)
                 and PLANT_FIELDS.get(key(binding.source_column)) == binding.target_field
@@ -589,6 +622,8 @@ def _apply_rows(
             raise ValueError("invalid_mapping_recipe")
         targets.add(binding.target_field)
         sources.add(binding.source_column)
+    if recipe.version == "declarative-mapping-v6" and not _york_columns(preview.columns):
+        raise ValueError("invalid_york_mapping_shape")
     derived_country = recipe.country_from_canadian_address
     plant_country = recipe.country_from_ontario_plant_address
     if (

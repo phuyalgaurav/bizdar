@@ -40,6 +40,7 @@ def processing_recipe() -> bytes:
         "discovery/preview.py",
         "discovery/xlsx.py",
         "discovery/inspect.py",
+        "discovery/york.py",
         "discovery/rdf.py",
         "mapping/recipes.py",
         "ingest/prepare.py",

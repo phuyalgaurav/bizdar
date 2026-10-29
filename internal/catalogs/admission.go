@@ -138,6 +138,10 @@ func (p SourcePolicy) PermitPreview(c Candidate, now time.Time) Admission {
 	case ".geojson":
 		a.Format = "geojson"
 	default:
+		if IsYorkPartition(c) {
+			a.Format = "geojson"
+			break
+		}
 		a.Status = "deferred"
 		return stop("unsupported_distribution_format")
 	}

@@ -49,9 +49,22 @@
       "discovery_countries": [
         "GB"
       ]
+    },
+    {
+      "origin": "https://www.arcgis.com",
+      "rule": "public-catalog-metadata-v1",
+      "evidence_url": "https://www.york.ca/york-region/statistics-and-data/open-data"
     }
   ],
   "roots": [
+    {
+      "url": "https://www.arcgis.com/sharing/rest/content/items/af0ce4be5afc4864b0c3c1f601ec8fe8?f=json",
+      "family": "york-business-v1",
+      "publisher": "York Region",
+      "countries": [
+        "CA"
+      ]
+    },
     {
       "url": "https://data.ontario.ca/api/3/action/package_search?rows=5&start=0",
       "family": "ckan",

@@ -74,6 +74,31 @@ def counts(database):
         }
 
 
+def test_york_partitions_publish_separate_current_releases_without_qualifying_leads(
+    database, captured_york_preview, tmp_path
+):
+    run, policy, store = captured_york_preview
+    now = datetime.now(UTC)
+    run["evaluated_at"] = (now - timedelta(minutes=2)).isoformat()
+    for entry in run["results"]:
+        entry["admission"]["candidate"]["discovered_at"] = (now - timedelta(minutes=3)).isoformat()
+        entry["capture"]["captured_at"] = (now - timedelta(minutes=1)).isoformat()
+    ids = queued(database, (run, policy, store))
+    results = [run_once(database.dsn, tmp_path / "artifacts", policy) for _ in ids]
+    assert sum(result["counts"]["new_businesses"] for result in results) == 2
+    with database.connect() as conn:
+        rows = conn.execute(
+            "SELECT rel.source_id,r.fields FROM source_records r "
+            "JOIN source_releases rel ON rel.id=r.source_release_id"
+        ).fetchall()
+        assert len({row["source_id"] for row in rows}) == 2
+        assert all(row["fields"]["identity_state"] == "unresolved" for row in rows)
+        assert conn.execute("SELECT count(*) n FROM source_releases").fetchone()["n"] == 2
+        assert conn.execute("SELECT count(*) n FROM predictions").fetchone()["n"] == 0
+    assert queued(database, (run, policy, store)) == ids
+    assert run_once(database.dsn, tmp_path / "artifacts", policy) is None
+
+
 def test_actual_worker_replays_without_duplicate_domain_records(
     database, ingest_snapshot, tmp_path
 ):

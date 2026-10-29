@@ -132,6 +132,13 @@ worker writes source releases, source records, and canonical businesses with
 provenance through lease-fenced publication. An import begins with unresolved
 website identity. See [acquisition](acquisition.md).
 
+The York Region adapter imports the public 2024 business survey in complete
+partitions using stable business IDs. It requests only business name, country,
+general phone, declared website, province, municipality and postal code under
+York Region's Open Data Licence. A declared URL saves discovery work; it still
+needs a fresh identity check and an evidenced problem before becoming a lead.
+The survey does not establish current trading or permission to contact.
+
 ### 3. Website identity and measured repair evidence
 
 [research.py](../src/bizdar/discovery/research.py) searches business names through
