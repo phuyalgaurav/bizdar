@@ -1634,6 +1634,54 @@ SQL cases and 51 audit/daily SQL cases, docs and source/wheel builds. Private
 receipts: `data/benchmarks/2026-10-29-exa-coverage-100s/`; funded native preflight
 and reproduced redirect failure: `data/acceptance/exa-native-2026-10-29/`.
 
+## 2026-10-29 10:49:58 NPT, IFM/K2-Type-0.9B, 221dde32d6ddd77b0e37d409295b0c6fa7ce8a8c
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no independent holdout; 2 historical legitimate-site negatives stayed excluded | 53.461 s; 4 completed identity jobs; 0 new businesses and 0 never-before-qualified leads | N/A — 10 empty new rank snapshots, 0 ranked entries and no independent relevance labels |
+
+**Result: failed the fresh-lead bar.** Protocol `live-fresh-publishers-v33`
+tested clean main with warm services/caches, the same 16 GiB budget, eight-worker
+limit and production `daily run --businesses 50 --batches 8`. The controller
+completed its eight configured research batches and final drain, returning
+`batch_limit_reached` in 51.865 s. Baseline/final snapshots and health brought
+elapsed time to 53.461 s; the final snapshot was persisted at 53.444 s. This is a
+completed bounded run, unlike v32's interrupted controller. It is not a paired
+speed comparison because provider/cache/queue state changed.
+
+Businesses and source records stayed unchanged. Four identity jobs completed,
+all unresolved: Belle Vallee, Dixie Trading, Uncle Jim's Meat Market and Noto
+Bros. Six discovery-query checks recorded one capture and five holds. There were
+four local search-stage attempts and eight web-stage attempts. Of two new search
+reservations, one settled and one remained held, both for Brave. Shared acquisition
+usage increased by 10 conservatively committed requests and 9,821,778 bytes.
+Anonymous Exa stayed at four attempts in the existing 40-attempt daily window;
+no additional Exa capture ran. Local attempts are not successful upstream queries.
+
+Twenty model calls completed with twenty retained unknown responses for distinct
+businesses. No prediction was accepted, and ten published ranking snapshots were
+empty. Those unknown decisions were preserved. Eight evidence reviews were
+current at the final snapshot versus seven initially: Robert Ruth's historical
+missing-website review was recovered by presence v10 / directory proof v7.
+Its original expiry stayed unchanged. Robert first qualified on October 26, so
+this recovery is neither a new qualification nor a fresh lead. Review positions
+remain separate from saved K2 ranks and independent ranking accuracy.
+
+The tested change recognizes narrowly reviewed directory publisher paths and
+focuses fresh discovery hints on never-qualified businesses. Unknown result URLs
+and embedded company-site links still block absence. Post-run diagnosis found
+held original search providers prevented additional discovery, while the Exa
+route was only enabled after a directory hint existed. It also found incomplete
+name/identity evidence and unknown URL counterevidence for the completed cases;
+none was promoted to manufacture yield. This diagnosis is outside the measured run.
+
+The automatic engine resumed with a fresh heartbeat, 16 GiB/eight workers and
+login startup enabled. Local service health was ready; browser UI acceptance was
+not run. Validation: 932 unit tests, 402 disposable PostgreSQL tests with 17
+explicit opt-in skips, Go/vet, 34 shared contract fixtures, docs and source/wheel
+builds. Private receipts: `data/benchmarks/2026-10-29-fresh-publishers-100s/` and
+`data/acceptance/audit-cadence-2026-10-29/`.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
@@ -1657,7 +1705,7 @@ GET /api/discovery in both timed snapshots. Preserve its evidence_review priorit
 manifest, original proof references/expiry and snapshot SHA-256. Report these
 research positions separately from saved K2 rank entries; they are not empirical
 relevance accuracy. Repeat the current
-live-exa-coverage-v32 protocol with a 16 GiB budget and eight I/O workers:
+live-fresh-publishers-v33 protocol with a 16 GiB budget and eight I/O workers:
 Run daily run --businesses 50 --batches 8 --ram-gb 16 --workers 8 (90 s maximum).
 Use the production controller's discovery, research, audit, delivery, model
 assessment and rank-publication handoffs. Report which stages actually ran.
