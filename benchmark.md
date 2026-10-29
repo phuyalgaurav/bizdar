@@ -1522,6 +1522,59 @@ deadline changes, while valid immutable capture replay still works. Private
 receipts: `data/benchmarks/2026-10-29-provider-cooldowns-100s/`. No Tavily, external
 account, API key or paid provider was used.
 
+## 2026-10-29 09:15:34 NPT, IFM/K2-Type-0.9B, b18775da85dd13e49cd70fbc4aeaca67e9a085db
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no independently labelled holdout; 2 historical working-site negatives stayed excluded | 60.334 s; 8 controller batches completed; 1 completed identity job; 0 new businesses and 0 new distinct qualified leads | N/A — 10 empty rank snapshots, 0 ranked entries and no independent relevance labels |
+
+**Result: completed the configured controller run, but failed the new-lead bar.**
+Protocol `live-name-formatting-v31` tested clean main with warm local services and
+retained evidence, a 16 GiB budget and eight-worker limit. The controller returned
+`batch_limit_reached` after all eight configured batches in 59.187 s. The final
+snapshot was persisted at 60.307 s; final model health brought the measured window
+to 60.334 s. This run was not deadline-interrupted. Its final empty-batch parallel
+snapshot does not establish run-wide admitted concurrency; no paired speedup is
+claimed against earlier runs with different provider, cache and queue states.
+
+Uncle Jim's Meat Market completed unresolved, with failed/blocked site captures.
+It did not become a lead. Nineteen assessment jobs completed: seventeen retained
+unknown model responses and two were unsupported-language outcomes. The complete
+controller aggregate reported 18 model calls across ten scoring passes. No
+predictions or ranked entries were added. Businesses stayed at 2,136 and source
+records at 15,351; rank snapshots increased from 973 to 983, all new ones empty.
+Five historical unlaunched-homepage reviews remained current. Five gap-query
+checks were recorded. Registrations, unresolved identities, unknown assessments
+and old reviews are not credited as new useful leads.
+
+The log records nine local search-stage attempts and ten web-stage attempts.
+Shared SQL usage increased by nine conservatively committed requests and
+2,307,402 bytes across acquisition. Stage launches are not successful upstream
+queries or measured wire traffic. Existing host cooldowns, usage history, budgets
+and capture expiry were preserved.
+
+The tested change recognizes explicitly declared operating/trading aliases joined
+to a legal suffix (`LTD.O/A`) and joined words (`WellDrilling`). Identity v3,
+presence v8 and directory proof v5 preserve historical versions' original name and
+query semantics. Phone/ownership checks, independent-provider coverage and all
+company-site counterevidence remain required. Offline replay recovered one
+previously missed directory-routing result; that business did not complete in
+this measured window and is not a new lead or an accuracy sample.
+
+Pump Shop and Graf stayed excluded under the unchanged historical negative
+manifest. The automatic engine was restored with a fresh heartbeat, 16 GiB/eight
+workers and login startup enabled; local services were ready. Validation includes
+the standard unit suite, Go tests/vet, 34 shared fixtures, 382 disposable
+PostgreSQL tests with 17 explicit opt-in skips, six additional historical SQL
+replay cases, docs/lint and source/wheel builds. Private receipts:
+`data/benchmarks/2026-10-29-name-formatting-100s/`.
+
+A separate anonymous Exa MCP preflight found Pump Shop and Graf's hosted company
+site, but also returned unrelated companies on other queries. Those requests are
+outside the timer and are not production discovery, leads or accuracy evidence.
+Exa was not integrated or counted in this run. No Tavily, signup, API key or paid
+provider was used. Preflight receipts: `data/acceptance/exa-source-2026-10-29/`.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
@@ -1545,7 +1598,7 @@ GET /api/discovery in both timed snapshots. Preserve its evidence_review priorit
 manifest, original proof references/expiry and snapshot SHA-256. Report these
 research positions separately from saved K2 rank entries; they are not empirical
 relevance accuracy. Repeat the current
-live-provider-cooldowns-v30 protocol with a 16 GiB budget and eight I/O workers:
+live-name-formatting-v31 protocol with a 16 GiB budget and eight I/O workers:
 Run daily run --businesses 50 --batches 8 --ram-gb 16 --workers 8 (90 s maximum).
 Use the production controller's discovery, research, audit, delivery, model
 assessment and rank-publication handoffs. Report which stages actually ran.
