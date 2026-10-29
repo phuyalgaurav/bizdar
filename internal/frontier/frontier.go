@@ -48,7 +48,7 @@ func Restore(s Snapshot) (*Queue, error) {
 	q := New(s.Limit)
 	for _, key := range s.Seen {
 		family, raw, ok := strings.Cut(key, " ")
-		if !ok || (family != "ckan" && family != "stac" && family != "dcat-us" && family != "dcat-rdf") || q.seen[key] {
+		if !ok || (family != "ckan" && family != "stac" && family != "dcat-us" && family != "dcat-rdf" && family != catalogs.YorkFamily) || q.seen[key] {
 			return nil, errors.New("invalid frontier seen key")
 		}
 		u, err := fetch.ParseURL(raw)

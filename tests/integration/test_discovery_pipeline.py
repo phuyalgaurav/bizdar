@@ -152,7 +152,9 @@ def test_preview_replays_saved_bootstrap_after_configuration_changes(
     )
     monkeypatch.setattr(pipeline, "crawler_binary", lambda root: acquisition_binary)
     bootstrap = json.loads((ROOT / "config/catalog-bootstrap/roots.v1.json").read_bytes())
-    bootstrap["roots"][0]["publisher"] = "Synthetic saved publisher"
+    next(root for root in bootstrap["roots"] if root["family"] == "ckan")["publisher"] = (
+        "Synthetic saved publisher"
+    )
     frozen = canonical(bootstrap)
 
     def checkpoints(binary, root, environment, folder, common, mission, pages, count, store, conn):

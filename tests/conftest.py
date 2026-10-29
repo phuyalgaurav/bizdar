@@ -3,6 +3,7 @@
 import hashlib
 import io
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -133,6 +134,113 @@ def captured_preview(tmp_path):
             ],
         }
         yield run, policy_bytes, store
+
+
+@pytest.fixture
+def captured_york_preview(captured_preview):
+    """Two synthetic businesses in distinct reviewed survey partitions."""
+    import copy
+    import json
+
+    from bizdar.discovery.york import FAMILY, ITEM, LICENSE, PUBLISHER, SERVICE, partition_url
+
+    run, _, store = captured_preview
+    policy = json.loads(
+        (Path(__file__).parents[1] / "config/discovery/source-policy.v1.json").read_bytes()
+    )
+    policy["rules"] = [r for r in policy["rules"] if r["publisher"] == PUBLISHER]
+    policy_bytes = canonical(policy)
+    metadata = store.put(
+        io.BytesIO(
+            canonical(
+                {
+                    "id": "af0ce4be5afc4864b0c3c1f601ec8fe8",
+                    "orgId": "GzvOwaQBbX7KLiuG",
+                    "owner": "YorkMunicipalGovt",
+                    "title": "Business Directory 2024",
+                    "type": "Feature Service",
+                    "access": "public",
+                    "url": SERVICE.removesuffix("/1/query"),
+                    "licenseInfo": 'Refer to "York Region Open Data Licence".',
+                }
+            )
+        ),
+        max_bytes=4096,
+    )
+    template = run["results"][0]
+    run.update(
+        catalog_parser_version="catalog-parser-v5",
+        policy_sha256=hashlib.sha256(policy_bytes).hexdigest(),
+        results=[],
+    )
+    for partition in range(2):
+        entry = copy.deepcopy(template)
+        candidate = entry["admission"]["candidate"]
+        dataset = f"york-business-2024-mod64-{partition}"
+        ref = f"urn:sha256:{metadata.sha256}#dataset={dataset}"
+        rule = "source-preview-policy-v1:" + policy["rules"][0]["id"]
+        candidate.update(
+            candidate_id=str(uuid4()),
+            publisher=PUBLISHER,
+            title="York Region Business Directory 2024",
+            catalog_url=ITEM,
+            landing_url=ITEM,
+            distribution_url=partition_url(partition),
+            granularity="business_entities",
+            metadata_hash=metadata.sha256,
+            policy_rule=rule,
+            license_evidence_ref=ref,
+            extensions={
+                "acquisition.dataset_id": dataset,
+                "acquisition.family": FAMILY,
+                "acquisition.declared_license": LICENSE,
+                "acquisition.metadata_url": ITEM,
+            },
+        )
+        entry["admission"].update(
+            format="geojson",
+            approval={
+                "rule": rule,
+                "evidence_ref": ref,
+                "origins": ["https://services1.arcgis.com"],
+                "valid_until": policy["rules"][0]["valid_until"],
+                "format": "geojson",
+            },
+        )
+        body = canonical(
+            {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "geometry": None,
+                        "properties": {
+                            "BUSINESSID": 64 + partition,
+                            "NAME": f"Synthetic Business {partition}",
+                            "COUNTRY": "Canada",
+                            "PHONE_NO": "202-555-0100",
+                            "WEBSITE": "www.synthetic.example",
+                            "PROVINCE": "Ontario",
+                            "MUNICIPALITY": "Synthetic Town",
+                            "POST_CODE": "L4B 1A1",
+                        },
+                    }
+                ],
+            }
+        )
+        artifact = store.put(io.BytesIO(body), max_bytes=4096)
+        capture = entry["capture"]
+        capture.update(
+            requested_url=partition_url(partition),
+            source_url=partition_url(partition),
+            mime_type="application/geo+json",
+            artifact={"sha256": artifact.sha256, "byte_count": artifact.byte_count},
+        )
+        capture["hops"][0].update(
+            url=partition_url(partition), body_bytes=artifact.byte_count, policy_rule=rule
+        )
+        run["results"].append(entry)
+    return run, policy_bytes, store
 
 
 @pytest.fixture

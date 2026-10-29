@@ -172,6 +172,11 @@ def _rows(text: str, fmt: str):
         return
     if not isinstance(document, dict) or document.get("type") != "FeatureCollection":
         raise PreviewError("geojson_document_is_not_feature_collection")
+    for envelope in (document, document.get("properties", {})):
+        if isinstance(envelope, dict):
+            flag = envelope.get("exceededTransferLimit")
+            if flag is not None and flag is not False:
+                raise PreviewError("incomplete_geojson_transfer")
     features = document.get("features")
     if not isinstance(features, list):
         raise PreviewError("missing_geojson_features")

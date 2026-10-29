@@ -62,10 +62,10 @@ type Page struct {
 	Links      []Link      `json:"links"`
 }
 
-const ParserVersion = "catalog-parser-v4"
+const ParserVersion = "catalog-parser-v5"
 
 func SupportedParser(version string) bool {
-	return version == "catalog-parser-v1" || version == "catalog-parser-v2" || version == "catalog-parser-v3" || version == ParserVersion
+	return version == "catalog-parser-v1" || version == "catalog-parser-v2" || version == "catalog-parser-v3" || version == "catalog-parser-v4" || version == ParserVersion
 }
 
 // v5 URL-namespace UUID over a JSON tuple avoids ambiguous concatenation. This
@@ -230,7 +230,7 @@ func ParseVersion(version string, root Root, capture fetch.Capture, data []byte,
 	root.parserVersion = version
 	// Preserve the seed/redirect chain in the enclosing capture/entry while
 	// candidate provenance names the effective catalog that supplied the bytes.
-	if version == "catalog-parser-v4" && root.Family == "ckan" {
+	if (version == "catalog-parser-v4" || version == ParserVersion) && root.Family == "ckan" {
 		root.URL = capture.SourceURL
 	}
 	hash := sha256.Sum256(data)
@@ -241,11 +241,13 @@ func ParseVersion(version string, root Root, capture fetch.Capture, data []byte,
 		if err := preflight(data); err != nil {
 			return page, err
 		}
-	} else if version != "catalog-parser-v3" && version != "catalog-parser-v4" {
+	} else if version != "catalog-parser-v3" && version != "catalog-parser-v4" && version != ParserVersion {
 		return page, errors.New("RDF/XML requires catalog parser v3")
 	}
 	var err error
 	switch root.Family {
+	case YorkFamily:
+		page, err = parseYork(page, root, capture, data, mission)
 	case "ckan":
 		page, err = parseCKAN(page, root, capture, data, mission)
 	case "stac":
@@ -315,7 +317,7 @@ func parseCKAN(page Page, root Root, capture fetch.Capture, data []byte, mission
 		if title := strings.TrimSpace(dataset.Organization.Title); title != "" && len([]rune(title)) <= 300 {
 			datasetRoot.Publisher = title
 		}
-		if root.parserVersion == "catalog-parser-v4" {
+		if root.parserVersion == "catalog-parser-v4" || root.parserVersion == ParserVersion {
 			for _, portal := range publisherPortals(dataset.Organization.Description) {
 				page.Links = append(page.Links, Link{URL: portal, Family: "publisher", Relation: "publisher_portal", Publisher: datasetRoot.Publisher, EvidencePointer: fmt.Sprintf("/result/results/%d/organization/description", index)})
 			}
@@ -518,8 +520,11 @@ func ValidateRoot(r Root) error {
 	if r.Publisher == "" || len([]rune(r.Publisher)) > 300 {
 		return errors.New("invalid publisher")
 	}
-	if r.Family != "ckan" && r.Family != "stac" && r.Family != "dcat-us" && r.Family != "dcat-rdf" {
+	if r.Family != "ckan" && r.Family != "stac" && r.Family != "dcat-us" && r.Family != "dcat-rdf" && r.Family != YorkFamily {
 		return errors.New("unsupported catalog family")
+	}
+	if r.Family == YorkFamily && (r.URL != YorkItem || r.Publisher != YorkPublisher || len(r.Countries) != 1 || r.Countries[0] != "CA") {
+		return errors.New("unreviewed York catalog root")
 	}
 	if len(r.QueryTerms) > 8 || len(r.QueryTerms) > 0 && r.Family != "ckan" {
 		return errors.New("invalid catalog query family")
