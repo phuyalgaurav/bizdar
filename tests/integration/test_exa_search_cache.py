@@ -29,7 +29,7 @@ pytestmark = pytest.mark.integration
 @pytest.fixture
 def exa_query(cached_query, request):
     variant = getattr(request, "param", True)
-    include_website = variant not in {False, "reviewed", "discovery"}
+    include_website = variant not in {False, "reviewed", "discovery", "discovery_omitted_field"}
     args, _, budget = cached_query
     conn, store, root, binary, artifacts, folder, _ = args
     query_input = {
@@ -74,9 +74,10 @@ def exa_query(cached_query, request):
         if isinstance(variant, str) and variant.startswith("reviewed")
         else ("Synthetic Cafe", "https://www.canpages.ca/synthetic")
     )
-    if variant == "discovery":
+    if variant in {"discovery", "discovery_omitted_field"}:
         url = "https://www.ibegin.com/directory/ca/ontario/city/synthetic-cafe/"
-        content += " · Website URL: n/a"
+        if variant == "discovery":
+            content += " · Website URL: n/a"
     raw = (
         "event: message\ndata: "
         + canonical(
@@ -145,7 +146,7 @@ def exa_query(cached_query, request):
     return (conn, store, root, binary, artifacts, folder, query_input), report, budget, envelope
 
 
-@pytest.mark.parametrize("exa_query", ["discovery"], indirect=True)
+@pytest.mark.parametrize("exa_query", ["discovery", "discovery_omitted_field"], indirect=True)
 @pytest.mark.parametrize("available", [True, False])
 def test_discovery_can_use_funded_exa_when_original_providers_are_held_without_qualifying(
     exa_query, identity_candidate, monkeypatch, available

@@ -98,7 +98,20 @@ def city_hint(row):
 
 
 def query_pool(records):
-    """Keep broad bootstrap queries, then visit registry-derived city scopes."""
+    """Look up registered names/phones before broad city/trade discovery."""
+    from bizdar.discovery.presence import queries
+
+    profiles = []
+    for row in sorted(
+        records,
+        key=lambda row: (
+            bool(row.get("identity_outcome")),
+            row["canonical_name"].casefold(),
+            str(row["business_id"]),
+        ),
+    ):
+        if row["country"] == "CA" and (specific := queries(row)):
+            profiles.append("site:ibegin.com/directory/ca/ " + specific[0])
     towns = {}
     for row in records:
         city = city_hint(row)
@@ -117,24 +130,29 @@ def query_pool(records):
             towns.setdefault((city, category), {})[str(row["business_id"])] = not bool(
                 row.get("identity_outcome")
             )
-    return [
-        *QUERIES,
-        *(
-            f'site:ibegin.com/directory/ca/ontario/ "{city}" '
-            + (f'"{category}" ' if category else "")
-            + '"Website URL" "n/a"'
-            for city, category in sorted(
-                towns,
-                key=lambda pair: (
-                    not any(towns[pair].values()),
-                    not bool(pair[1]),
-                    -sum(towns[pair].values()),
-                    -len(towns[pair]),
-                    pair,
+    return list(
+        dict.fromkeys(
+            [
+                *profiles,
+                *QUERIES,
+                *(
+                    f'site:ibegin.com/directory/ca/ontario/ "{city}" '
+                    + (f'"{category}" ' if category else "")
+                    + '"Website URL" "n/a"'
+                    for city, category in sorted(
+                        towns,
+                        key=lambda pair: (
+                            not any(towns[pair].values()),
+                            not bool(pair[1]),
+                            -sum(towns[pair].values()),
+                            -len(towns[pair]),
+                            pair,
+                        ),
+                    )
                 ),
-            )
-        ),
-    ]
+            ]
+        )
+    )
 
 
 def cohort_hash(records):
@@ -198,7 +216,10 @@ def match_candidates(records, results):
             or parts.query
             or parts.fragment
             or not parts.path.startswith("/directory/ca/")
-            or not MISSING_WEBSITE.search(content)
+            or (
+                re.search(r"\bwebsite\s+url\b", content, re.I)
+                and not MISSING_WEBSITE.search(content)
+            )
         ):
             continue
         phones = {normalized_phone(m[0], "CA") for m in PHONE.finditer(title + " " + content)} - {

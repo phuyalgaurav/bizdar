@@ -17,6 +17,7 @@ from bizdar.platform.jobs import JobQueue
 from tests.support.paths import ROOT
 
 pytestmark = pytest.mark.integration
+PROFILE_QUERY = 'site:ibegin.com/directory/ca/ synthetic cafe "519-217-2389" Canada'
 
 
 def test_unfunded_hint_search_does_not_block_normal_registry_research(
@@ -89,7 +90,8 @@ def test_discovered_gap_hint_matches_registry_and_never_publishes_a_lead(
         hints = gap_candidates.discover(*args)
         assert list(hints) == [packet.source_record_id]
         assert hints[packet.source_record_id].url.endswith("/synthetic-cafe/")
-        assert list(gap_candidates.discover(*args)) == [packet.source_record_id]
+        hints = gap_candidates.discover(*args)
+        assert list(hints) == [packet.source_record_id]
         from bizdar.discovery.pipeline import _audit
 
         # Legacy checks retained business IDs only. Recover their URL from the
@@ -139,13 +141,13 @@ def test_discovered_gap_hint_matches_registry_and_never_publishes_a_lead(
             legacy = dict(checked["payload"], business_ids=[])
             _audit(conn, checked["entity_id"], "discovery.gap_query_checked", legacy)
         assert gap_candidates.discover(*args, query_limit=0) == hints
-        assert calls == list(gap_candidates.QUERIES)
+        assert calls == [PROFILE_QUERY, *gap_candidates.QUERIES]
         assert (
             conn.execute(
                 "SELECT count(*) AS n FROM audit_events "
                 "WHERE action='discovery.gap_candidates_found'"
             ).fetchone()["n"]
-            == 2
+            == 3
         )
         assert (
             conn.execute(
@@ -247,15 +249,15 @@ def test_query_rotation_reaches_city_then_reuses_hint_without_renewing_search(
         )
         assert list(gap_candidates.discover(*args)) == [packet.source_record_id]
         assert list(gap_candidates.discover(*args, query_limit=0)) == [packet.source_record_id]
-        assert calls == list(gap_candidates.QUERIES)
+        assert calls == [PROFILE_QUERY, gap_candidates.QUERIES[0]]
         for _ in range(2):
             assert list(gap_candidates.discover(*args)) == [packet.source_record_id]
-        assert calls[:2] == list(gap_candidates.QUERIES)
-        assert len(calls) == 3 and '"ottawa"' in calls[2]
+        assert calls[:3] == [PROFILE_QUERY, *gap_candidates.QUERIES]
+        assert len(calls) == 4 and '"ottawa"' in calls[3]
         checks = conn.execute(
             "SELECT payload FROM audit_events WHERE action='discovery.gap_query_checked'"
         ).fetchall()
-        assert len(checks) == 3
+        assert len(checks) == 4
         assert all(
             datetime.fromisoformat(r["payload"]["valid_until"]) == at + timedelta(days=1)
             for r in checks
