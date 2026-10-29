@@ -1950,6 +1950,52 @@ The tested change passed 953 unit tests, 412 disposable PostgreSQL tests with
 Private receipts: `data/benchmarks/2026-10-30-audit-priority-100s/` and
 `data/acceptance/audit-priority-2026-10-30/`.
 
+## 2026-10-30 01:42:45 NPT, IFM/K2-Type-0.9B, c6043c21c1588cd5d4a2cd0fceabe5071f844829
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no independent holdout; 2 historical legitimate-site negatives stayed excluded | 92.494 s; 1,025 new business entities, 74 completed identity jobs, 21 verified website hosts, 0 fresh qualified leads | N/A — 2 empty new rank snapshots, 0 ranked entries and no independent relevance labels |
+
+**Result: failed the fresh-lead bar; controller deadline interrupted.** Protocol
+`live-preview-continuation-v39` tested clean main with the pinned K2 revision,
+16 GiB planning budget and eight-worker ceiling. Services, earlier source data
+and caches were warm. The baseline took 1.152 s, the controller was interrupted
+at 90.219 s and required SIGKILL after its graceful deadline (return code -9).
+The final snapshot was persisted at 92.470 s; measured elapsed was 92.494 s.
+This was not a completed controller cycle.
+
+Permitted preview continuation now resumed before the older metadata replay
+backlog. Acquisition captured two more complete York partitions and completed
+two ingestion jobs in 8.988 s. Businesses increased from 3,111 to 4,136, and
+source records increased by 1,025. Country and normalized phone/name comparison
+found 1,002 new contact keys; these are conservative duplicate-screening keys,
+not verified distinct companies or leads. No businesses or qualifications were
+seeded for this run. Declared websites and source missingness retained their
+original discovery-only meaning.
+
+All 74 completed identity jobs belonged to newly imported entities: 53 unresolved
+and 21 verified, with 21 distinct owned-site hosts and no reused identity result.
+Eleven of these businesses reached customer-path audits inside the timer.
+All 23 completed audits found no confirmed fault, and all 21 readiness checks
+found no supported website gap. The four completed raw K2 responses were unknown;
+no prediction was accepted. All four assessed different Tim Hortons branch
+records using the same official URL and identical captured content hash. They
+were repeated inference work, not four independent site examples. Total model
+attempts remain N/A because the interrupted controller emitted no aggregate.
+Five historical evidence reviews remained current; fresh leads stayed at zero.
+
+Four gap-query checks were recorded. Shared acquisition usage increased by 160
+conservatively committed requests and 83,589,186 bytes, including held allowances;
+these totals are not wire traffic measurements. Provider holds, per-site pacing,
+the original Exa quota window, budgets, source rights, original proof expiry and
+counterevidence rules were retained. No signup, paid API or Tavily was used.
+Automatic research resumed with a fresh heartbeat and login startup enabled;
+local services were ready. Browser UI acceptance was unavailable. Validation:
+953 unit tests, 413 disposable PostgreSQL tests with 17 explicit opt-in skips,
+Go/vet, 34 shared fixtures, docs and source/wheel builds. Private receipts:
+`data/benchmarks/2026-10-30-preview-priority-100s/` and
+`data/acceptance/preview-priority-2026-10-30/`.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
@@ -1973,7 +2019,7 @@ GET /api/discovery in both timed snapshots. Preserve its evidence_review priorit
 manifest, original proof references/expiry and snapshot SHA-256. Report these
 research positions separately from saved K2 rank entries; they are not empirical
 relevance accuracy. Repeat the current
-live-fresh-audit-priority-v38 protocol with a 16 GiB budget and eight I/O workers:
+live-preview-continuation-v39 protocol with a 16 GiB budget and eight I/O workers:
 Run daily run --businesses 50 --batches 8 --ram-gb 16 --workers 8 (90 s maximum).
 Use the production controller's discovery, research, audit, delivery, model
 assessment and rank-publication handoffs. Report which stages actually ran.
