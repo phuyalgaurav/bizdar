@@ -29,7 +29,13 @@ pytestmark = pytest.mark.integration
 @pytest.fixture
 def exa_query(cached_query, request):
     variant = getattr(request, "param", True)
-    include_website = variant not in {False, "reviewed", "discovery", "discovery_omitted_field"}
+    include_website = variant not in {
+        False,
+        "reviewed",
+        "discovery",
+        "discovery_omitted_field",
+        "embedded_rule",
+    }
     args, _, budget = cached_query
     conn, store, root, binary, artifacts, folder, _ = args
     query_input = {
@@ -66,6 +72,8 @@ def exa_query(cached_query, request):
         + ("Website: www.synthetic.example.com " if include_website else "")
         + "Phone 519-217-2389"
     )
+    if variant == "embedded_rule":
+        content += "\n---\nSecondary information\nWebsite: www.synthetic.example.com"
     title, url = (
         (
             "Synthetic Cafe • Canadian business list of companies 2026",
@@ -280,9 +288,9 @@ def test_exa_cache_rejects_forged_quota_or_normalization_and_unfunded_capture(ex
         validate_report(*args, report)
 
 
-@pytest.mark.parametrize("valid_hint", [True, False])
-def test_research_worker_uses_exa_only_after_replaying_a_fresh_directory_hint(
-    exa_query, identity_candidate, database, monkeypatch, valid_hint
+@pytest.mark.parametrize("hint_state", ["valid", "invalid", "absent"])
+def test_research_worker_can_find_a_site_for_a_registered_business_without_a_directory_hint(
+    exa_query, identity_candidate, database, monkeypatch, hint_state
 ):
     from bizdar.discovery import research
     from bizdar.discovery.gap_candidates import DirectoryHint
@@ -335,10 +343,16 @@ def test_research_worker_uses_exa_only_after_replaying_a_fresh_directory_hint(
     validate_report(conn, store, root, binary, artifact_root, folder, legacy_request, hint_report)
     saved = store.put(io.BytesIO(canonical(hint_report)), max_bytes=64 << 10)
     hint = DirectoryHint(
-        report_ref=saved.ref if valid_hint else "urn:sha256:" + "0" * 64, url=result["url"]
+        report_ref=saved.ref if hint_state == "valid" else "urn:sha256:" + "0" * 64,
+        url=result["url"],
     )
     assert enqueue_research(
-        conn, store, "b" * 64, ["CA"], 1, directory_hints={row["source_record_id"]: hint}
+        conn,
+        store,
+        "b" * 64,
+        ["CA"],
+        1,
+        directory_hints={row["source_record_id"]: hint} if hint_state != "absent" else {},
     )
     calls, captures = [], []
     until = datetime.now(UTC) + timedelta(minutes=5)
@@ -370,24 +384,21 @@ def test_research_worker_uses_exa_only_after_replaying_a_fresh_directory_hint(
         budget,
         "b" * 64,
     )
-    assert (["exa"] in calls) is valid_hint
-    if valid_hint:
-        assert outcome["outcome"] == "verified"
-        assert captures == ["https://www.synthetic.example.com/"]
-        job = conn.execute(
-            "SELECT result_ref FROM jobs WHERE job_type='identity_resolve' "
-            "AND extensions->>'identity.recipe_sha256'=%s",
-            ("b" * 64,),
-        ).fetchone()
-        persisted = json.loads(store.read(job["result_ref"][11:], max_bytes=256 << 10))
-        assert persisted["search_input_ref"] == report["input_ref"]
-        assert persisted["search_engines"] == ["exa"] and persisted.get("presence") is None
-    else:
-        assert outcome["outcome"] == "deferred" and not captures
+    assert ["exa"] in calls
+    assert outcome["outcome"] == "verified"
+    assert captures == ["https://www.synthetic.example.com/"]
+    job = conn.execute(
+        "SELECT result_ref FROM jobs WHERE job_type='identity_resolve' "
+        "AND extensions->>'identity.recipe_sha256'=%s",
+        ("b" * 64,),
+    ).fetchone()
+    persisted = json.loads(store.read(job["result_ref"][11:], max_bytes=256 << 10))
+    assert persisted["search_input_ref"] == report["input_ref"]
+    assert persisted["search_engines"] == ["exa"] and persisted.get("presence") is None
 
 
 @pytest.mark.parametrize("exa_query", [False], indirect=True)
-@pytest.mark.parametrize("case", ["valid", "wrong_query", "unfunded"])
+@pytest.mark.parametrize("case", ["valid", "wrong_query", "unfunded", "exa_first", "exa_held"])
 def test_directory_v6_replays_independent_brave_exa_and_keeps_older_provider_rules(
     directory_candidate, exa_query, database, monkeypatch, case
 ):
@@ -405,15 +416,18 @@ def test_directory_v6_replays_independent_brave_exa_and_keeps_older_provider_rul
     first = independent_search(directory_candidate, "brave", seconds_old=30)
     second = {"request": exa_args[-1], "report": exa_report}
     assert first["request"]["query"] == second["request"]["query"]
+    origin = first["request"]["origin"]
+    if case in {"exa_first", "exa_held"}:
+        first, second = second, first
     until = datetime.now(UTC) + timedelta(minutes=10)
     calls = []
 
     def secondary(*args):
         calls.append(args[6]["engines"])
-        if args[6]["engines"] == ["duckduckgo"]:
+        if args[6]["engines"] == ["duckduckgo"] or case == "exa_held":
             return {"status": "deferred", "available_at": until.isoformat()}, False
         assert args[6] == second["request"]
-        return exa_report, True
+        return second["report"], True
 
     monkeypatch.setattr(research, "search_query", secondary)
     before = conn.execute("SELECT * FROM resource_budgets ORDER BY id").fetchall()
@@ -422,7 +436,7 @@ def test_directory_v6_replays_independent_brave_exa_and_keeps_older_provider_rul
         store,
         root,
         binary,
-        {"BIZDAR_RESEARCH_ARTIFACTS": str(artifact_root)},
+        {"BIZDAR_RESEARCH_ARTIFACTS": str(artifact_root), "BIZDAR_SEARCH_ORIGIN": origin},
         folder,
         uuid4(),
         row["business_id"],
@@ -431,7 +445,18 @@ def test_directory_v6_replays_independent_brave_exa_and_keeps_older_provider_rul
         first["request"],
         first["report"],
     )
-    assert calls == [["duckduckgo"], ["exa"]] and items == [first, second]
+    if case == "exa_held":
+        assert calls == [["brave"]]
+        assert items == {"outcome": "deferred", "available_at": until.isoformat()}
+        job = conn.execute(
+            "SELECT status,available_at FROM jobs WHERE id=%s", (claim.job_id,)
+        ).fetchone()
+        assert job["status"] == "pending" and job["available_at"] == until
+        assert current_reviews(conn, store, root, artifact_root) == []
+        assert conn.execute("SELECT * FROM resource_budgets ORDER BY id").fetchall() == before
+        return
+    assert calls == ([["brave"]] if case == "exa_first" else [["duckduckgo"], ["exa"]])
+    assert items == [first, second]
     if case == "wrong_query":
         second["request"] = dict(second["request"], query=second["request"]["query"] + " elsewhere")
     elif case == "unfunded":
@@ -444,12 +469,12 @@ def test_directory_v6_replays_independent_brave_exa_and_keeps_older_provider_rul
     published = research.publish_identity(
         conn, store, claim, packet, row, result, [artifact], presence_context=context
     )
-    assert bool(published.get("directory_website_gap")) is (case == "valid")
-    if case == "valid":
+    assert bool(published.get("directory_website_gap")) is (case in {"valid", "exa_first"})
+    if case in {"valid", "exa_first"}:
         proof = current_reviews(conn, store, root, artifact_root)[0]
         assert proof["version"] == "explicit-directory-website-gap-v7"
-        assert datetime.fromisoformat(proof["valid_until"]) == datetime.fromisoformat(
-            first["report"]["captured_at"]
+        assert datetime.fromisoformat(proof["valid_until"]) == min(
+            datetime.fromisoformat(item["report"]["captured_at"]) for item in [first, second]
         ) + timedelta(days=1)
         assert exa_report["artifact"]["sha256"] in references(proof)
         assert (
@@ -475,6 +500,7 @@ def test_directory_v6_replays_independent_brave_exa_and_keeps_older_provider_rul
     assert conn.execute("SELECT * FROM resource_budgets ORDER BY id").fetchall() == before
 
 
+@pytest.mark.parametrize("exa_query", [True, "embedded_rule"], indirect=True)
 def test_directory_v6_exa_embedded_company_website_still_blocks_a_gap(
     directory_candidate, exa_query
 ):

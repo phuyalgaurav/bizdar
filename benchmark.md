@@ -1730,6 +1730,57 @@ opt-in skips, Go/vet, 34 shared contract fixtures, docs and source/wheel builds.
 Private receipts: `data/benchmarks/2026-10-29-exa-discovery-100s/` and
 `data/acceptance/audit-cadence-2026-10-29/`.
 
+## 2026-10-29 11:20:25 NPT, IFM/K2-Type-0.9B, 18aaca63fe478c92af9716e85c94de28f50d6bfe
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no independent holdout; 2 historical legitimate-site negatives stayed excluded | 92.145 s; 4 completed identity jobs; 0 new businesses and 0 never-before-qualified leads | N/A — 6 empty new rank snapshots, 0 ranked entries and no independent relevance labels |
+
+**Result: failed the fresh-lead bar; controller deadline interrupted.** Protocol
+`live-registry-profiles-v35` tested clean main with warm services/caches, the same
+16 GiB budget and eight-worker limit. The controller used its 90 s allocation,
+was terminated at 90.086 s and returned zero with application state `stopped`.
+That is not a completed eight-batch cycle. The final snapshot was persisted at
+92.127 s; final health brought measured elapsed time to 92.145 s.
+
+Businesses stayed at 2,136 and source records at 17,354. Four identity jobs
+completed, all unresolved; no prediction was accepted. Fourteen completed
+assessment jobs retained unknown model responses. Total inference attempts are
+N/A because the interrupted controller did not emit its aggregate. Six new rank
+snapshots were empty. Eight historical evidence reviews remained current; there
+was no new qualification or never-before-qualified business.
+
+Discovery tried six registered name/full-phone profile lookups. One Exa response
+was captured and five checks remained held; none yielded a registry-matched
+hint. The captured credit-adjuster response contained unrelated companies and
+category pages, so it was not promoted. Six new Exa reservations comprised one
+settlement and five held reservations. The durable anonymous quota advanced from
+12 to 18 attempts in the original 40-attempt/24-hour window. Shared acquisition
+usage increased by 14 conservatively committed requests and 21,370,865 bytes.
+There were nine local gap-discovery stage attempts and eight web-stage attempts.
+Local attempts, conservative charges and completed upstream captures are distinct.
+
+The tested changes prioritize registry-backed profile queries and permit an
+omitted snippet website field to select capture only. They did not weaken the
+captured missing-field, identity, funding or independent counter-search gates.
+Post-run diagnosis reproduced a native Exa framing failure on a retained HTTP 200
+production receipt: a horizontal rule inside opaque page text was mistaken for
+a result boundary. Offline normalization can preserve all ten original results
+and ten unique URLs. That development replay is outside this timed run; it does
+not settle the original failed reservation, publish a lead or retrospectively
+improve these results. The main business lookup also still required a directory
+hint before using Exa; its effect on fresh yield was not established by this run.
+
+Automatic research was restored with a fresh heartbeat, 16 GiB/eight workers and
+login startup enabled; local health was ready. Browser UI acceptance was not run.
+Validation of the tested commit: 934 unit tests, Go/vet, 34 shared contract
+fixtures, docs and source/wheel builds. The broad disposable SQL run had 405
+passes, 17 opt-in skips and one obsolete replay-test expectation; after correcting
+that expectation, all 27 affected discovery/native-Exa SQL tests passed. Private
+receipts: `data/benchmarks/2026-10-29-registry-profile-100s/`,
+`data/acceptance/registry-discovery-*`, and the separate post-run parser diagnosis
+in `data/acceptance/exa-framing-2026-10-29/`.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
@@ -1753,7 +1804,7 @@ GET /api/discovery in both timed snapshots. Preserve its evidence_review priorit
 manifest, original proof references/expiry and snapshot SHA-256. Report these
 research positions separately from saved K2 rank entries; they are not empirical
 relevance accuracy. Repeat the current
-live-exa-discovery-v34 protocol with a 16 GiB budget and eight I/O workers:
+live-registry-profiles-v35 protocol with a 16 GiB budget and eight I/O workers:
 Run daily run --businesses 50 --batches 8 --ram-gb 16 --workers 8 (90 s maximum).
 Use the production controller's discovery, research, audit, delivery, model
 assessment and rank-publication handoffs. Report which stages actually ran.
