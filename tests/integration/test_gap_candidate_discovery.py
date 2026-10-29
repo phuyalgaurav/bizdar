@@ -90,7 +90,8 @@ def test_discovered_gap_hint_matches_registry_and_never_publishes_a_lead(
         hints = gap_candidates.discover(*args)
         assert list(hints) == [packet.source_record_id]
         assert hints[packet.source_record_id].url.endswith("/synthetic-cafe/")
-        assert list(gap_candidates.discover(*args)) == [packet.source_record_id]
+        hints = gap_candidates.discover(*args)
+        assert list(hints) == [packet.source_record_id]
         from bizdar.discovery.pipeline import _audit
 
         # Legacy checks retained business IDs only. Recover their URL from the
@@ -140,13 +141,13 @@ def test_discovered_gap_hint_matches_registry_and_never_publishes_a_lead(
             legacy = dict(checked["payload"], business_ids=[])
             _audit(conn, checked["entity_id"], "discovery.gap_query_checked", legacy)
         assert gap_candidates.discover(*args, query_limit=0) == hints
-        assert calls == [PROFILE_QUERY, gap_candidates.QUERIES[0]]
+        assert calls == [PROFILE_QUERY, *gap_candidates.QUERIES]
         assert (
             conn.execute(
                 "SELECT count(*) AS n FROM audit_events "
                 "WHERE action='discovery.gap_candidates_found'"
             ).fetchone()["n"]
-            == 2
+            == 3
         )
         assert (
             conn.execute(
