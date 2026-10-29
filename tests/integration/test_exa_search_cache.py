@@ -7,6 +7,8 @@ from uuid import uuid4
 
 import pytest
 from psycopg.types.json import Jsonb
+from test_directory_presence import absence_proof as absence_proof
+from test_directory_presence import directory_candidate as directory_candidate
 from test_search_cache import acquisition_binary as acquisition_binary
 from test_search_cache import cached_query as cached_query
 from test_search_cache import identity_candidate as identity_candidate
@@ -25,10 +27,11 @@ pytestmark = pytest.mark.integration
 
 
 @pytest.fixture
-def exa_query(cached_query):
+def exa_query(cached_query, request):
+    include_website = getattr(request, "param", True)
     args, _, budget = cached_query
     conn, store, root, binary, artifacts, folder, _ = args
-    request = {
+    query_input = {
         "version": "anonymous-exa-search-v1",
         "origin": "https://mcp.exa.ai",
         "query": 'synthetic cafe "519-217-2389" Canada',
@@ -49,7 +52,7 @@ def exa_query(cached_query):
                 "params": {
                     "name": "web_search_exa",
                     "arguments": {
-                        "query": request["query"],
+                        "query": query_input["query"],
                         "objective": objective,
                         "numResults": 10,
                     },
@@ -59,7 +62,8 @@ def exa_query(cached_query):
     )
     content = (
         "Published: N/A\nAuthor: N/A\nHighlights:\n"
-        "Website: www.synthetic.example.com Phone 519-217-2389"
+        + ("Website: www.synthetic.example.com " if include_website else "")
+        + "Phone 519-217-2389"
     )
     title, url = "Synthetic Cafe", "https://www.canpages.ca/synthetic"
     raw = (
@@ -89,7 +93,7 @@ def exa_query(cached_query):
     body = store.put(
         io.BytesIO(json.dumps(envelope, separators=(",", ":")).encode()), max_bytes=8192
     )
-    original = store.put(io.BytesIO(canonical(request)), max_bytes=4096)
+    original = store.put(io.BytesIO(canonical(query_input)), max_bytes=4096)
     at = datetime.now(UTC).replace(microsecond=123456)
     reservation = BudgetReservation(
         schema_version="1.0",
@@ -126,7 +130,7 @@ def exa_query(cached_query):
         "conservative_bytes": reservation.byte_allowance,
         "upstream_wire_bytes_known": False,
     }
-    return (conn, store, root, binary, artifacts, folder, request), report, budget, envelope
+    return (conn, store, root, binary, artifacts, folder, query_input), report, budget, envelope
 
 
 def test_exa_cache_retains_real_charges_raw_provider_bytes_and_positive_company_hints(exa_query):
@@ -304,3 +308,119 @@ def test_research_worker_uses_exa_only_after_replaying_a_fresh_directory_hint(
         assert persisted["search_engines"] == ["exa"] and persisted.get("presence") is None
     else:
         assert outcome["outcome"] == "deferred" and not captures
+
+
+@pytest.mark.parametrize("exa_query", [False], indirect=True)
+@pytest.mark.parametrize("case", ["valid", "wrong_query", "unfunded"])
+def test_directory_v6_replays_independent_brave_exa_and_keeps_older_provider_rules(
+    directory_candidate, exa_query, database, monkeypatch, case
+):
+    from test_directory_presence import independent_search
+
+    from bizdar.api.data import WorkbenchData
+    from bizdar.discovery import research
+    from bizdar.discovery.directory_presence import current_reviews, derive, head
+    from bizdar.recovery.snapshots import references
+
+    conn, store, claim, packet, row, result, artifact, context, *_ = directory_candidate
+    root, binary, artifact_root, folder = context
+    exa_args, exa_report, _, _ = exa_query
+    retain_search(*exa_args, exa_report)
+    first = independent_search(directory_candidate, "brave", seconds_old=30)
+    second = {"request": exa_args[-1], "report": exa_report}
+    assert first["request"]["query"] == second["request"]["query"]
+    until = datetime.now(UTC) + timedelta(minutes=10)
+    calls = []
+
+    def secondary(*args):
+        calls.append(args[6]["engines"])
+        if args[6]["engines"] == ["duckduckgo"]:
+            return {"status": "deferred", "available_at": until.isoformat()}, False
+        assert args[6] == second["request"]
+        return exa_report, True
+
+    monkeypatch.setattr(research, "search_query", secondary)
+    before = conn.execute("SELECT * FROM resource_budgets ORDER BY id").fetchall()
+    items = research.complete_directory_search(
+        conn,
+        store,
+        root,
+        binary,
+        {"BIZDAR_RESEARCH_ARTIFACTS": str(artifact_root)},
+        folder,
+        uuid4(),
+        row["business_id"],
+        claim,
+        artifact,
+        first["request"],
+        first["report"],
+    )
+    assert calls == [["duckduckgo"], ["exa"]] and items == [first, second]
+    if case == "wrong_query":
+        second["request"] = dict(second["request"], query=second["request"]["query"] + " elsewhere")
+    elif case == "unfunded":
+        second["report"] = dict(second["report"], reservation_id=str(uuid4()))
+    result.update(
+        search_ref=first["report"]["artifact"],
+        search_input_ref=first["report"]["input_ref"],
+        directory_searches=[first, second],
+    )
+    published = research.publish_identity(
+        conn, store, claim, packet, row, result, [artifact], presence_context=context
+    )
+    assert bool(published.get("directory_website_gap")) is (case == "valid")
+    if case == "valid":
+        proof = current_reviews(conn, store, root, artifact_root)[0]
+        assert proof["version"] == "explicit-directory-website-gap-v6"
+        assert datetime.fromisoformat(proof["valid_until"]) == datetime.fromisoformat(
+            first["report"]["captured_at"]
+        ) + timedelta(days=1)
+        assert exa_report["artifact"]["sha256"] in references(proof)
+        assert (
+            derive(
+                conn,
+                store,
+                root,
+                binary,
+                artifact_root,
+                folder,
+                head(conn, row["business_id"]),
+                policy_version="explicit-directory-website-gap-v5",
+            )
+            is None
+        )
+        data = WorkbenchData(
+            database.dsn, database.dsn, artifact_root, source_root=root
+        ).discovery()
+        assert data["directory_website_gap_count"] == data["qualified_count"] == 1
+        assert data["corroborated_sites"] == 0
+    else:
+        assert current_reviews(conn, store, root, artifact_root) == []
+    assert conn.execute("SELECT * FROM resource_budgets ORDER BY id").fetchall() == before
+
+
+def test_directory_v6_exa_embedded_company_website_still_blocks_a_gap(
+    directory_candidate, exa_query
+):
+    from test_directory_presence import independent_search
+
+    from bizdar.discovery import research
+    from bizdar.discovery.directory_presence import current_reviews
+
+    conn, store, claim, packet, row, result, artifact, context, *_ = directory_candidate
+    root, binary, artifact_root, _ = context
+    args, report, _, _ = exa_query
+    retain_search(*args, report)
+    first = independent_search(directory_candidate, "brave")
+    result.update(
+        search_ref=first["report"]["artifact"],
+        search_input_ref=first["report"]["input_ref"],
+        directory_searches=[first, {"request": args[-1], "report": report}],
+    )
+    published = research.publish_identity(
+        conn, store, claim, packet, row, result, [artifact], presence_context=context
+    )
+    assert (
+        not published.get("directory_website_gap")
+        and current_reviews(conn, store, root, artifact_root) == []
+    )

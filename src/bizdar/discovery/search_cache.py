@@ -143,7 +143,14 @@ def retain_search(conn, store, root, binary, artifact_root, folder, request, rep
         conn,
         _key(reference),
         "discovery.search_retained",
-        {"version": "retained-search-v1", "input_ref": reference, "report_ref": saved.ref},
+        {
+            "version": "retained-search-v1",
+            "input_ref": reference,
+            "report_ref": saved.ref,
+            "engines": request["engines"],
+            "capture_version": report["version"],
+            "reservation_id": report["reservation_id"],
+        },
         reason="Complete original query response retained; no accounting or timestamp renewal",
     )
     return report

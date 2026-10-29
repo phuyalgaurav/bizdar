@@ -131,7 +131,7 @@ all raw results still undergo the company-site counterevidence checks. If the
 second provider is held, the fenced job retains its directory capture and retries
 at that provider's real deadline, without refetching or renewing the listing.
 Partial results and a missing provider remain ineligible. Resource holds propagate.
-Current name matching (identity v3, presence v8 and directory proof v5) reads
+Name matching introduced in identity v3, presence v8 and directory proof v5 reads
 explicit operating/trading aliases joined to a legal suffix, such as `LTD.O/A`,
 and separates joined words such as `WellDrilling`. It does not guess business
 aliases or expand initials. Historical versions retain their earlier name/query
@@ -146,7 +146,13 @@ the same SQL lineage on replay. A durable private quota admits at most 40 attemp
 per 24-hour window, including uncertain attempts; provider denial/rate limits
 hold that endpoint for at least 24 hours and honor longer Retry-After values.
 This finite free fallback does not promise continuous unlimited search. Its
-results do not count as DuckDuckGo or satisfy existing website-absence coverage.
+results never count as DuckDuckGo. Historical proof versions through v5 retain
+their original provider requirements. Directory proof v6 / presence v9 can pair a
+complete, independently funded Brave response with Exa for the same business
+query when DuckDuckGo is held. Every raw result and embedded company link remains
+counterevidence; the captured explicit missing field, registry phone, two matching
+listing publishers and original earliest expiry are still required. Missing,
+partial, unfunded or mismatched responses cannot qualify a finding.
 Workers remember explicit Go host-cooldown reports in a bounded process-local
 cache, scoped to the egress state directory, search origin and provider set.
 They check retained query results first; otherwise a known hold avoids another

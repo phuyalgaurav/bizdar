@@ -261,3 +261,64 @@ def test_query_rotation_reaches_city_then_reuses_hint_without_renewing_search(
             for r in checks
         )
         assert conn.execute("SELECT count(*) n FROM predictions").fetchone()["n"] == 0
+
+
+def test_single_ready_provider_can_discover_priority_hints_without_claiming_absence(
+    database, identity_candidate, tmp_path, monkeypatch
+):
+    store, _, packet, _, _, _ = identity_candidate
+    body = canonical(
+        {
+            "results": [
+                {
+                    "title": "Synthetic Cafe in Ontario",
+                    "url": "https://www.ibegin.com/directory/ca/ontario/town/synthetic-cafe/",
+                    "content": "Telephone: 519-217-2389 · Website URL: n/a",
+                }
+            ]
+        }
+    )
+    raw = store.put(io.BytesIO(body), max_bytes=4096)
+    until = datetime.now(UTC) + timedelta(hours=1)
+    calls = []
+
+    def search(*args):
+        request = args[6]
+        calls.append(request["engines"])
+        if request["engines"] != ["brave"]:
+            return {"status": "deferred", "available_at": until.isoformat()}, False
+        return {
+            "status": "captured",
+            "artifact": {"sha256": raw.sha256, "byte_count": raw.byte_count},
+            "input_ref": "urn:sha256:" + hashlib.sha256(canonical(request)).hexdigest(),
+            "captured_at": (datetime.now(UTC) - timedelta(minutes=1)).isoformat(),
+            "unresponsive_engines": [],
+        }, False
+
+    monkeypatch.setattr(research, "search_query", search)
+    with database.connect() as conn:
+        hints = gap_candidates.discover(
+            conn,
+            store,
+            ROOT,
+            None,
+            {"BIZDAR_SEARCH_ORIGIN": "http://127.0.0.1:8888"},
+            tmp_path,
+            None,
+            ["CA"],
+            query_limit=1,
+        )
+        assert list(hints) == [packet.source_record_id]
+        assert calls == [["brave", "duckduckgo"], ["duckduckgo"], ["brave"]]
+        event = conn.execute(
+            "SELECT payload FROM audit_events WHERE action='discovery.gap_query_checked' "
+            "ORDER BY recorded_at DESC LIMIT 1"
+        ).fetchone()["payload"]
+        assert event["engines"] == ["brave"] and event["scope"] == "research_priority_only"
+        assert (
+            conn.execute(
+                "SELECT count(*) n FROM audit_events "
+                "WHERE action='discovery.directory_presence_checked'"
+            ).fetchone()["n"]
+            == 0
+        )
