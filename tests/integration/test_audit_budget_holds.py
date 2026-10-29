@@ -1,3 +1,5 @@
+import io
+
 import pytest
 from test_acquisition_catalogs import acquisition_binary as acquisition_binary
 from test_daily_delivery import ingest_snapshot as ingest_snapshot
@@ -6,13 +8,16 @@ from test_daily_delivery import repair_prospects as repair_prospects
 
 from bizdar.discovery import site_audit
 from bizdar.discovery.pipeline import AcquisitionReportUnavailable, daily_budget
+from bizdar.discovery.preview import canonical
 from bizdar.platform.config import load_config
 from tests.support.paths import ROOT
 
 pytestmark = pytest.mark.integration
 
 
-@pytest.mark.parametrize("case", ["budget_held", "unadmitted", "report_unavailable"])
+@pytest.mark.parametrize(
+    "case", ["budget_held", "unadmitted", "report_unavailable", "foreign_redirect"]
+)
 def test_unfunded_or_unadmitted_audit_cannot_replace_previous_current_proof(
     database,
     runtime_roles,
@@ -56,6 +61,19 @@ def test_unfunded_or_unadmitted_audit_cannot_replace_previous_current_proof(
             pytest.fail("budget hold dispatched a request")
         if case == "report_unavailable":
             raise AcquisitionReportUnavailable("web-0 did not return an acquisition report")
+        if case == "foreign_redirect":
+            target = args[4]
+            request = store.put(io.BytesIO(canonical({"url": target})), max_bytes=4096)
+            return {
+                "version": "web-capture-run-v2",
+                "input_ref": request.ref,
+                "capture": {
+                    "capture": {
+                        "requested_url": target,
+                        "hops": [{"url": "https://unrelated.example.com/", "status": 302}],
+                    }
+                },
+            }, None
         return {"status": "failed", "capture": {"capture": {"hops": []}}}, None
 
     monkeypatch.setattr(site_audit, "capture_site", unfunded)
@@ -82,3 +100,11 @@ def test_unfunded_or_unadmitted_audit_cannot_replace_previous_current_proof(
             ).fetchone()["n"]
             == 1
         )
+        if case == "foreign_redirect":
+            assert (
+                conn.execute(
+                    "SELECT payload->>'state' state FROM audit_events "
+                    "WHERE action='discovery.site_audit_held' ORDER BY recorded_at DESC LIMIT 1"
+                ).fetchone()["state"]
+                == "transport_lineage_unavailable"
+            )

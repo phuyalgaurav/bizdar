@@ -463,3 +463,23 @@ def test_foreign_base_does_not_relabel_relative_links_as_first_party(audit_sourc
         }
     )
     assert customer_paths(artifact, body, HOME) == []
+
+
+def test_foreign_redirect_is_specific_inconclusive_lineage_not_a_site_fault(audit_source):
+    from bizdar.discovery.site_audit import AuditLineageUnavailable
+
+    store, identity = audit_source
+    transport = Transport(store)
+
+    def redirected(url):
+        report = transport(url)
+        report["capture"]["capture"]["hops"].append(
+            {
+                "url": "https://unrelated.example.com/contact/",
+                "status": 200,
+            }
+        )
+        return report
+
+    with pytest.raises(AuditLineageUnavailable, match="foreign or mismatched URL lineage"):
+        collect_measurements(store, identity, redirected)
