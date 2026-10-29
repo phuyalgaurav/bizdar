@@ -18,11 +18,12 @@ from bizdar.discovery.identity import (
     normalized_phone,
     trading_names,
 )
+from bizdar.discovery.name_formatting import research_name_matches, research_names
 from bizdar.discovery.preview import canonical, strict_json
 from bizdar.discovery.profiles import profile_host
 from bizdar.discovery.site_hints import website_hints
 
-POLICY = "bounded-website-presence-v7"
+POLICY = "bounded-website-presence-v8"
 LEGACY_POLICY = "bounded-website-presence-v3"
 SUPPORTED_POLICIES = {
     POLICY,
@@ -30,14 +31,19 @@ SUPPORTED_POLICIES = {
     "bounded-website-presence-v4",
     "bounded-website-presence-v5",
     "bounded-website-presence-v6",
+    "bounded-website-presence-v7",
 }
 COUNTRIES = {"CA": "Canada", "US": "United States", "GB": "United Kingdom", "AU": "Australia"}
 LISTING_HOSTS = NON_OFFICIAL_HOSTS - {"google.com", "bing.com"}
 
 
-def queries(row):
+def queries(row, *, policy_version=POLICY):
     phone = normalized_phone(row["fields"]["normalized"].get("business_phone", ""), row["country"])
-    aliases = trading_names(row["canonical_name"])
+    aliases = (
+        research_names(row["canonical_name"])
+        if policy_version == POLICY
+        else trading_names(row["canonical_name"])
+    )
     if not phone or not aliases or row["fields"]["normalized"].get("website"):
         return []
     # Legal suffixes and exact legal-name quotes can hide the trading name.
@@ -50,9 +56,11 @@ def queries(row):
 
 def listing_host(url, *, policy_version=POLICY, title=""):
     domain = host(url)
-    if policy_version in {POLICY, "bounded-website-presence-v6"} and (
-        profile := profile_host(url, title=title)
-    ):
+    if policy_version in {
+        POLICY,
+        "bounded-website-presence-v6",
+        "bounded-website-presence-v7",
+    } and (profile := profile_host(url, title=title)):
         return profile
     if (
         policy_version != LEGACY_POLICY
@@ -67,7 +75,7 @@ def search_coverage(searches, expected, policy_version):
     """Bind each query to both providers without synthesizing a combined report."""
     if not expected or len(set(expected)) != len(expected):
         return None
-    if policy_version != POLICY:
+    if policy_version not in {POLICY, "bounded-website-presence-v7"}:
         if len(searches) != len(expected):
             return None
         return list(zip(expected, searches, strict=True))
@@ -114,7 +122,10 @@ def review_searches(row, searches, store, expected, *, now=None, policy_version=
         request, report = item["request"], item["report"]
         if (
             request.get("query") != expected_query
-            or (policy_version != POLICY and request.get("engines") != ["brave", "duckduckgo"])
+            or (
+                policy_version not in {POLICY, "bounded-website-presence-v7"}
+                and request.get("engines") != ["brave", "duckduckgo"]
+            )
             or report.get("status") != "captured"
             or report.get("unresponsive_engines") != []
             or report.get("input_ref")
@@ -155,7 +166,8 @@ def review_searches(row, searches, store, expected, *, now=None, policy_version=
             title = result.get("title", "")
             if not isinstance(title, str):
                 return None
-            if name_matches(row["canonical_name"], title.replace("&", " and ")):
+            matcher = research_name_matches if policy_version == POLICY else name_matches
+            if matcher(row["canonical_name"], title.replace("&", " and ")):
                 query_matches += 1
                 matched_hosts.add(directory)
                 listings.setdefault(directory, {"url": url, "title": title[:500]})
@@ -182,7 +194,12 @@ def review_searches(row, searches, store, expected, *, now=None, policy_version=
 
 def evaluate(row, searches, store, *, now=None, policy_version=POLICY):
     review = review_searches(
-        row, searches, store, queries(row), now=now, policy_version=policy_version
+        row,
+        searches,
+        store,
+        queries(row, policy_version=policy_version),
+        now=now,
+        policy_version=policy_version,
     )
     if review is None:
         return None
@@ -200,7 +217,10 @@ def validate(
     from bizdar.discovery.search_cache import validate_report
 
     store.read(row["fields"]["raw_artifact_sha256"], max_bytes=8 << 20)
-    if search_coverage(searches, queries(row), policy_version) is None:
+    if (
+        search_coverage(searches, queries(row, policy_version=policy_version), policy_version)
+        is None
+    ):
         return None
     for item in searches:
         validate_report(
@@ -261,7 +281,11 @@ def current_reviews(conn, store, root, artifact_root):
                         business_id=str(row["business_id"]),
                         canonical_name=row["canonical_name"],
                         country=row["country"],
-                        display_name=trading_names(row["canonical_name"])[0],
+                        display_name=(
+                            research_names(row["canonical_name"])
+                            if proof["version"] == POLICY
+                            else trading_names(row["canonical_name"])
+                        )[0],
                         domain=None,
                         summary={"label": proof["label"]},
                     )

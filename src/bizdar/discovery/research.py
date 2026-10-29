@@ -28,9 +28,9 @@ from bizdar.discovery.identity import (
     discovery_site,
     host,
     normalized_phone,
-    trading_names,
     verify_site_identity,
 )
+from bizdar.discovery.name_formatting import research_names
 from bizdar.discovery.pipeline import (
     NAMESPACE,
     AcquisitionReportUnavailable,
@@ -75,6 +75,7 @@ def recipe(root: Path, binary: Path) -> str:
                     path: hashlib.sha256((root / path).read_bytes()).hexdigest()
                     for path in (
                         "src/bizdar/discovery/identity.py",
+                        "src/bizdar/discovery/name_formatting.py",
                         "src/bizdar/discovery/readiness.py",
                         "src/bizdar/discovery/presence.py",
                         "src/bizdar/discovery/site_hints.py",
@@ -776,7 +777,7 @@ def research_once(dsn, root, binary, environment, store, budget, recipe_sha256):
                 )
             folder = store_path(environment).parent / "research" / str(claim.job_id)
             folder.mkdir(parents=True, mode=0o700, exist_ok=True)
-            aliases = trading_names(row["canonical_name"])
+            aliases = research_names(row["canonical_name"])
             if not aliases:
                 return publish_identity(
                     conn,

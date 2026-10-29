@@ -5,7 +5,8 @@ import ipaddress
 import re
 from urllib.parse import urlsplit, urlunsplit
 
-from bizdar.discovery.identity import NON_OFFICIAL_HOSTS, discovery_site, host, name_matches
+from bizdar.discovery.identity import NON_OFFICIAL_HOSTS, discovery_site, host
+from bizdar.discovery.name_formatting import research_name_matches
 from bizdar.discovery.profiles import capture_profile_host
 
 SOCIAL = {"facebook.com", "instagram.com", "linkedin.com", "x.com", "twitter.com"}
@@ -83,8 +84,8 @@ def website_hints(row, results):
         # Association directory titles name the publisher; their result snippet
         # may contain several members. Any embedded site in a matching snippet
         # remains counterevidence, even if it later proves to be another member.
-        matches = name_matches(row["canonical_name"], title.replace("&", " and ")) or (
-            profile == "ogwa.ca" and name_matches(row["canonical_name"], content)
+        matches = research_name_matches(row["canonical_name"], title.replace("&", " and ")) or (
+            profile == "ogwa.ca" and research_name_matches(row["canonical_name"], content)
         )
         if not known or not matches:
             continue

@@ -14,7 +14,7 @@ from bizdar.contracts.common import Record
 from bizdar.discovery.profiles import capture_profile_host
 from bizdar.evidence.extract import extract_capture
 
-POLICY = "registry-site-identity-v2"
+POLICY = "registry-site-identity-v3"
 GENERIC = {
     "inc",
     "incorporated",
@@ -214,7 +214,9 @@ def normalized_phone(value: str, country: str) -> str | None:
 
 
 class IdentityCheck(Record):
-    version: Literal["registry-site-identity-v1", "registry-site-identity-v2"] = POLICY
+    version: Literal[
+        "registry-site-identity-v1", "registry-site-identity-v2", "registry-site-identity-v3"
+    ] = POLICY
     business_id: UUID
     source_record_id: UUID
     registry_artifact_id: UUID
@@ -309,7 +311,7 @@ def verify_site_identity(
     policy_version: str = POLICY,
     now: datetime | None = None,
 ) -> IdentityCheck:
-    if policy_version not in {"registry-site-identity-v1", POLICY}:
+    if policy_version not in {"registry-site-identity-v1", "registry-site-identity-v2", POLICY}:
         raise ValueError("unsupported identity policy")
     now = now or datetime.now(UTC)
     if now.tzinfo is None:
@@ -340,18 +342,26 @@ def verify_site_identity(
     analysis = extract_capture(business_id, artifact, body)
     soup = BeautifulSoup(body, "html.parser")
     names = list(_declared_names(soup, str(artifact.source_url)))
-    registry_matches = policy_version == POLICY and _registry_website_matches(
+    registry_matches = policy_version != "registry-site-identity-v1" and _registry_website_matches(
         registry_website, str(artifact.source_url)
     )
     if registry_matches:
         for tag in soup.find_all(["title", "h1"], limit=5):
             title = re.split(r"\s+[|–—-]\s+|\|", tag.get_text(" ", strip=True), maxsplit=1)[0]
             names.append((title, "registry_site:" + tag.name))
+    from bizdar.discovery.name_formatting import research_name_matches
+
     declared = next(
         (
             (n, reason)
             for n, reason in names
-            if name_matches(name, n, parse_labels=policy_version == POLICY)
+            if (
+                research_name_matches(name, n)
+                if policy_version == POLICY
+                else name_matches(
+                    name, n, parse_labels=policy_version == "registry-site-identity-v2"
+                )
+            )
         ),
         None,
     )
