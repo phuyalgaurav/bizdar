@@ -218,7 +218,7 @@ def match_candidates(records, results):
 
 
 def discover(conn, store, root, binary, environment, folder, budget, countries, *, query_limit=2):
-    from bizdar.discovery.research import search_query
+    from bizdar.discovery.research import identity_search
 
     if "CA" not in countries:
         return {}
@@ -311,7 +311,7 @@ def discover(conn, store, root, binary, environment, folder, budget, countries, 
             "scope": "research_priority_only",
         }
         try:
-            report, _ = search_query(
+            report, _, actual_request = identity_search(
                 conn,
                 store,
                 root,
@@ -321,7 +321,7 @@ def discover(conn, store, root, binary, environment, folder, budget, countries, 
                 request,
                 key,
                 budget,
-                "gap-discovery",
+                label="gap-discovery",
             )
         except (OSError, ValueError, RuntimeError) as error:
             _audit(
@@ -357,6 +357,7 @@ def discover(conn, store, root, binary, environment, folder, budget, countries, 
             valid_until=(captured + ttl).isoformat(),
             input_ref=report["input_ref"],
             report_ref=saved.ref,
+            engines=actual_request["engines"],
             business_ids=sorted(
                 str(row["business_id"]) for row in records if row["record_id"] in matches
             ),

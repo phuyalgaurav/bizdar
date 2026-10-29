@@ -672,6 +672,38 @@ def complete_directory_search(
     )
     if supplemental.get("status") == "deferred":
         until = datetime.fromisoformat(supplemental["available_at"].replace("Z", "+00:00"))
+        if request["engines"] == ["brave"]:
+            alternate = {
+                **request,
+                "version": "anonymous-exa-search-v1",
+                "origin": "https://mcp.exa.ai",
+                "engines": ["exa"],
+            }
+            try:
+                exa, _ = search_query(
+                    conn,
+                    store,
+                    root,
+                    binary,
+                    environment,
+                    folder,
+                    alternate,
+                    business_id,
+                    budget,
+                    "directory-countersearch-exa",
+                )
+            except (OSError, AcquisitionReportUnavailable):
+                pass
+            else:
+                if exa.get("status") == "captured" and exa.get("unresponsive_engines") == []:
+                    return [
+                        {"request": request, "report": report},
+                        {"request": alternate, "report": exa},
+                    ]
+                if exa.get("status") == "deferred":
+                    until = min(
+                        until, datetime.fromisoformat(exa["available_at"].replace("Z", "+00:00"))
+                    )
         JobQueue(conn).fail(
             claim.job_id,
             claim.lease_token,
@@ -684,7 +716,18 @@ def complete_directory_search(
 
 
 def identity_search(
-    conn, store, root, binary, environment, folder, request, business_id, budget, *, allow_exa=False
+    conn,
+    store,
+    root,
+    binary,
+    environment,
+    folder,
+    request,
+    business_id,
+    budget,
+    *,
+    allow_exa=False,
+    label="search",
 ):
     """Find sites through a ready provider without weakening negative evidence.
 
@@ -697,13 +740,13 @@ def identity_search(
             conn, store, root, binary, environment, folder, selected, business_id, budget, label
         )
 
-    report, cached = search(request, "search")
+    report, cached = search(request, label)
     if report.get("status") != "deferred" or request["engines"] != ["brave", "duckduckgo"]:
         return report, cached, request
     deadlines = [datetime.fromisoformat(report["available_at"].replace("Z", "+00:00"))]
     for engine in ("duckduckgo", "brave"):
         selected = dict(request, engines=[engine])
-        fallback, cached = search(selected, "search-" + engine)
+        fallback, cached = search(selected, label + "-" + engine)
         if fallback.get("status") == "captured":
             return fallback, cached, selected
         if fallback.get("status") == "deferred":
@@ -718,7 +761,7 @@ def identity_search(
             "engines": ["exa"],
         }
         try:
-            fallback, cached = search(selected, "search-exa")
+            fallback, cached = search(selected, label + "-exa")
         except (OSError, AcquisitionReportUnavailable):
             # A failed optional provider does not erase existing host deadlines.
             pass

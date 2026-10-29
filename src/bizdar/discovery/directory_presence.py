@@ -24,13 +24,14 @@ from bizdar.discovery.presence import POLICY as SEARCH_POLICY
 from bizdar.discovery.presence import queries, review_searches
 from bizdar.discovery.preview import canonical, strict_json
 
-POLICY = "explicit-directory-website-gap-v5"
+POLICY = "explicit-directory-website-gap-v6"
 LEGACY_POLICY = "explicit-directory-website-gap-v1"
 SEARCH_POLICIES = {
     LEGACY_POLICY: LEGACY_SEARCH_POLICY,
     "explicit-directory-website-gap-v2": "bounded-website-presence-v5",
     "explicit-directory-website-gap-v3": "bounded-website-presence-v6",
     "explicit-directory-website-gap-v4": "bounded-website-presence-v7",
+    "explicit-directory-website-gap-v5": "bounded-website-presence-v8",
     POLICY: SEARCH_POLICY,
 }
 DIRECTORY_HOST = "ibegin.com"
@@ -152,9 +153,11 @@ def listing(row, artifact, body, *, now=None, policy_version=POLICY):
         values.extend(n.get("title", "") for n in fields["telephone"].select("abbr[title]"))
         if (
             not phone
-            or not (research_name_matches if policy_version == POLICY else name_matches)(
-                row["canonical_name"], name.replace("&", " and ")
-            )
+            or not (
+                research_name_matches
+                if policy_version in {POLICY, "explicit-directory-website-gap-v5"}
+                else name_matches
+            )(row["canonical_name"], name.replace("&", " and "))
             or country is None
             or country.get("title", "").casefold() != "canada"
             or not any(normalized_phone(value, "CA") == phone for value in values)
@@ -310,7 +313,8 @@ def derive(conn, store, root, binary, artifact_root, folder, current, *, policy_
         validate_report(conn, store, root, binary, artifact_root, folder, request, report)
         searches = [{"request": request, "report": report}]
         if (
-            policy_version in {POLICY, "explicit-directory-website-gap-v4"}
+            policy_version
+            in {POLICY, "explicit-directory-website-gap-v4", "explicit-directory-website-gap-v5"}
             and result.get("directory_searches") is not None
         ):
             searches = result["directory_searches"]
@@ -488,7 +492,8 @@ def current_reviews(conn, store, root, artifact_root):
                     country=source["country"],
                     display_name=(
                         research_names(source["canonical_name"])
-                        if snapshot.proof["version"] == POLICY
+                        if snapshot.proof["version"]
+                        in {POLICY, "explicit-directory-website-gap-v5"}
                         else trading_names(source["canonical_name"])
                     )[0],
                     domain=None,
