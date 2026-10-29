@@ -1781,6 +1781,67 @@ receipts: `data/benchmarks/2026-10-29-registry-profile-100s/`,
 `data/acceptance/registry-discovery-*`, and the separate post-run parser diagnosis
 in `data/acceptance/exa-framing-2026-10-29/`.
 
+## 2026-10-29 11:47:41 NPT, IFM/K2-Type-0.9B, 8b6d046b22e2ca3a196c7c1e59ac0c5c96f769ef
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no independent holdout; 2 historical legitimate-site negatives stayed excluded | 94.307 s; 14 completed identity jobs; 1 first-ever verified website; 0 new businesses and 0 never-before-qualified leads | N/A — 1 empty new rank snapshot, 0 ranked entries and no independent relevance labels |
+
+**Result: failed the fresh-lead bar; controller deadline interrupted.** Protocol
+`live-exa-framing-v36` tested clean main with warm services/caches, the same 16 GiB
+planning budget and eight-worker limit. The baseline snapshot completed at
+3.128 s. The controller used its 90 s allocation, was terminated at 90.153 s and
+returned zero with application state `stopped`. That is not a completed cycle.
+The final snapshot was persisted at 94.281 s; final health brought measured
+elapsed time to 94.307 s.
+
+Businesses stayed at 2,136. Source records increased by 456, from 17,354 to
+17,810, through one admitted ingestion job; these are not new businesses or
+leads. Fourteen identity jobs completed: thirteen unresolved and one verified,
+L'Orignal Packing. Its website at `https://lorignalpacking.ca/en/` matched the
+registered name and full business phone. No earlier verified identity event
+existed for that business at baseline, and this was not a reused identity.
+It reached assessment, which retained an unknown K2 response. The verified
+website supplied no qualifying website problem and was correctly not promoted
+to a lead. Total inference attempts remain N/A because the interrupted controller
+emitted no aggregate. No prediction was accepted; the new rank snapshot was empty.
+Eight historical evidence reviews remained current at both timed snapshots.
+
+Twenty-two new Exa reservations comprised fourteen settlements and eight holds.
+Its original daily quota advanced from eighteen to forty used attempts out of
+forty. Brave had one additional settled reservation and one held reservation.
+Shared acquisition usage increased by 67 conservatively committed requests and
+92,007,331 bytes. There were 29 local search-stage attempts, five gap-discovery
+stage attempts and 41 web-stage attempts; these are distinct from successful
+upstream requests and wire traffic. Two gap-query checks were recorded. No quota,
+host hold, budget, original capture age or historical qualification was reset.
+
+The tested changes preserve page text around embedded Markdown rules in Exa
+responses and permit registry-backed positive website discovery without a prior
+directory hint. Exa-first missing-website captures still require an independently
+funded complete Brave counterpart; a hold keeps that job pending at its actual
+deadline. All raw company-site results and embedded links remain counterevidence.
+The original failed receipts retain their charges and are not retroactively
+settled. More completed identity work did not establish useful new-lead yield,
+paired speed improvement, general accuracy or ranking accuracy.
+
+Automatic research resumed with a fresh heartbeat, 16 GiB/eight workers and login
+startup enabled. Local health was ready; browser UI acceptance was not run.
+Validation: 934 unit tests, 410 disposable PostgreSQL tests with 17 explicit
+opt-in skips, Go/vet, native transport/CLI race tests, 34 shared contract fixtures,
+docs and source/wheel builds passed. Private receipts:
+`data/benchmarks/2026-10-29-exa-framing-100s/` and
+`data/acceptance/exa-framing-2026-10-29/`.
+
+Post-run provider research is separate from acquisition and quality credit.
+[Mojeek requires authorized API use for automation](https://www.mojeek.com/about/terms.html); the installed web adapter
+solves a CAPTCHA and was not adopted. [Mwmbl's published terms](https://mwmbl.org/terms) make its indexed dataset noncommercial, and a bounded known-business query returned no
+result. A bounded Bing RSS check returned unrelated Chrome support pages for the
+known company query and was also rejected. Browser use was disabled in Work
+settings, so a browser comparison was unavailable. No signup, paid provider or
+bypass was used. Primary-source references and private receipts are retained in
+`data/acceptance/free-provider-research-2026-10-29/`.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
@@ -1804,7 +1865,7 @@ GET /api/discovery in both timed snapshots. Preserve its evidence_review priorit
 manifest, original proof references/expiry and snapshot SHA-256. Report these
 research positions separately from saved K2 rank entries; they are not empirical
 relevance accuracy. Repeat the current
-live-registry-profiles-v35 protocol with a 16 GiB budget and eight I/O workers:
+live-exa-framing-v36 protocol with a 16 GiB budget and eight I/O workers:
 Run daily run --businesses 50 --batches 8 --ram-gb 16 --workers 8 (90 s maximum).
 Use the production controller's discovery, research, audit, delivery, model
 assessment and rank-publication handoffs. Report which stages actually ran.
