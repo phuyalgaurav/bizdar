@@ -131,6 +131,91 @@ def test_completed_catalog_probe_survives_interruption_before_preview(
         )
 
 
+def test_permitted_partial_preview_resumes_before_untouched_metadata_without_stopping_frontier(
+    database, tmp_path, monkeypatch
+):
+    mission = uuid4()
+    policy_hash = hashlib.sha256(
+        (ROOT / "config/discovery/source-policy.v1.json").read_bytes()
+    ).hexdigest()
+    stages = []
+
+    def stage(*args):
+        stages.append(args[4])
+        return {}, None, 0
+
+    monkeypatch.setattr(pipeline, "_stage", stage)
+    with database.connect() as conn, ArtifactStore(tmp_path / "artifacts") as store:
+        register_mission(conn, mission, (ROOT / "config/discovery/mission.v1.json").read_bytes())
+
+        def save(value):
+            return store.put(io.BytesIO(canonical(value)), max_bytes=4096)
+
+        jobs = []
+        # Null/boolean/string progress cannot masquerade as a numeric pending
+        # count or cause a SQL cast failure. None here means no progress event.
+        for number, pending in enumerate([None, "62", True, {}, -1, 0, 62]):
+            state = save(
+                {
+                    "parser_version": "catalog-parser-v5",
+                    "mission_id": str(mission),
+                    "bootstrap_sha256": f"{number:064x}",
+                    "started_at": datetime.now(UTC).isoformat(),
+                }
+            )
+            event = save({"error": "synthetic old metadata", "page": {"candidates": []}})
+            result = save(
+                {"committed_frontier_ref": state.ref, "event_ref": event.ref, "pending": 4}
+            )
+            job = JobQueue(conn).enqueue(
+                JobEnvelope(
+                    schema_version="1.0",
+                    job_id=uuid4(),
+                    job_type="catalog_search",
+                    payload_ref=state.ref,
+                    input_fingerprint=state.sha256,
+                    mission_id=mission,
+                    available_at=datetime.now(UTC),
+                )
+            )
+            claim = JobQueue(conn).claim("partial-preview-test", job_types=["catalog_search"])
+            assert claim.job_id == job
+            JobQueue(conn).finish(claim.job_id, claim.lease_token, result_ref=result.ref)
+            if pending is not None:
+                _audit(
+                    conn,
+                    job,
+                    "discovery.catalog_preview_progress",
+                    {
+                        "source_policy_sha256": policy_hash,
+                        "pending_candidates": pending,
+                        "captured_candidate_ids": [],
+                    },
+                )
+            jobs.append(job)
+        args = (None, ROOT, {}, tmp_path, [], mission, 24, 1, store, conn)
+        report, _, _, rows = pipeline.catalog_checkpoints(*args)
+        assert rows[0]["id"] == jobs[-1]
+        assert report["bootstrap_sha256"] == f"{6:064x}"
+        assert stages == ["catalog-enqueue", "catalog-work"]
+        _audit(
+            conn,
+            jobs[-1],
+            "discovery.catalog_preview_enqueued",
+            {
+                "source_policy_sha256": policy_hash,
+                "ingestion_jobs": [],
+            },
+        )
+        assert pipeline.catalog_checkpoints(*args)[3][0]["id"] == jobs[0]
+        # A different policy must independently re-evaluate metadata; old
+        # scheduling progress neither skips candidates nor grants permission.
+        assert (
+            pipeline.catalog_checkpoints(*args, source_policy_sha256="f" * 64)[3][0]["id"]
+            == jobs[0]
+        )
+
+
 def test_preview_replays_saved_bootstrap_after_configuration_changes(
     database, acquisition_binary, tmp_path, monkeypatch
 ):

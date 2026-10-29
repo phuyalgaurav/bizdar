@@ -204,6 +204,10 @@ def catalog_checkpoints(
             "(SELECT 1 FROM audit_events a WHERE a.action='discovery.catalog_preview_enqueued' "
             "AND a.entity_id=j.id AND a.payload->>'source_policy_sha256'=%s) "
             "ORDER BY (j.id=%s::uuid) DESC NULLS LAST,"
+            # Resume a known permitted distribution before replaying untouched
+            # metadata. Frontier work below still advances between preview waves.
+            "COALESCE(jsonb_typeof(progress.payload->'pending_candidates')='number' "
+            "AND progress.payload->'pending_candidates'>'0'::jsonb,false) DESC,"
             "progress.recorded_at NULLS FIRST,j.completed_at,j.id LIMIT %s",
             (
                 source_policy_sha256,
