@@ -16,7 +16,8 @@ from uuid import uuid5
 from pydantic import Field
 
 from bizdar.contracts.common import Record
-from bizdar.discovery.identity import host, name_matches, normalized_phone
+from bizdar.discovery.identity import host, normalized_phone
+from bizdar.discovery.name_formatting import research_name_matches
 from bizdar.discovery.pipeline import NAMESPACE, _audit
 from bizdar.discovery.preview import canonical, strict_json
 
@@ -208,7 +209,7 @@ def match_candidates(records, results):
                 row["record_id"]: row
                 for phone in phones
                 for row in by_phone.get(phone, [])
-                if name_matches(row["canonical_name"], title.replace("&", " and "))
+                if research_name_matches(row["canonical_name"], title.replace("&", " and "))
             }.values()
         )
         if len(matches) == 1:

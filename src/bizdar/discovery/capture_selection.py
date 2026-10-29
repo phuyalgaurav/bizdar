@@ -3,7 +3,8 @@
 import hashlib
 import re
 
-from bizdar.discovery.identity import discovery_site, host, name_matches, normalized_phone
+from bizdar.discovery.identity import discovery_site, host, normalized_phone
+from bizdar.discovery.name_formatting import research_name_matches
 from bizdar.discovery.preview import strict_json
 
 PHONE = re.compile(r"(?<!\d)\+?\d[\d .()/-]{7,}\d(?!\d)")
@@ -42,7 +43,7 @@ def select_captures(row, candidates, results, *, trusted_urls=()):
         rank = 0 if url in trusted else 3
         for item in [candidate, *evidence.get(url, [])]:
             label = item.get("title", "")
-            if isinstance(label, str) and name_matches(
+            if isinstance(label, str) and research_name_matches(
                 row["canonical_name"], label.replace("&", " and ")
             ):
                 rank = min(rank, 2)

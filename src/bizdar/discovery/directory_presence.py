@@ -17,18 +17,20 @@ from bs4 import BeautifulSoup
 
 from bizdar.contracts.acquisition import EvidenceArtifact
 from bizdar.discovery.identity import host, name_matches, normalized_phone, trading_names
+from bizdar.discovery.name_formatting import research_name_matches, research_names
 from bizdar.discovery.pipeline import _audit
 from bizdar.discovery.presence import LEGACY_POLICY as LEGACY_SEARCH_POLICY
 from bizdar.discovery.presence import POLICY as SEARCH_POLICY
 from bizdar.discovery.presence import queries, review_searches
 from bizdar.discovery.preview import canonical, strict_json
 
-POLICY = "explicit-directory-website-gap-v4"
+POLICY = "explicit-directory-website-gap-v5"
 LEGACY_POLICY = "explicit-directory-website-gap-v1"
 SEARCH_POLICIES = {
     LEGACY_POLICY: LEGACY_SEARCH_POLICY,
     "explicit-directory-website-gap-v2": "bounded-website-presence-v5",
     "explicit-directory-website-gap-v3": "bounded-website-presence-v6",
+    "explicit-directory-website-gap-v4": "bounded-website-presence-v7",
     POLICY: SEARCH_POLICY,
 }
 DIRECTORY_HOST = "ibegin.com"
@@ -110,7 +112,7 @@ def _current_snapshot(conn, store, root, artifact_root, business_id, expected_re
     )
 
 
-def listing(row, artifact, body, *, now=None):
+def listing(row, artifact, body, *, now=None, policy_version=POLICY):
     now = now or datetime.now(UTC)
     if (
         host(str(artifact.source_url)) != DIRECTORY_HOST
@@ -150,7 +152,9 @@ def listing(row, artifact, body, *, now=None):
         values.extend(n.get("title", "") for n in fields["telephone"].select("abbr[title]"))
         if (
             not phone
-            or not name_matches(row["canonical_name"], name.replace("&", " and "))
+            or not (research_name_matches if policy_version == POLICY else name_matches)(
+                row["canonical_name"], name.replace("&", " and ")
+            )
             or country is None
             or country.get("title", "").casefold() != "canada"
             or not any(normalized_phone(value, "CA") == phone for value in values)
@@ -227,7 +231,7 @@ def capture_listing(
             or not url.startswith("https://www.ibegin.com/directory/ca/")
             or host(url) != DIRECTORY_HOST
             or not isinstance(title, str)
-            or not name_matches(row["canonical_name"], title.replace("&", " and "))
+            or not research_name_matches(row["canonical_name"], title.replace("&", " and "))
         ):
             continue
         validate_report(conn, store, root, binary, store_path(environment), folder, request, report)
@@ -273,7 +277,7 @@ def derive(conn, store, root, binary, artifact_root, folder, current, *, policy_
     if policy_version not in SEARCH_POLICIES:
         raise ValueError("unsupported explicit-directory policy")
     row = registry_record(conn, payload["source_record_id"])
-    expected = queries(row)
+    expected = queries(row, policy_version=SEARCH_POLICIES[policy_version])
     if (
         not expected
         or row["business_id"] != current["entity_id"]
@@ -305,7 +309,10 @@ def derive(conn, store, root, binary, artifact_root, folder, current, *, policy_
             continue
         validate_report(conn, store, root, binary, artifact_root, folder, request, report)
         searches = [{"request": request, "report": report}]
-        if policy_version == POLICY and result.get("directory_searches") is not None:
+        if (
+            policy_version in {POLICY, "explicit-directory-website-gap-v4"}
+            and result.get("directory_searches") is not None
+        ):
             searches = result["directory_searches"]
             if (
                 not isinstance(searches, list)
@@ -347,7 +354,12 @@ def derive(conn, store, root, binary, artifact_root, folder, current, *, policy_
         artifact = artifact_row(conn, identifier)
         if artifact is None or host(str(artifact.source_url)) != DIRECTORY_HOST:
             continue
-        declared = listing(row, artifact, store.read(artifact.sha256, max_bytes=2 << 20))
+        declared = listing(
+            row,
+            artifact,
+            store.read(artifact.sha256, max_bytes=2 << 20),
+            policy_version=policy_version,
+        )
         if declared is None or declared["state"] != "missing":
             continue
         expiry = min(
@@ -474,7 +486,11 @@ def current_reviews(conn, store, root, artifact_root):
                     business_id=str(snapshot.business_id),
                     canonical_name=source["canonical_name"],
                     country=source["country"],
-                    display_name=trading_names(source["canonical_name"])[0],
+                    display_name=(
+                        research_names(source["canonical_name"])
+                        if snapshot.proof["version"] == POLICY
+                        else trading_names(source["canonical_name"])
+                    )[0],
                     domain=None,
                     summary={"label": snapshot.proof["label"]},
                 )
