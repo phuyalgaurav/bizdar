@@ -137,8 +137,11 @@ and separates joined words such as `WellDrilling`. It does not guess business
 aliases or expand initials. Historical versions retain their earlier name/query
 semantics, including independent-provider coverage. Full phone matching, scoped
 directory fields and all raw company-site counterevidence remain required.
-When both original search providers are held, a fresh, replayed explicit-gap
-directory hint can use the anonymous Exa MCP fallback for positive site discovery.
+When both original search providers are held, a validated registry business with
+a public phone can use the anonymous Exa MCP fallback for positive site discovery,
+including when no directory hint exists. An Exa-first directory capture still
+needs the independently funded Brave counter-search; a held counterpart leaves
+the job pending at its actual deadline and preserves the original capture age.
 The native Go transport allows one fixed HTTPS POST, a 512 KiB response and 64 KiB
 headers, with no redirects, credentials or automatic signup. It keeps original
 MCP bytes with the parsed results, reserves the full 3 MiB allowance and validates
@@ -146,6 +149,11 @@ the same SQL lineage on replay. A durable private quota admits at most 40 attemp
 per 24-hour window, including uncertain attempts; provider denial/rate limits
 hold that endpoint for at least 24 hours and honor longer Retry-After values.
 This finite free fallback does not promise continuous unlimited search. Its
+parser preserves horizontal rules inside page text instead of mistaking them
+for provider result headers. Malformed headers and incomplete envelopes still
+fail closed; all later results and embedded website links remain available for
+counterevidence. Existing failed receipts keep their original conservative
+charges and cannot be retroactively treated as settled captures. Its
 results never count as DuckDuckGo. Historical proof versions through v5 retain
 their original provider requirements. Directory proof v6 / presence v9 can pair a
 complete, independently funded Brave response with Exa for the same business

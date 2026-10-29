@@ -157,6 +157,30 @@ func exaJSON(data []byte) error {
 	return nil
 }
 
+func exaRecords(text string) ([]string, error) {
+	// Markdown rules inside opaque page text are not provider record headers.
+	// Keep those fragments byte-for-byte in their preceding record. A header-like
+	// fragment is still parsed strictly below, including malformed/truncated ones.
+	var current strings.Builder
+	blocks := []string{}
+	for index, fragment := range strings.Split(text, "\n---\n") {
+		trimmed := strings.TrimSpace(fragment)
+		if trimmed == "" {
+			return nil, errors.New("MCP result fragment is empty")
+		}
+		lower := strings.ToLower(trimmed)
+		header := strings.HasPrefix(lower, "title:") || strings.HasPrefix(lower, "url:")
+		if index > 0 && header {
+			blocks = append(blocks, current.String())
+			current.Reset()
+		} else if index > 0 {
+			current.WriteString("\n---\n")
+		}
+		current.WriteString(fragment)
+	}
+	return append(blocks, current.String()), nil
+}
+
 func exaResults(body []byte, contentType string) ([]exaResult, error) {
 	if len(body) > exaBodyLimit || !utf8.Valid(body) {
 		return nil, errors.New("MCP response exceeds bounds")
@@ -223,7 +247,11 @@ func exaResults(body []byte, contentType string) ([]exaResult, error) {
 		if item.Type != "text" || strings.TrimSpace(item.Text) == "" {
 			return nil, errors.New("unsupported MCP result content")
 		}
-		for _, block := range strings.Split(item.Text, "\n---\n") {
+		blocks, err := exaRecords(item.Text)
+		if err != nil {
+			return nil, err
+		}
+		for _, block := range blocks {
 			lines := strings.SplitN(strings.TrimSpace(block), "\n", 3)
 			if len(lines) < 2 || !strings.HasPrefix(lines[0], "Title: ") || !strings.HasPrefix(lines[1], "URL: ") {
 				return nil, errors.New("MCP result format differs")

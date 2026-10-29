@@ -649,7 +649,7 @@ def complete_directory_search(
     A held second provider leaves the job pending at its actual deadline. Keep
     the already captured listing so retry neither refetches nor renews its age.
     """
-    if request["engines"] not in (["brave"], ["duckduckgo"]) or (
+    if request["engines"] not in (["brave"], ["duckduckgo"], ["exa"]) or (
         report.get("unresponsive_engines") != []
     ):
         return None
@@ -658,6 +658,10 @@ def complete_directory_search(
         retain_artifacts(conn, [artifact])
     other = "duckduckgo" if request["engines"] == ["brave"] else "brave"
     selected = dict(request, engines=[other])
+    if request["engines"] == ["exa"]:
+        selected.update(
+            version="local-business-search-v1", origin=environment["BIZDAR_SEARCH_ORIGIN"]
+        )
     supplemental, _ = search_query(
         conn,
         store,
@@ -914,7 +918,7 @@ def research_once(dsn, root, binary, environment, store, budget, recipe_sha256):
                         search_request,
                         packet.business_id,
                         budget,
-                        allow_exa=listing_hint is not None,
+                        allow_exa=True,
                     )
                     if searched.get("status") == "deferred":
                         until = datetime.fromisoformat(

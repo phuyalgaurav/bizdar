@@ -33,7 +33,9 @@ func exaHTTP(status int, body string) *http.Response {
 
 func TestExaFixedAnonymousTransportFundingAndOfflineReplay(t *testing.T) {
 	input, ledger, store, admission := exaFixture(t)
-	raw := exaReply(exaText)
+	content := "Published: N/A\nAuthor: N/A\nHighlights:\nCall 519-217-2389" +
+		"\n---\nSearch\nWebsite: https://company.example/"
+	raw := exaReply(strings.Replace(exaText, "Published: N/A\nAuthor: N/A\nHighlights:\nCall 519-217-2389", content, 1))
 	calls := 0
 	transport := roundTrip(func(req *http.Request) (*http.Response, error) {
 		calls++
@@ -63,7 +65,7 @@ func TestExaFixedAnonymousTransportFundingAndOfflineReplay(t *testing.T) {
 	}
 	var envelope exaEnvelope
 	json.Unmarshal(body, &envelope)
-	if envelope.Response != raw || envelope.Results[0].Content != "Published: N/A\nAuthor: N/A\nHighlights:\nCall 519-217-2389" {
+	if envelope.Response != raw || envelope.Results[0].Content != content {
 		t.Fatal("provider bytes or discovery content lost")
 	}
 	request, _ := json.Marshal(input)
@@ -87,6 +89,20 @@ func TestExaFixedAnonymousTransportFundingAndOfflineReplay(t *testing.T) {
 	}
 }
 
+func TestExaOpaquePageRulesKeepEveryLaterResultAndWebsiteLink(t *testing.T) {
+	first := "Title: Synthetic Directory\nURL: https://directory.example/\nHighlights:\nPhone 202-555-0100"
+	content := "\n---\nSearch\nWebsite: https://company.example/\n\n---\n\nMore page text"
+	last := "\n---\nTitle: Hosted Company\nURL: https://company.jobbersites.com/\nHosted site"
+	results, err := exaResults([]byte(exaReply(first+content+last)), "text/event-stream")
+	if err != nil || len(results) != 2 || results[1].URL != "https://company.jobbersites.com/" || results[0].Content != "Highlights:\nPhone 202-555-0100"+content {
+		t.Fatalf("opaque page content or later result lost: %+v, %v", results, err)
+	}
+	legacy, err := exaResults([]byte(exaReply(exaText)), "text/event-stream")
+	if err != nil || len(legacy) != 2 || legacy[0].Content != "Published: N/A\nAuthor: N/A\nHighlights:\nCall 519-217-2389" {
+		t.Fatal("historical normalization changed")
+	}
+}
+
 func TestExaParserRejectsErrorsAmbiguityAndTruncation(t *testing.T) {
 	for _, test := range []struct{ name, mime, body string }{
 		{"rpc-error", "application/json", `{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"unavailable"}}`},
@@ -99,6 +115,10 @@ func TestExaParserRejectsErrorsAmbiguityAndTruncation(t *testing.T) {
 		{"multiple-events", "text/event-stream", exaReply(exaText) + exaReply(exaText)},
 		{"html", "text/html", "<html>Verification required</html>"},
 		{"format-change", "text/event-stream", exaReply("No results found")},
+		{"partial-header", "text/event-stream", exaReply(exaText + "\n---\nTitle: Unfinished")},
+		{"url-without-title", "text/event-stream", exaReply(exaText + "\n---\nURL: https://company.example/")},
+		{"changed-header", "text/event-stream", exaReply(exaText + "\n---\ntitle: Changed\nurl: https://company.example/")},
+		{"empty-fragment", "text/event-stream", exaReply(exaText + "\n---\n")},
 		{"overlong", "application/json", strings.Repeat(" ", exaBodyLimit+1)},
 	} {
 		t.Run(test.name, func(t *testing.T) {
