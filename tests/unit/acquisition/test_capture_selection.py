@@ -34,6 +34,7 @@ def test_reviewed_profile_is_skipped_without_reinterpreting_absence_coverage(url
         "bounded-website-presence-v7",
         "bounded-website-presence-v8",
         "bounded-website-presence-v9",
+        "bounded-website-presence-v10",
     ]:
         assert listing_host(url, policy_version=policy, title="Synthetic Plumbing") is None
     assert select_captures(ROW, [{"url": url, "title": "Synthetic Plumbing"}], []) == []

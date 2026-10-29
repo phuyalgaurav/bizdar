@@ -238,6 +238,13 @@ def discover(conn, store, root, binary, environment, folder, budget, countries, 
         "s.policy_valid_until>clock_timestamp()) "
         "AND r.fields->'normalized'->>'business_phone' IS NOT NULL "
         "AND NOT (r.fields->'normalized' ? 'website') "
+        "AND NOT EXISTS (SELECT 1 FROM audit_events known WHERE known.entity_id=b.id "
+        "AND ((known.action='discovery.directory_presence_checked' "
+        "AND known.payload->>'outcome'='no_website_listed') OR "
+        "(known.action='discovery.identity_checked' "
+        "AND known.payload->'presence'->>'problem'='no_official_website_found') OR "
+        "(known.action='discovery.website_readiness_checked' "
+        "AND known.payload->>'outcome'='pre_launch'))) "
         "ORDER BY b.id LIMIT 5000"
     ).fetchall()
     if not records:

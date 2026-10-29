@@ -20,11 +20,11 @@ from bizdar.discovery.identity import (
 )
 from bizdar.discovery.name_formatting import research_name_matches, research_names
 from bizdar.discovery.preview import canonical, strict_json
-from bizdar.discovery.profiles import profile_host
+from bizdar.discovery.profiles import profile_host, reviewed_profile_host
 from bizdar.discovery.site_hints import website_hints
 from bizdar.platform.search_limits import EXA_PROFILE, EXA_VERSION
 
-POLICY = "bounded-website-presence-v9"
+POLICY = "bounded-website-presence-v10"
 LEGACY_POLICY = "bounded-website-presence-v3"
 SUPPORTED_POLICIES = {
     POLICY,
@@ -34,6 +34,7 @@ SUPPORTED_POLICIES = {
     "bounded-website-presence-v6",
     "bounded-website-presence-v7",
     "bounded-website-presence-v8",
+    "bounded-website-presence-v9",
 }
 COUNTRIES = {"CA": "Canada", "US": "United States", "GB": "United Kingdom", "AU": "Australia"}
 LISTING_HOSTS = NON_OFFICIAL_HOSTS - {"google.com", "bing.com"}
@@ -43,7 +44,7 @@ def queries(row, *, policy_version=POLICY):
     phone = normalized_phone(row["fields"]["normalized"].get("business_phone", ""), row["country"])
     aliases = (
         research_names(row["canonical_name"])
-        if policy_version in {POLICY, "bounded-website-presence-v8"}
+        if policy_version in {POLICY, "bounded-website-presence-v8", "bounded-website-presence-v9"}
         else trading_names(row["canonical_name"])
     )
     if not phone or not aliases or row["fields"]["normalized"].get("website"):
@@ -58,11 +59,14 @@ def queries(row, *, policy_version=POLICY):
 
 def listing_host(url, *, policy_version=POLICY, title=""):
     domain = host(url)
+    if policy_version == POLICY and (profile := reviewed_profile_host(url, title=title)):
+        return profile
     if policy_version in {
         POLICY,
         "bounded-website-presence-v6",
         "bounded-website-presence-v7",
         "bounded-website-presence-v8",
+        "bounded-website-presence-v9",
     } and (profile := profile_host(url, title=title)):
         return profile
     if (
@@ -78,7 +82,12 @@ def search_coverage(searches, expected, policy_version):
     """Bind each query to both providers without synthesizing a combined report."""
     if not expected or len(set(expected)) != len(expected):
         return None
-    if policy_version not in {POLICY, "bounded-website-presence-v7", "bounded-website-presence-v8"}:
+    if policy_version not in {
+        POLICY,
+        "bounded-website-presence-v7",
+        "bounded-website-presence-v8",
+        "bounded-website-presence-v9",
+    }:
         if len(searches) != len(expected):
             return None
         return list(zip(expected, searches, strict=True))
@@ -98,12 +107,12 @@ def search_coverage(searches, expected, policy_version):
                 ["brave"],
                 ["duckduckgo"],
                 ["brave", "duckduckgo"],
-                *([["exa"]] if policy_version == POLICY else []),
+                *([["exa"]] if policy_version in {POLICY, "bounded-website-presence-v9"} else []),
             )
             or covered[query].intersection(engines)
         ):
             return None
-        if policy_version == POLICY and engines == ["exa"]:
+        if policy_version in {POLICY, "bounded-website-presence-v9"} and engines == ["exa"]:
             if (
                 set(request) != {"version", "origin", "query", "engines"}
                 or request.get("version") != "anonymous-exa-search-v1"
@@ -118,7 +127,7 @@ def search_coverage(searches, expected, policy_version):
         groups[query].append(item)
         covered[query].update(engines)
     allowed = [{"brave", "duckduckgo"}]
-    if policy_version == POLICY:
+    if policy_version in {POLICY, "bounded-website-presence-v9"}:
         allowed.append({"brave", "exa"})
     if any(engines not in allowed for engines in covered.values()):
         return None
@@ -144,7 +153,12 @@ def review_searches(row, searches, store, expected, *, now=None, policy_version=
             request.get("query") != expected_query
             or (
                 policy_version
-                not in {POLICY, "bounded-website-presence-v7", "bounded-website-presence-v8"}
+                not in {
+                    POLICY,
+                    "bounded-website-presence-v7",
+                    "bounded-website-presence-v8",
+                    "bounded-website-presence-v9",
+                }
                 and request.get("engines") != ["brave", "duckduckgo"]
             )
             or report.get("status") != "captured"
@@ -194,7 +208,8 @@ def review_searches(row, searches, store, expected, *, now=None, policy_version=
                 return None
             matcher = (
                 research_name_matches
-                if policy_version in {POLICY, "bounded-website-presence-v8"}
+                if policy_version
+                in {POLICY, "bounded-website-presence-v8", "bounded-website-presence-v9"}
                 else name_matches
             )
             if matcher(row["canonical_name"], title.replace("&", " and ")):
@@ -313,7 +328,12 @@ def current_reviews(conn, store, root, artifact_root):
                         country=row["country"],
                         display_name=(
                             research_names(row["canonical_name"])
-                            if proof["version"] in {POLICY, "bounded-website-presence-v8"}
+                            if proof["version"]
+                            in {
+                                POLICY,
+                                "bounded-website-presence-v8",
+                                "bounded-website-presence-v9",
+                            }
                             else trading_names(row["canonical_name"])
                         )[0],
                         domain=None,

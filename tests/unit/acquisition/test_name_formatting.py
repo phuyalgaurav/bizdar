@@ -98,7 +98,11 @@ def test_presence_v8_matches_joined_titles_but_v7_does_not_and_all_results_still
         evaluate(row, searches, store, policy_version="bounded-website-presence-v8")["version"]
         == "bounded-website-presence-v8"
     )
-    assert evaluate(row, searches, store)["version"] == "bounded-website-presence-v9"
+    assert (
+        evaluate(row, searches, store, policy_version="bounded-website-presence-v9")["version"]
+        == "bounded-website-presence-v9"
+    )
+    assert evaluate(row, searches, store)["version"] == "bounded-website-presence-v10"
     assert evaluate(row, searches, store, policy_version="bounded-website-presence-v7") is None
     results.append({"url": "https://synthetic.example/", "title": "Synthetic WellDrilling"})
     searches[0]["report"]["artifact"] = store.add(

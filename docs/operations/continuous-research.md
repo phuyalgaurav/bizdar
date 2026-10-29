@@ -153,6 +153,19 @@ query when DuckDuckGo is held. Every raw result and embedded company link remain
 counterevidence; the captured explicit missing field, registry phone, two matching
 listing publishers and original earliest expiry are still required. Missing,
 partial, unfunded or mismatched responses cannot qualify a finding.
+Fresh gap-discovery queries and retained priority hints focus on businesses that
+have never qualified. Previously qualified businesses remain eligible for ordinary
+identity refresh; their source evidence, suppression state and original expiry
+are not changed. Republishing or requalifying an old business is not a new lead.
+Presence v10 / directory proof v7 additionally recognize numbered Openbiz
+`industry`, `region` and `general` profile paths only when the result explicitly
+names its Canadian company-directory publisher, plus scoped Canada411 business
+search paths. Canada411 shares the YellowPages publisher identity for coverage
+counts. Arbitrary roots, custom subdomains, unknown paths/query parameters and
+embedded company links remain counterevidence. This classifies a publisher only;
+Openbiz registration, financial and missing-website claims are not imported as
+business facts or used in place of the captured iBegin field and registry phone.
+Historical proof versions retain their old publisher membership.
 Workers remember explicit Go host-cooldown reports in a bounded process-local
 cache, scoped to the egress state directory, search origin and provider set.
 They check retained query results first; otherwise a known hold avoids another

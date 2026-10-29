@@ -28,7 +28,8 @@ pytestmark = pytest.mark.integration
 
 @pytest.fixture
 def exa_query(cached_query, request):
-    include_website = getattr(request, "param", True)
+    variant = getattr(request, "param", True)
+    include_website = variant not in {False, "reviewed"}
     args, _, budget = cached_query
     conn, store, root, binary, artifacts, folder, _ = args
     query_input = {
@@ -65,7 +66,14 @@ def exa_query(cached_query, request):
         + ("Website: www.synthetic.example.com " if include_website else "")
         + "Phone 519-217-2389"
     )
-    title, url = "Synthetic Cafe", "https://www.canpages.ca/synthetic"
+    title, url = (
+        (
+            "Synthetic Cafe • Canadian business list of companies 2026",
+            "https://openbiz.ca/industry/12345-synthetic-cafe/",
+        )
+        if isinstance(variant, str) and variant.startswith("reviewed")
+        else ("Synthetic Cafe", "https://www.canpages.ca/synthetic")
+    )
     raw = (
         "event: message\ndata: "
         + canonical(
@@ -91,7 +99,8 @@ def exa_query(cached_query, request):
         "unresponsive_engines": [],
     }
     body = store.put(
-        io.BytesIO(json.dumps(envelope, separators=(",", ":")).encode()), max_bytes=8192
+        io.BytesIO(json.dumps(envelope, ensure_ascii=False, separators=(",", ":")).encode()),
+        max_bytes=8192,
     )
     original = store.put(io.BytesIO(canonical(query_input)), max_bytes=4096)
     at = datetime.now(UTC).replace(microsecond=123456)
@@ -371,7 +380,7 @@ def test_directory_v6_replays_independent_brave_exa_and_keeps_older_provider_rul
     assert bool(published.get("directory_website_gap")) is (case == "valid")
     if case == "valid":
         proof = current_reviews(conn, store, root, artifact_root)[0]
-        assert proof["version"] == "explicit-directory-website-gap-v6"
+        assert proof["version"] == "explicit-directory-website-gap-v7"
         assert datetime.fromisoformat(proof["valid_until"]) == datetime.fromisoformat(
             first["report"]["captured_at"]
         ) + timedelta(days=1)
@@ -424,3 +433,55 @@ def test_directory_v6_exa_embedded_company_website_still_blocks_a_gap(
         not published.get("directory_website_gap")
         and current_reviews(conn, store, root, artifact_root) == []
     )
+
+
+@pytest.mark.parametrize("exa_query", ["reviewed", "reviewed_with_website"], indirect=True)
+def test_directory_v7_recognizes_reviewed_publisher_but_keeps_old_proof_and_embedded_sites(
+    directory_candidate, exa_query, database
+):
+    from test_directory_presence import independent_search
+
+    from bizdar.api.data import WorkbenchData
+    from bizdar.discovery import research
+    from bizdar.discovery.directory_presence import current_reviews, derive, head
+
+    conn, store, claim, packet, row, result, artifact, context, *_ = directory_candidate
+    root, binary, artifact_root, folder = context
+    args, report, _, envelope = exa_query
+    has_website = "www.synthetic.example.com" in envelope["provider_response"]
+    retain_search(*args, report)
+    first = independent_search(directory_candidate, "brave")
+    result.update(
+        search_ref=first["report"]["artifact"],
+        search_input_ref=first["report"]["input_ref"],
+        directory_searches=[first, {"request": args[-1], "report": report}],
+    )
+    before = conn.execute("SELECT * FROM resource_budgets ORDER BY id").fetchall()
+    published = research.publish_identity(
+        conn, store, claim, packet, row, result, [artifact], presence_context=context
+    )
+    assert bool(published.get("directory_website_gap")) is (not has_website)
+    assert (
+        derive(
+            conn,
+            store,
+            root,
+            binary,
+            artifact_root,
+            folder,
+            head(conn, row["business_id"]),
+            policy_version="explicit-directory-website-gap-v6",
+        )
+        is None
+    )
+    if has_website:
+        assert current_reviews(conn, store, root, artifact_root) == []
+    else:
+        proof = current_reviews(conn, store, root, artifact_root)[0]
+        assert proof["version"] == "explicit-directory-website-gap-v7"
+        assert proof["captured_at"] == artifact.captured_at.isoformat()
+        data = WorkbenchData(
+            database.dsn, database.dsn, artifact_root, source_root=root
+        ).discovery()
+        assert data["directory_website_gap_count"] == 1 and data["qualified_count"] == 1
+    assert conn.execute("SELECT * FROM resource_budgets ORDER BY id").fetchall() == before
