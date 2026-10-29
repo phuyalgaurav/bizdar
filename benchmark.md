@@ -1907,6 +1907,49 @@ Go race tests, 34 shared fixtures, docs and source/wheel builds. Private receipt
 `data/benchmarks/2026-10-29-york-source-100s/` (directory prepared on October 29;
 actual timed run date above) and `data/acceptance/york-source-2026-10-29/`.
 
+## 2026-10-30 01:31:57 NPT, IFM/K2-Type-0.9B, e44df263e9190ecf2c1c0779e2d196271778f07f
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no independent holdout; 2 historical legitimate-site negatives stayed excluded | 92.405 s; 98 completed identity jobs, 26 first-ever verified websites, 0 new businesses and 0 fresh qualified leads | N/A — 3 empty new rank snapshots, 0 ranked entries and no independent relevance labels |
+
+**Result: failed the fresh-lead bar; controller deadline interrupted.** Protocol
+`live-fresh-audit-priority-v38` tested clean main with the same pinned K2 revision,
+16 GiB planning budget, eight-worker limit and 50-business/eight-batch controller
+profile. The timed baseline took 1.164 s; the controller was terminated at
+90.133 s and returned zero with application state `stopped`. The final snapshot
+was saved at 92.387 s and measured elapsed was 92.405 s. This was not a completed
+controller cycle. Services and previously imported source data were warm.
+
+Seventy-two identity jobs ended unresolved and twenty-six verified a website.
+None of the twenty-six had an earlier verified identity event at baseline.
+The scheduling change reached **18 identities verified inside the timed run**
+with customer-path audits, compared with zero in the preceding run. All 31
+completed audits found no confirmed fault; all 26 readiness checks found no
+supported website gap. Four retained K2 responses ended unknown, and two other
+assessments held unsupported languages. No prediction was accepted. Inference
+attempt totals remain N/A because the interrupted controller emitted no complete
+aggregate. Five current historical evidence reviews are not fresh leads or model
+ranks. The larger completed-job count is observed throughput on a different live
+cohort with different cache state, not a controlled speedup or accuracy claim.
+
+Businesses stayed at 3,111, with no new source records. Acquisition replayed one
+failed catalog checkpoint, captured no distributions and admitted no ingestion
+jobs. The source backlog therefore still needs work even though retained
+businesses progressed through identity and audit. Four gap-query checks were
+recorded. Shared usage increased by 223 conservatively committed requests and
+106,018,482 bytes; held allowances are included, so these are not wire traffic
+measurements. Exa stayed at 40/40 attempts in its original quota window. Host
+holds, per-site pacing, budgets, source rights, original evidence expiry and
+counterevidence checks were preserved. No signup or paid provider was used.
+
+Automatic research resumed with a fresh heartbeat and login startup enabled;
+local service readiness was healthy. Browser UI acceptance was unavailable.
+The tested change passed 953 unit tests, 412 disposable PostgreSQL tests with
+17 explicit opt-in skips, Go/vet, 34 shared fixtures, docs and source/wheel builds.
+Private receipts: `data/benchmarks/2026-10-30-audit-priority-100s/` and
+`data/acceptance/audit-priority-2026-10-30/`.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
@@ -1930,7 +1973,7 @@ GET /api/discovery in both timed snapshots. Preserve its evidence_review priorit
 manifest, original proof references/expiry and snapshot SHA-256. Report these
 research positions separately from saved K2 rank entries; they are not empirical
 relevance accuracy. Repeat the current
-live-york-source-v37 protocol with a 16 GiB budget and eight I/O workers:
+live-fresh-audit-priority-v38 protocol with a 16 GiB budget and eight I/O workers:
 Run daily run --businesses 50 --batches 8 --ram-gb 16 --workers 8 (90 s maximum).
 Use the production controller's discovery, research, audit, delivery, model
 assessment and rank-publication handoffs. Report which stages actually ran.
