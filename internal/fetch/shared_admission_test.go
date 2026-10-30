@@ -176,6 +176,9 @@ func TestSharedHostIndexIsBounded(t *testing.T) {
 		t.Fatal(err)
 	}
 	l := acquireTest(t, a, "example.com")
+	if err := l.Backoff(time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
 	l.Release()
 	if _, err := a.Acquire(admissionContext(t, time.Second), "other.example.com"); !errors.Is(err, ErrAdmissionStore) || !strings.Contains(err.Error(), "capacity") {
 		t.Fatalf("shared host index grew beyond cap: %v", err)

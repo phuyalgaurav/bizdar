@@ -15,7 +15,6 @@ import (
 	"io"
 	"net"
 	"os"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -64,7 +63,7 @@ func NewSharedAdmission(path string, concurrency int, interval time.Duration) (*
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrAdmissionStore, err)
 	}
-	a := &SharedAdmission{root: root, config: admissionConfig{Version: "shared-egress-admission-v1", Concurrency: concurrency, Interval: interval, HostLimit: 10000}}
+	a := &SharedAdmission{root: root, config: admissionConfig{Version: "shared-egress-admission-v2", Concurrency: concurrency, Interval: interval, HostLimit: 10000}}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	lock, err := a.lock(ctx, "configuration.lock")
@@ -81,7 +80,13 @@ func NewSharedAdmission(path string, concurrency int, interval time.Duration) (*
 	if err = a.read("configuration.json", &saved); errors.Is(err, os.ErrNotExist) {
 		err = a.write("configuration.json", a.config)
 	} else if err == nil && saved != a.config {
-		err = errors.New("shared egress limits differ; coordinated quiescent rollout required")
+		legacy := a.config
+		legacy.Version = "shared-egress-admission-v1"
+		if saved == legacy {
+			err = a.upgradeHostLocks()
+		} else {
+			err = errors.New("shared egress limits differ; coordinated quiescent rollout required")
+		}
 	}
 	if err != nil {
 		root.Close()
@@ -243,50 +248,6 @@ func (a *SharedAdmission) checkConfig() error {
 	return nil
 }
 
-func (a *SharedAdmission) hostLock(ctx context.Context, key string) (*os.File, error) {
-	// Limit the persistent host index as well as per-process memory. Allocation
-	// is serialized briefly; no network work happens under this directory lock.
-	allocation, err := a.lock(ctx, "configuration.lock")
-	if err != nil {
-		return nil, err
-	}
-	defer unlockFile(allocation)
-	if err = a.checkConfig(); err != nil {
-		return nil, err
-	}
-	name := key + ".lock"
-	if _, err = a.root.Lstat(name); errors.Is(err, os.ErrNotExist) {
-		dir, err := a.root.Open(".")
-		if err != nil {
-			return nil, fmt.Errorf("%w: %w", ErrAdmissionStore, err)
-		}
-		entries, readErr := dir.ReadDir(2*a.config.HostLimit + 64)
-		dir.Close()
-		if readErr != nil && !errors.Is(readErr, io.EOF) {
-			return nil, fmt.Errorf("%w: %w", ErrAdmissionStore, readErr)
-		}
-		if len(entries) >= 2*a.config.HostLimit+64 {
-			return nil, fmt.Errorf("%w: shared state directory capacity reached", ErrAdmissionStore)
-		}
-		count := 0
-		for _, entry := range entries {
-			if strings.HasPrefix(entry.Name(), "host-") && strings.HasSuffix(entry.Name(), ".lock") {
-				count++
-			}
-		}
-		if count >= a.config.HostLimit {
-			return nil, fmt.Errorf("%w: shared host capacity reached", ErrAdmissionStore)
-		}
-	} else if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrAdmissionStore, err)
-	}
-	f, err := a.openRegular(name)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrAdmissionStore, err)
-	}
-	return f, nil
-}
-
 type SharedLease struct {
 	mu                                     sync.Mutex
 	released                               bool
@@ -322,21 +283,6 @@ func (a *SharedAdmission) Acquire(ctx context.Context, host string) (lease *Shar
 			lease = nil
 		}
 	}()
-	for {
-		if e := ctx.Err(); e != nil {
-			return lease, e
-		}
-		locked, e := tryLock(hostFile)
-		if e != nil {
-			return lease, fmt.Errorf("%w: %w", ErrAdmissionStore, e)
-		}
-		if locked {
-			break
-		}
-		if e = wait(ctx, 25*time.Millisecond); e != nil {
-			return lease, e
-		}
-	}
 	var state hostDeadline
 	if e = a.read(key+".json", &state); e == nil {
 		if state.Version != "host-egress-deadline-v1" || state.Host != host || state.NotBefore.IsZero() {

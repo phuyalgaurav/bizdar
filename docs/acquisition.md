@@ -65,7 +65,14 @@ commands can make real public requests and consume the shared allowance.
 private/special destinations, unsafe schemes/ports, credentialled URLs, mixed
 DNS, and unapproved redirect destinations. Responses and decompression are
 bounded. Per-host admission, cooldown/backoff state, global SQL budgets, and
-shared domain allowances limit transport before dispatch. Artifact headroom is
+shared domain allowances limit transport before dispatch. Shared host admission
+keeps at most 10,000 host entries. At capacity it reclaims only expired, valid
+records or never-dispatched entries whose host mutex is idle. A waiting claimant
+must verify that its opened mutex still matches the current filesystem entry
+before admission. Future provider holds and active requests remain protected;
+SQL and domain-page usage are separate and unchanged. The v1-to-v2 lock upgrade
+requires every outbound slot to be idle and preserves existing deadlines.
+Artifact headroom is
 checked before allowance is spent and again when bytes are published.
 
 The configured domain stages are 8, 20, and 50 attempts. A stage is an admitted
