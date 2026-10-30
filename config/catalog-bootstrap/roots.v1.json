@@ -58,6 +58,14 @@
   ],
   "roots": [
     {
+      "url": "https://www.arcgis.com/sharing/rest/content/items/3cd59a895f404612b57e4c84fc8931be?f=json",
+      "family": "brampton-business-v1",
+      "publisher": "Brampton Economic Development",
+      "countries": [
+        "CA"
+      ]
+    },
+    {
       "url": "https://www.arcgis.com/sharing/rest/content/items/af0ce4be5afc4864b0c3c1f601ec8fe8?f=json",
       "family": "york-business-v1",
       "publisher": "York Region",

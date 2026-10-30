@@ -246,6 +246,8 @@ func ParseVersion(version string, root Root, capture fetch.Capture, data []byte,
 	}
 	var err error
 	switch root.Family {
+	case BramptonFamily:
+		page, err = parseBrampton(page, root, capture, data, mission)
 	case YorkFamily:
 		page, err = parseYork(page, root, capture, data, mission)
 	case "ckan":
@@ -520,11 +522,14 @@ func ValidateRoot(r Root) error {
 	if r.Publisher == "" || len([]rune(r.Publisher)) > 300 {
 		return errors.New("invalid publisher")
 	}
-	if r.Family != "ckan" && r.Family != "stac" && r.Family != "dcat-us" && r.Family != "dcat-rdf" && r.Family != YorkFamily {
+	if r.Family != "ckan" && r.Family != "stac" && r.Family != "dcat-us" && r.Family != "dcat-rdf" && r.Family != YorkFamily && r.Family != BramptonFamily {
 		return errors.New("unsupported catalog family")
 	}
 	if r.Family == YorkFamily && (r.URL != YorkItem || r.Publisher != YorkPublisher || len(r.Countries) != 1 || r.Countries[0] != "CA") {
 		return errors.New("unreviewed York catalog root")
+	}
+	if r.Family == BramptonFamily && (r.URL != BramptonItem || r.Publisher != BramptonPublisher || len(r.Countries) != 1 || r.Countries[0] != "CA") {
+		return errors.New("unreviewed Brampton catalog root")
 	}
 	if len(r.QueryTerms) > 8 || len(r.QueryTerms) > 0 && r.Family != "ckan" {
 		return errors.New("invalid catalog query family")

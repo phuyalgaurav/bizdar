@@ -156,6 +156,7 @@ def _metadata_license(candidate: SourceCandidate, store: ArtifactStore) -> str:
         "dcat-us",
         "dcat-rdf",
         "york-business-v1",
+        "brampton-business-v1",
     }:
         raise ValueError("unsupported_metadata_provenance_family")
     metadata = store.read(candidate.metadata_hash, max_bytes=8 << 20)
@@ -173,6 +174,10 @@ def _metadata_license(candidate: SourceCandidate, store: ArtifactStore) -> str:
     raw = strict_json(metadata.decode("utf-8-sig"))
     if not isinstance(raw, dict):
         raise ValueError("malformed_metadata_object")
+    if family == "brampton-business-v1":
+        from bizdar.discovery.brampton import metadata_license
+
+        return metadata_license(candidate, raw, metadata_url)
     if family == "york-business-v1":
         from bizdar.discovery.york import metadata_license
 

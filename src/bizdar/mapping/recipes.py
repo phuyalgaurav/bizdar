@@ -11,7 +11,7 @@ import unicodedata
 from datetime import date
 from typing import Literal
 from urllib.parse import urlsplit, urlunsplit
-from uuid import NAMESPACE_URL, uuid5
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from pydantic import Field, JsonValue, model_serializer
 
@@ -152,6 +152,29 @@ def _york_columns(columns):
     )
 
 
+BRAMPTON_FIELDS = {
+    "globalid": "external_id",
+    "company_name": "name",
+    "weburl": "website",
+    "business_full_address": "address",
+    "city": "city",
+    "province": "region",
+    "postal_code": "postal_code",
+    "phone": "business_phone",
+}
+
+
+def _brampton_columns(columns):
+    names = [key(c.name) for c in columns]
+    expected = set(BRAMPTON_FIELDS) | {"operational"}
+    return len(names) == len(set(names)) and set(names) in (expected, expected | {"objectid"})
+
+
+class BramptonRowGate(Record):
+    rule: Literal["brampton-operational-v1"] = "brampton-operational-v1"
+    status_column: str
+
+
 class Binding(Record):
     source_column: str
     target_field: TargetField
@@ -199,6 +222,12 @@ def _licence_columns(columns) -> bool:
 
 
 def _source_row_gate(columns, *, evaluated_on: date | None = None):
+    if any(key(c.name) == "operational" for c in columns):
+        if not _brampton_columns(columns):
+            raise ValueError("brampton_gate_missing_or_ambiguous_columns")
+        return BramptonRowGate(
+            status_column=next(c.name for c in columns if key(c.name) == "operational")
+        )
     if any(key(c.name) in {"licence_status", "expiry_date"} for c in columns):
         if not _licence_columns(columns):
             raise ValueError("licence_gate_missing_or_ambiguous_columns")
@@ -231,6 +260,7 @@ class MappingRecipe(Record):
         "declarative-mapping-v4",
         "declarative-mapping-v5",
         "declarative-mapping-v6",
+        "declarative-mapping-v7",
     ] = VERSION
     source_schema_hash: Sha256
     bindings: list[Binding]
@@ -240,7 +270,7 @@ class MappingRecipe(Record):
     country_from_ontario_plant_address: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
-    source_row_gate: SourceRowGate | LicenceRowGate | None = None
+    source_row_gate: SourceRowGate | LicenceRowGate | BramptonRowGate | None = None
 
     @model_serializer(mode="wrap")
     def _serialize(self, handler):
@@ -277,6 +307,8 @@ def schema_request(preview: Preview, *, language: str = "en") -> SchemaDecisionR
     columns = []
     for column in preview.columns:
         matches = [target for target, names in ALIASES.items() if key(column.name) in names]
+        if _brampton_columns(preview.columns) and key(column.name) in BRAMPTON_FIELDS:
+            matches = [BRAMPTON_FIELDS[key(column.name)]]
         if _york_columns(preview.columns) and key(column.name) in YORK_FIELDS:
             matches = [YORK_FIELDS[key(column.name)]]
         if _plant_columns(preview.columns) and key(column.name) in PLANT_FIELDS:
@@ -403,7 +435,9 @@ def propose_mapping(
         )
     types = {c.name: c.types for c in preview.columns}
     recipe = MappingRecipe(
-        version="declarative-mapping-v6"
+        version="declarative-mapping-v7"
+        if _brampton_columns(preview.columns)
+        else "declarative-mapping-v6"
         if _york_columns(preview.columns)
         else "declarative-mapping-v5"
         if derive_plant_country
@@ -417,7 +451,11 @@ def propose_mapping(
                 target_field=target,
                 observed_types=types[name],
                 transform="registry-website-hostname-v1"
-                if (isinstance(row_gate, LicenceRowGate) or _york_columns(preview.columns))
+                if (
+                    isinstance(row_gate, LicenceRowGate)
+                    or _york_columns(preview.columns)
+                    or _brampton_columns(preview.columns)
+                )
                 and target == "website"
                 else "validated-business-field-v2",
             )
@@ -597,6 +635,8 @@ def _apply_rows(
                     isinstance(expected_gate, LicenceRowGate)
                     or recipe.version == "declarative-mapping-v6"
                     and _york_columns(preview.columns)
+                    or recipe.version == "declarative-mapping-v7"
+                    and _brampton_columns(preview.columns)
                 )
                 and binding.target_field == "website"
                 and binding.transform == "registry-website-hostname-v1"
@@ -614,6 +654,9 @@ def _apply_rows(
                 or recipe.version == "declarative-mapping-v6"
                 and _york_columns(preview.columns)
                 and YORK_FIELDS.get(key(binding.source_column)) == binding.target_field
+                or recipe.version == "declarative-mapping-v7"
+                and _brampton_columns(preview.columns)
+                and BRAMPTON_FIELDS.get(key(binding.source_column)) == binding.target_field
                 or recipe.version == "declarative-mapping-v5"
                 and _plant_columns(preview.columns)
                 and PLANT_FIELDS.get(key(binding.source_column)) == binding.target_field
@@ -622,6 +665,8 @@ def _apply_rows(
             raise ValueError("invalid_mapping_recipe")
         targets.add(binding.target_field)
         sources.add(binding.source_column)
+    if (recipe.version == "declarative-mapping-v7") != isinstance(expected_gate, BramptonRowGate):
+        raise ValueError("invalid_brampton_mapping_shape")
     if recipe.version == "declarative-mapping-v6" and not _york_columns(preview.columns):
         raise ValueError("invalid_york_mapping_shape")
     derived_country = recipe.country_from_canadian_address
@@ -651,6 +696,8 @@ def _apply_rows(
     for row in source_rows:
         try:
             value = _convert("external_id", row.values.get(id_column))
+            if isinstance(expected_gate, BramptonRowGate):
+                value = str(UUID(value))
             if value in external_ids:
                 repeated.add(value)
             external_ids.add(value)
@@ -660,6 +707,12 @@ def _apply_rows(
         fields, missing, errors, derived, assertions = {}, [], [], {}, {}
         if isinstance(expected_gate, LicenceRowGate):
             assertions, errors = _licence_assertions(row, expected_gate)
+        elif isinstance(expected_gate, BramptonRowGate):
+            status = row.values.get(expected_gate.status_column)
+            if status != "YES":
+                errors.append("source_row_gate:operational")
+            else:
+                assertions["operational_declaration"] = status
         elif expected_gate is not None:
             for column, required, assertion in (
                 (expected_gate.status_column, "registered", "registration_status"),
@@ -705,6 +758,11 @@ def _apply_rows(
                     value,
                     display_whitespace=recipe.version != "declarative-mapping-v2",
                 )
+                if (
+                    isinstance(expected_gate, BramptonRowGate)
+                    and binding.target_field == "external_id"
+                ):
+                    fields["external_id"] = str(UUID(fields["external_id"]))
             except ValueError:
                 errors.append("invalid_value:" + binding.target_field)
         if isinstance(expected_gate, LicenceRowGate) and "name" in fields:
@@ -721,7 +779,17 @@ def _apply_rows(
         if ("latitude" in fields) != ("longitude" in fields):
             errors.append("unpaired_coordinates")
         if derived_country:
-            if CANADIAN_POSTAL.search(fields.get("address", "")):
+            if isinstance(expected_gate, BramptonRowGate):
+                if (
+                    fields.get("region", "").casefold() in {"on", "ontario"}
+                    and fields.get("city", "").casefold() == "brampton"
+                    and ONTARIO_PLANT_POSTAL.fullmatch(fields.get("postal_code", ""))
+                ):
+                    fields["country"] = "CA"
+                    derived["country"] = "brampton_city_province_postal_and_source-v1"
+                else:
+                    errors.append("missing_required:country")
+            elif CANADIAN_POSTAL.search(fields.get("address", "")):
                 fields["country"] = "CA"
                 derived["country"] = "canadian_postal_and_source_coverage-v1"
             else:
