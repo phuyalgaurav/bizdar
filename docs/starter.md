@@ -139,6 +139,14 @@ York Region's Open Data Licence. A declared URL saves discovery work; it still
 needs a fresh identity check and an evidenced problem before becoming a lead.
 The survey does not establish current trading or permission to contact.
 
+The Strathcona County adapter imports scoped business-directory fields under the
+county's Open Government Licence. Sixteen complete GUID partitions keep source
+identity stable. The importer retains only the requested business name, address,
+general phone, candidate website and coordinates. It derives Canadian country
+coverage only when the retained coordinates fall within the reviewed Alberta
+vicinity. Missing or inconsistent coordinates are quarantined. A directory row
+still has unresolved identity and does not prove current trading or a website gap.
+
 The Brampton adapter imports the public employer census under its publisher's
 CC BY declaration. Complete partitions use persistent GUIDs, with general business
 name, phone, address, declared website and operational flag. Only records marked

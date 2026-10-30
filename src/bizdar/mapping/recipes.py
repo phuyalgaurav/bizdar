@@ -152,6 +152,23 @@ def _york_columns(columns):
     )
 
 
+STRATHCONA_FIELDS = {
+    "globalid": "external_id",
+    "name": "name",
+    "address": "address",
+    "phone": "business_phone",
+    "website": "website",
+    "lat": "latitude",
+    "long": "longitude",
+}
+
+
+def _strathcona_columns(columns):
+    names = [key(c.name) for c in columns]
+    expected = set(STRATHCONA_FIELDS)
+    return len(names) == len(set(names)) and set(names) in (expected, expected | {"objectid"})
+
+
 BRAMPTON_FIELDS = {
     "globalid": "external_id",
     "company_name": "name",
@@ -261,6 +278,7 @@ class MappingRecipe(Record):
         "declarative-mapping-v5",
         "declarative-mapping-v6",
         "declarative-mapping-v7",
+        "declarative-mapping-v8",
     ] = VERSION
     source_schema_hash: Sha256
     bindings: list[Binding]
@@ -268,6 +286,9 @@ class MappingRecipe(Record):
     source_countries: list[str] = Field(default_factory=list)
     country_from_canadian_address: bool = False
     country_from_ontario_plant_address: bool = Field(
+        default=False, exclude_if=lambda value: not value
+    )
+    country_from_strathcona_coordinates: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
     source_row_gate: SourceRowGate | LicenceRowGate | BramptonRowGate | None = None
@@ -307,6 +328,8 @@ def schema_request(preview: Preview, *, language: str = "en") -> SchemaDecisionR
     columns = []
     for column in preview.columns:
         matches = [target for target, names in ALIASES.items() if key(column.name) in names]
+        if _strathcona_columns(preview.columns) and key(column.name) in STRATHCONA_FIELDS:
+            matches = [STRATHCONA_FIELDS[key(column.name)]]
         if _brampton_columns(preview.columns) and key(column.name) in BRAMPTON_FIELDS:
             matches = [BRAMPTON_FIELDS[key(column.name)]]
         if _york_columns(preview.columns) and key(column.name) in YORK_FIELDS:
@@ -405,6 +428,12 @@ def propose_mapping(
     countries = sorted(set(source_countries or []))
     if any(not re.fullmatch("[A-Z]{2}", c) for c in countries):
         raise ValueError("invalid_source_country_scope")
+    derive_county_country = (
+        "country" not in targets
+        and countries == ["CA"]
+        and _strathcona_columns(preview.columns)
+        and {"latitude", "longitude"} <= set(targets)
+    )
     derive_plant_country = (
         "country" not in targets
         and countries == ["CA"]
@@ -413,12 +442,19 @@ def propose_mapping(
     )
     derive_country = (
         not derive_plant_country
+        and not derive_county_country
         and "country" not in targets
         and countries == ["CA"]
         and "address" in targets
     )
     missing = sorted(
-        REQUIRED - set(targets) - ({"country"} if derive_country or derive_plant_country else set())
+        REQUIRED
+        - set(targets)
+        - (
+            {"country"}
+            if derive_country or derive_plant_country or derive_county_country
+            else set()
+        )
     )
     if missing:
         return MappingProposal(
@@ -435,7 +471,9 @@ def propose_mapping(
         )
     types = {c.name: c.types for c in preview.columns}
     recipe = MappingRecipe(
-        version="declarative-mapping-v7"
+        version="declarative-mapping-v8"
+        if derive_county_country
+        else "declarative-mapping-v7"
         if _brampton_columns(preview.columns)
         else "declarative-mapping-v6"
         if _york_columns(preview.columns)
@@ -455,6 +493,7 @@ def propose_mapping(
                     isinstance(row_gate, LicenceRowGate)
                     or _york_columns(preview.columns)
                     or _brampton_columns(preview.columns)
+                    or _strathcona_columns(preview.columns)
                 )
                 and target == "website"
                 else "validated-business-field-v2",
@@ -465,6 +504,7 @@ def propose_mapping(
         source_countries=countries,
         country_from_canadian_address=derive_country,
         country_from_ontario_plant_address=derive_plant_country,
+        country_from_strathcona_coordinates=derive_county_country,
         source_row_gate=row_gate,
     )
     return MappingProposal(status="ready", reasons=[], recipe=recipe, request=request)
@@ -637,6 +677,8 @@ def _apply_rows(
                     and _york_columns(preview.columns)
                     or recipe.version == "declarative-mapping-v7"
                     and _brampton_columns(preview.columns)
+                    or recipe.version == "declarative-mapping-v8"
+                    and _strathcona_columns(preview.columns)
                 )
                 and binding.target_field == "website"
                 and binding.transform == "registry-website-hostname-v1"
@@ -657,6 +699,9 @@ def _apply_rows(
                 or recipe.version == "declarative-mapping-v7"
                 and _brampton_columns(preview.columns)
                 and BRAMPTON_FIELDS.get(key(binding.source_column)) == binding.target_field
+                or recipe.version == "declarative-mapping-v8"
+                and _strathcona_columns(preview.columns)
+                and STRATHCONA_FIELDS.get(key(binding.source_column)) == binding.target_field
                 or recipe.version == "declarative-mapping-v5"
                 and _plant_columns(preview.columns)
                 and PLANT_FIELDS.get(key(binding.source_column)) == binding.target_field
@@ -669,6 +714,20 @@ def _apply_rows(
         raise ValueError("invalid_brampton_mapping_shape")
     if recipe.version == "declarative-mapping-v6" and not _york_columns(preview.columns):
         raise ValueError("invalid_york_mapping_shape")
+    county_country = recipe.country_from_strathcona_coordinates
+    if (
+        (recipe.version == "declarative-mapping-v8") != county_country
+        or county_country
+        and (
+            not _strathcona_columns(preview.columns)
+            or recipe.source_countries != ["CA"]
+            or not {"latitude", "longitude"} <= targets
+            or "country" in targets
+            or recipe.country_from_canadian_address
+            or recipe.country_from_ontario_plant_address
+        )
+    ):
+        raise ValueError("invalid_county_country_derivation")
     derived_country = recipe.country_from_canadian_address
     plant_country = recipe.country_from_ontario_plant_address
     if (
@@ -687,7 +746,9 @@ def _apply_rows(
         recipe.source_countries != ["CA"] or "address" not in targets or "country" in targets
     ):
         raise ValueError("invalid_country_derivation")
-    if not REQUIRED <= targets | ({"country"} if derived_country or plant_country else set()):
+    if not REQUIRED <= targets | (
+        {"country"} if derived_country or plant_country or county_country else set()
+    ):
         raise ValueError("mapping_missing_required_fields")
     rows, external_ids = [], set()
     # Detect repeated source IDs before producing either row as an unambiguous entity.
@@ -696,7 +757,7 @@ def _apply_rows(
     for row in source_rows:
         try:
             value = _convert("external_id", row.values.get(id_column))
-            if isinstance(expected_gate, BramptonRowGate):
+            if isinstance(expected_gate, BramptonRowGate) or county_country:
                 value = str(UUID(value))
             if value in external_ids:
                 repeated.add(value)
@@ -759,9 +820,8 @@ def _apply_rows(
                     display_whitespace=recipe.version != "declarative-mapping-v2",
                 )
                 if (
-                    isinstance(expected_gate, BramptonRowGate)
-                    and binding.target_field == "external_id"
-                ):
+                    isinstance(expected_gate, BramptonRowGate) or county_country
+                ) and binding.target_field == "external_id":
                     fields["external_id"] = str(UUID(fields["external_id"]))
             except ValueError:
                 errors.append("invalid_value:" + binding.target_field)
@@ -778,6 +838,18 @@ def _apply_rows(
                 errors.append("source_row_gate:operating_name")
         if ("latitude" in fields) != ("longitude" in fields):
             errors.append("unpaired_coordinates")
+        if county_country:
+            # The reviewed directory covers Strathcona County. Require both
+            # retained coordinates to be within its Canadian Alberta vicinity;
+            # the source scope alone never manufactures a row's country.
+            if (
+                53.0 <= fields.get("latitude", float("inf")) <= 54.5
+                and -114.0 <= fields.get("longitude", float("inf")) <= -111.5
+            ):
+                fields["country"] = "CA"
+                derived["country"] = "strathcona_source_and_canadian_coordinates-v1"
+            else:
+                errors.append("missing_required:country")
         if derived_country:
             if isinstance(expected_gate, BramptonRowGate):
                 if (
