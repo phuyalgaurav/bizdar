@@ -73,6 +73,19 @@ def safe_target(value, website):
         return False
 
 
+URL_EDGE_WHITESPACE = "".join(map(chr, range(33)))
+URL_IGNORED_WHITESPACE = str.maketrans("", "", "\t\n\r")
+
+
+def html_link(value):
+    """Apply URL Standard input whitespace handling to an HTML link value.
+
+    This does not decode escaped spaces or remove spaces within a path. The
+    resolved URL must still pass the ordinary same-origin and action checks.
+    """
+    return value.strip(URL_EDGE_WHITESPACE).translate(URL_IGNORED_WHITESPACE)
+
+
 def customer_paths(artifact, body, website):
     from bs4 import BeautifulSoup
 
@@ -88,7 +101,7 @@ def customer_paths(artifact, body, website):
     foreign_base = False
     if declared:
         try:
-            proposed = urljoin(base, declared["href"])
+            proposed = urljoin(base, html_link(declared["href"]))
         except ValueError:
             proposed = ""
         if safe_target(proposed, website):
@@ -106,6 +119,7 @@ def customer_paths(artifact, body, website):
         href = anchor["href"]
         if not isinstance(href, str):
             continue
+        href = html_link(href)
         label = re.sub(r"\s+", " ", anchor.get_text(" ", strip=True)).strip()
         # A path name alone is insufficient: this must be an offered customer action.
         if not ACTION.search(label) or len(label) > 200:
@@ -162,7 +176,7 @@ def unverified_customer_options(body, website):
     for anchor in soup.find_all("a", href=True, limit=1000):
         if not ACTION.search(anchor.get_text(" ", strip=True)) or anchor.has_attr("download"):
             continue
-        href = str(anchor["href"])
+        href = html_link(str(anchor["href"]))
         if href.lower().startswith(("mailto:", "tel:")):
             continue
         try:
