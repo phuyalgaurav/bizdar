@@ -2227,6 +2227,42 @@ unattended completed cycle. API readiness is not browser UI acceptance. Private
 receipts: `data/benchmarks/2026-10-30-url-normalization-100s/` and
 `data/acceptance/audit-url-normalization-2026-10-30/`.
 
+## 2026-10-30 23:09:22 NPT, IFM/K2-Type-0.9B, b298125b307f99fc076bb25336edb3217533d68e
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no independent holdout; 2 legitimate-site controls stayed excluded | 95.761 s; 0 new entities, 1 unresolved identity check, 16 existing-site audits, 0 fresh qualified leads | N/A — 1 empty rank snapshot, 0 entries, no ordered relevance labels |
+
+**Failed: zero fresh leads; controller deadline interrupted.** Clean-main
+`live-identity-lanes-v45` used the pinned K2 revision, warm services, 16 GiB/eight
+workers and 50-business/eight-batch controller. Baseline took 1.761 s; the
+controller was interrupted after 90.203 s and reported `stopped`, despite exit
+code zero. Final snapshot was saved at 95.744 s. No full cycle completed.
+Acquisition captured no new distributions and ingested no records. All 16 audits
+found no confirmed fault; there were no new readiness checks. Two retained K2
+responses were unknown. Eight historical/development reviews remained current;
+none counted as new. Total inference attempts remain N/A for the interrupted run.
+
+The queue fix gives direct-site and phone/search work independent buffers of at
+most 100 pending/running jobs each. It preserves batch size, eight active I/O
+workers, provider deadlines, attempts, funding and evidence gates. Immediately
+before the fix, all 100 pending identity jobs were phone/search work and only one
+never-researched business with a declared website remained in current releases.
+This scheduling correction does not replenish exhausted website-source coverage.
+Four gap-query checks increased conservative committed usage by 4 requests and
+7,416,569 bytes, not measured wire traffic. No signup, paid API, canonical seeds,
+allowance reset or evidence renewal was used.
+
+Validation: 1,003 unit tests, Go/vet, 34 shared fixtures and docs; 426 disposable
+PostgreSQL tests passed with 17 opt-in skips. After expanding the intake fixture,
+all seven intake tests passed again. The engine resumed with a fresh heartbeat.
+No challenger was deployed: a separate development-only rewrite of the four-part
+assessment failed, including a false actionable classification from the 4B
+challenger. Its earlier 12/12 literal-status result is not full-pipeline or ranking
+accuracy. Private receipts: `data/benchmarks/2026-10-30-identity-lanes-100s/`,
+`data/acceptance/current-yield-2026-10-30/` and
+`data/acceptance/factual-assessment-2026-10-30/`.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
@@ -2250,7 +2286,7 @@ GET /api/discovery in both timed snapshots. Preserve its evidence_review priorit
 manifest, original proof references/expiry and snapshot SHA-256. Report these
 research positions separately from saved K2 rank entries; they are not empirical
 relevance accuracy. Repeat the current
-live-url-normalization-v44 protocol with a 16 GiB budget and eight I/O workers:
+live-identity-lanes-v45 protocol with a 16 GiB budget and eight I/O workers:
 Run daily run --businesses 50 --batches 8 --ram-gb 16 --workers 8 (90 s maximum).
 Use the production controller's discovery, research, audit, delivery, model
 assessment and rank-publication handoffs. Report which stages actually ran.
