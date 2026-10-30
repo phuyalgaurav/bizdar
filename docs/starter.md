@@ -139,6 +139,14 @@ York Region's Open Data Licence. A declared URL saves discovery work; it still
 needs a fresh identity check and an evidenced problem before becoming a lead.
 The survey does not establish current trading or permission to contact.
 
+The Brampton adapter imports the public employer census under its publisher's
+CC BY declaration. Complete partitions use persistent GUIDs, with general business
+name, phone, address, declared website and operational flag. Only records marked
+`YES` by the source and with consistent Brampton, Ontario and postal fields enter
+research. This is a publisher declaration, not independent proof of activity.
+Each site still needs identity and problem verification. The service's last edit
+time does not establish when an individual business last confirmed its details.
+
 Acquisition resumes permitted downloads left in a partial preview before
 replaying older untouched metadata. It still advances the catalogue frontier
 between download waves and rechecks the current source policy before capture.

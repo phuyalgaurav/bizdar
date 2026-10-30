@@ -170,6 +170,38 @@
       "policy_evidence_url": "https://www.arcgis.com/sharing/rest/content/items/78cc02388af248c0b7a30eda6adfade0/data",
       "valid_until": "2027-01-29T00:00:00Z",
       "attribution_notice": "Contains public sector information made available under The Regional Municipality of York's Open Data Licence. Source: Business Directory 2024, bounded complete business-ID partitions. Business contact fields only; personal information and third-party rights excluded. Survey records do not prove current trading, website identity, service need or permission to contact."
+    },
+    {
+      "id": "brampton-business-ccby-research-2026-10",
+      "catalog_origin": "https://www.arcgis.com",
+      "publisher": "Brampton Economic Development",
+      "license_ids": [
+        "CC BY"
+      ],
+      "distribution_origins": [
+        "https://services3.arcgis.com"
+      ],
+      "distribution_urls": [
+        "https://services3.arcgis.com/rl7ACuZkiFsmDA2g/arcgis/rest/services/Economic_Development/FeatureServer/0/query?f=geojson&orderByFields=GLOBALID+ASC&outFields=GLOBALID%2CCOMPANY_NAME%2CWEBURL%2CBUSINESS_FULL_ADDRESS%2CCITY%2CPROVINCE%2CPOSTAL_CODE%2CPHONE%2COPERATIONAL&resultRecordCount=2000&returnGeometry=false&where=UPPER%28GLOBALID%29+LIKE+%27%7B0%25%27+AND+OPERATIONAL%3D%27YES%27",
+        "https://services3.arcgis.com/rl7ACuZkiFsmDA2g/arcgis/rest/services/Economic_Development/FeatureServer/0/query?f=geojson&orderByFields=GLOBALID+ASC&outFields=GLOBALID%2CCOMPANY_NAME%2CWEBURL%2CBUSINESS_FULL_ADDRESS%2CCITY%2CPROVINCE%2CPOSTAL_CODE%2CPHONE%2COPERATIONAL&resultRecordCount=2000&returnGeometry=false&where=UPPER%28GLOBALID%29+LIKE+%27%7B1%25%27+AND+OPERATIONAL%3D%27YES%27",
+        "https://services3.arcgis.com/rl7ACuZkiFsmDA2g/arcgis/rest/services/Economic_Development/FeatureServer/0/query?f=geojson&orderByFields=GLOBALID+ASC&outFields=GLOBALID%2CCOMPANY_NAME%2CWEBURL%2CBUSINESS_FULL_ADDRESS%2CCITY%2CPROVINCE%2CPOSTAL_CODE%2CPHONE%2COPERATIONAL&resultRecordCount=2000&returnGeometry=false&where=UPPER%28GLOBALID%29+LIKE+%27%7B2%25%27+AND+OPERATIONAL%3D%27YES%27",
+        "https://services3.arcgis.com/rl7ACuZkiFsmDA2g/arcgis/rest/services/Economic_Development/FeatureServer/0/query?f=geojson&orderByFields=GLOBALID+ASC&outFields=GLOBALID%2CCOMPANY_NAME%2CWEBURL%2CBUSINESS_FULL_ADDRESS%2CCITY%2CPROVINCE%2CPOSTAL_CODE%2CPHONE%2COPERATIONAL&resultRecordCount=2000&returnGeometry=false&where=UPPER%28GLOBALID%29+LIKE+%27%7B3%25%27+AND+OPERATIONAL%3D%27YES%27",
+        "https://services3.arcgis.com/rl7ACuZkiFsmDA2g/arcgis/rest/services/Economic_Development/FeatureServer/0/query?f=geojson&orderByFields=GLOBALID+ASC&outFields=GLOBALID%2CCOMPANY_NAME%2CWEBURL%2CBUSINESS_FULL_ADDRESS%2CCITY%2CPROVINCE%2CPOSTAL_CODE%2CPHONE%2COPERATIONAL&resultRecordCount=2000&returnGeometry=false&where=UPPER%28GLOBALID%29+LIKE+%27%7B4%25%27+AND+OPERATIONAL%3D%27YES%27",
+        "https://services3.arcgis.com/rl7ACuZkiFsmDA2g/arcgis/rest/services/Economic_Development/FeatureServer/0/query?f=geojson&orderByFields=GLOBALID+ASC&outFields=GLOBALID%2CCOMPANY_NAME%2CWEBURL%2CBUSINESS_FULL_ADDRESS%2CCITY%2CPROVINCE%2CPOSTAL_CODE%2CPHONE%2COPERATIONAL&resultRecordCount=2000&returnGeometry=false&where=UPPER%28GLOBALID%29+LIKE+%27%7B5%25%27+AND+OPERATIONAL%3D%27YES%27",
+        "https://services3.arcgis.com/rl7ACuZkiFsmDA2g/arcgis/rest/services/Economic_Development/FeatureServer/0/query?f=geojson&orderByFields=GLOBALID+ASC&outFields=GLOBALID%2CCOMPANY_NAME%2CWEBURL%2CBUSINESS_FULL_ADDRESS%2CCITY%2CPROVINCE%2CPOSTAL_CODE%2CPHONE%2COPERATIONAL&resultRecordCount=2000&returnGeometry=false&where=UPPER%28GLOBALID%29+LIKE+%27%7B6%25%27+AND+OPERATIONAL%3D%27YES%27",
+        "https://services3.arcgis.com/rl7ACuZkiFsmDA2g/arcgis/rest/services/Economic_Development/FeatureServer/0/query?f=geojson&orderByFields=GLOBALID+ASC&outFields=GLOBALID%2CCOMPANY_NAME%2CWEBURL%2CBUSINESS_FULL_ADDRESS%2CCITY%2CPROVINCE%2CPOSTAL_CODE%2CPHONE%2COPERATIONAL&resultRecordCount=2000&returnGeometry=false&where=UPPER%28GLOBALID%29+LIKE+%27%7B7%25%27+AND+OPERATIONAL%3D%27YES%27",
+        "https://services3.arcgis.com/rl7ACuZkiFsmDA2g/arcgis/rest/services/Economic_Development/FeatureServer/0/query?f=geojson&orderByFields=GLOBALID+ASC&outFields=GLOBALID%2CCOMPANY_NAME%2CWEBURL%2CBUSINESS_FULL_ADDRESS%2CCITY%2CPROVINCE%2CPOSTAL_CODE%2CPHONE%2COPERATIONAL&resultRecordCount=2000&returnGeometry=false&where=UPPER%28GLOBALID%29+LIKE+%27%7B8%25%27+AND+OPERATIONAL%3D%27YES%27",
+        "https://services3.arcgis.com/rl7ACuZkiFsmDA2g/arcgis/rest/services/Economic_Development/FeatureServer/0/query?f=geojson&orderByFields=GLOBALID+ASC&outFields=GLOBALID%2CCOMPANY_NAME%2CWEBURL%2CBUSINESS_FULL_ADDRESS%2CCITY%2CPROVINCE%2CPOSTAL_CODE%2CPHONE%2COPERATIONAL&resultRecordCount=2000&returnGeometry=false&where=UPPER%28GLOBALID%29+LIKE+%27%7B9%25%27+AND+OPERATIONAL%3D%27YES%27",
+        "https://services3.arcgis.com/rl7ACuZkiFsmDA2g/arcgis/rest/services/Economic_Development/FeatureServer/0/query?f=geojson&orderByFields=GLOBALID+ASC&outFields=GLOBALID%2CCOMPANY_NAME%2CWEBURL%2CBUSINESS_FULL_ADDRESS%2CCITY%2CPROVINCE%2CPOSTAL_CODE%2CPHONE%2COPERATIONAL&resultRecordCount=2000&returnGeometry=false&where=UPPER%28GLOBALID%29+LIKE+%27%7BA%25%27+AND+OPERATIONAL%3D%27YES%27",
+        "https://services3.arcgis.com/rl7ACuZkiFsmDA2g/arcgis/rest/services/Economic_Development/FeatureServer/0/query?f=geojson&orderByFields=GLOBALID+ASC&outFields=GLOBALID%2CCOMPANY_NAME%2CWEBURL%2CBUSINESS_FULL_ADDRESS%2CCITY%2CPROVINCE%2CPOSTAL_CODE%2CPHONE%2COPERATIONAL&resultRecordCount=2000&returnGeometry=false&where=UPPER%28GLOBALID%29+LIKE+%27%7BB%25%27+AND+OPERATIONAL%3D%27YES%27",
+        "https://services3.arcgis.com/rl7ACuZkiFsmDA2g/arcgis/rest/services/Economic_Development/FeatureServer/0/query?f=geojson&orderByFields=GLOBALID+ASC&outFields=GLOBALID%2CCOMPANY_NAME%2CWEBURL%2CBUSINESS_FULL_ADDRESS%2CCITY%2CPROVINCE%2CPOSTAL_CODE%2CPHONE%2COPERATIONAL&resultRecordCount=2000&returnGeometry=false&where=UPPER%28GLOBALID%29+LIKE+%27%7BC%25%27+AND+OPERATIONAL%3D%27YES%27",
+        "https://services3.arcgis.com/rl7ACuZkiFsmDA2g/arcgis/rest/services/Economic_Development/FeatureServer/0/query?f=geojson&orderByFields=GLOBALID+ASC&outFields=GLOBALID%2CCOMPANY_NAME%2CWEBURL%2CBUSINESS_FULL_ADDRESS%2CCITY%2CPROVINCE%2CPOSTAL_CODE%2CPHONE%2COPERATIONAL&resultRecordCount=2000&returnGeometry=false&where=UPPER%28GLOBALID%29+LIKE+%27%7BD%25%27+AND+OPERATIONAL%3D%27YES%27",
+        "https://services3.arcgis.com/rl7ACuZkiFsmDA2g/arcgis/rest/services/Economic_Development/FeatureServer/0/query?f=geojson&orderByFields=GLOBALID+ASC&outFields=GLOBALID%2CCOMPANY_NAME%2CWEBURL%2CBUSINESS_FULL_ADDRESS%2CCITY%2CPROVINCE%2CPOSTAL_CODE%2CPHONE%2COPERATIONAL&resultRecordCount=2000&returnGeometry=false&where=UPPER%28GLOBALID%29+LIKE+%27%7BE%25%27+AND+OPERATIONAL%3D%27YES%27",
+        "https://services3.arcgis.com/rl7ACuZkiFsmDA2g/arcgis/rest/services/Economic_Development/FeatureServer/0/query?f=geojson&orderByFields=GLOBALID+ASC&outFields=GLOBALID%2CCOMPANY_NAME%2CWEBURL%2CBUSINESS_FULL_ADDRESS%2CCITY%2CPROVINCE%2CPOSTAL_CODE%2CPHONE%2COPERATIONAL&resultRecordCount=2000&returnGeometry=false&where=UPPER%28GLOBALID%29+LIKE+%27%7BF%25%27+AND+OPERATIONAL%3D%27YES%27"
+      ],
+      "policy_evidence_url": "https://www.arcgis.com/sharing/rest/content/items/3cd59a895f404612b57e4c84fc8931be?f=json",
+      "valid_until": "2027-01-30T00:00:00Z",
+      "attribution_notice": "Source: Brampton Economic Development, Brampton Business Directory, licensed CC BY as declared by its public metadata. Fields are normalized for research; no endorsement, verified current trading, website absence or permission to contact is implied."
     }
   ]
 }
