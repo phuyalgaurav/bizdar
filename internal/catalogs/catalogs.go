@@ -515,6 +515,16 @@ func parseDCAT(page Page, root Root, capture fetch.Capture, data []byte, mission
 	return page, nil
 }
 
+// SupportedFamily is shared by source validation and durable frontier replay.
+func SupportedFamily(family string) bool {
+	switch family {
+	case "ckan", "stac", "dcat-us", "dcat-rdf", YorkFamily, BramptonFamily:
+		return true
+	default:
+		return false
+	}
+}
+
 func ValidateRoot(r Root) error {
 	if _, err := fetch.ParseURL(r.URL); err != nil {
 		return err
@@ -522,7 +532,7 @@ func ValidateRoot(r Root) error {
 	if r.Publisher == "" || len([]rune(r.Publisher)) > 300 {
 		return errors.New("invalid publisher")
 	}
-	if r.Family != "ckan" && r.Family != "stac" && r.Family != "dcat-us" && r.Family != "dcat-rdf" && r.Family != YorkFamily && r.Family != BramptonFamily {
+	if !SupportedFamily(r.Family) {
 		return errors.New("unsupported catalog family")
 	}
 	if r.Family == YorkFamily && (r.URL != YorkItem || r.Publisher != YorkPublisher || len(r.Countries) != 1 || r.Countries[0] != "CA") {
