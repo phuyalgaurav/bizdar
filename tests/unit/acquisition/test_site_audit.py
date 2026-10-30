@@ -483,3 +483,71 @@ def test_foreign_redirect_is_specific_inconclusive_lineage_not_a_site_fault(audi
 
     with pytest.raises(AuditLineageUnavailable, match="foreign or mismatched URL lineage"):
         collect_measurements(store, identity, redirected)
+
+
+@pytest.mark.parametrize(
+    "href",
+    [
+        "/contact/ ",
+        " /contact/",
+        "\t/contact/\n",
+        "/con\ttact/",
+        "\x1f/contact/\x1f",
+    ],
+)
+def test_customer_paths_follow_browser_url_whitespace_rules(audit_source, href):
+    store, identity = audit_source
+    body = (f'<a href="{href}">Contact us</a>').encode()
+    identity = with_source_html(store, identity, body)
+    paths = customer_paths(identity.artifact, body, HOME)
+    assert [p["target_url"] for p in paths] == [CONTACT]
+
+
+@pytest.mark.parametrize(
+    "href,expected",
+    [
+        ("/contact/%20", HOME + "contact/%20"),
+        ("/contact/\u00a0", HOME + "contact/\u00a0"),
+        ("/contact us/", HOME + "contact us/"),
+    ],
+)
+def test_explicit_encoded_spaces_and_non_ascii_spaces_keep_their_meaning(
+    audit_source, href, expected
+):
+    store, identity = audit_source
+    body = (f'<a href="{href}">Contact us</a>').encode()
+    identity = with_source_html(store, identity, body)
+    assert customer_paths(identity.artifact, body, HOME)[0]["target_url"] == expected
+
+
+def test_base_and_duplicate_links_share_browser_normalization(audit_source):
+    store, identity = audit_source
+    body = (
+        b'<base href=" /booking/ "><a href="contact/ ">Contact us</a>'
+        b'<a href="contact/">Contact us</a>'
+    )
+    identity = with_source_html(store, identity, body)
+    assert [p["target_url"] for p in customer_paths(identity.artifact, body, HOME)] == [
+        HOME + "booking/contact/"
+    ]
+
+
+def test_whitespace_does_not_make_foreign_or_destructive_paths_safe(audit_source):
+    store, identity = audit_source
+    body = (
+        b'<a href=" https://foreign.example/contact/ ">Contact us</a>'
+        b'<a href=" /account/delete/ ">Contact us</a>'
+    )
+    identity = with_source_html(store, identity, body)
+    assert customer_paths(identity.artifact, body, HOME) == []
+
+
+def test_audit_dispatches_normalized_offered_path_instead_of_false_404(audit_source):
+    store, identity = audit_source
+    body = b'<a href="/contact/ ">Contact us</a>'
+    identity = with_source_html(store, identity, body)
+    transport = Transport(store, {CONTACT + "%20": [404]}, body=body)
+    measurements = collect_measurements(store, identity, transport)
+    result, _ = evaluate_measurements(store, identity, measurements)
+    assert result["outcome"] == "no_confirmed_fault"
+    assert transport.calls == {HOME: 1, CONTACT: 1}

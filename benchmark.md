@@ -2142,6 +2142,50 @@ acceptance was unavailable. Private receipts:
 `data/benchmarks/2026-10-30-brampton-checkpoint-100s/` and
 `data/acceptance/brampton-checkpoint-2026-10-30/`.
 
+## 2026-10-30 13:02:33 NPT, IFM/K2-Type-0.9B, c02bb0c41bd1be7fd847f8fd994b68952b45dd9f
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no independent holdout; 2 historical legitimate-site controls stayed excluded | 93.110 s; 644 new business entities, 62 fresh-import identity checks, 33 verified sites and 0 fresh qualified leads | N/A — 1 empty rank snapshot, 0 entries and no ordered relevance labels |
+
+**Result: failed the fresh-lead bar; controller deadline interrupted.** Clean-main
+`live-placeholder-notices-v43` retained the pinned K2 revision, 16 GiB/eight-worker
+profile, 50-business/eight-batch configuration and warm services. Baseline took
+1.473 s, the controller was interrupted after 90.131 s and returned zero with
+application state `stopped`; final snapshot was saved at 93.081 s. No completed
+cycle is credited. Two complete distributions and ingestion jobs added 644 source
+records in 7.639 s, representing 618 new country/contact keys, not independently
+verified firms. All 62 identity checks belonged to newly imported businesses:
+33 verified sites and 29 unresolved. Twenty-six new-import businesses reached audits.
+
+Of 46 audits, 45 found no confirmed fault and one reported repeated HTTP 404.
+That diagnostic belonged to Audi Brampton's test-drive link with a trailing
+space, requested as `%20`. Working alternatives kept it out of qualified leads.
+A funded post-run capture of the browser-normalized endpoint returned HTTP 200;
+this diagnostic was misleading and motivates the URL-normalization follow-up.
+It is not a useful lead or independent accuracy estimate.
+
+Readiness v3 recorded 183 checks: 176 without a supported gap and seven pre-launch
+reviews. Six were previously known; Espresso Coffee Italiano was a pre-inspected
+development recovery using its original capture, not a fresh timed discovery.
+The policy transition left no v3 reviews at baseline; that does not make old
+reviews new. ASAP Towing was an offline development case and was not current in
+the final review set. Five raw model responses all ended unknown; one further
+assessment was unsupported-language without inference. Predictions and ranked
+entries stayed at zero. Total model attempts remain N/A after interruption.
+Four gap-query checks were recorded. Shared accounting grew by 219 conservatively
+committed requests and 59,099,033 bytes, not measured wire traffic.
+
+The change passed 992 unit tests, 424 disposable PostgreSQL tests with 17 optional
+skips, Go/vet, 34 contract fixtures and docs checks. Offline replay changed only
+the two inspected cases among 85 retained signal pages; this is development
+coverage, not held-out accuracy. No manually seeded records, quota resets,
+provider changes, signup or paid API were used. Original proof ages were retained.
+Continuous research resumed with a fresh heartbeat and API checks passed; browser
+UI acceptance was unavailable. Private receipts:
+`data/benchmarks/2026-10-30-placeholder-notices-100s/` and
+`data/acceptance/lead-yield-analysis-2026-10-30/`.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
@@ -2165,7 +2209,7 @@ GET /api/discovery in both timed snapshots. Preserve its evidence_review priorit
 manifest, original proof references/expiry and snapshot SHA-256. Report these
 research positions separately from saved K2 rank entries; they are not empirical
 relevance accuracy. Repeat the current
-live-brampton-checkpoint-v42 protocol with a 16 GiB budget and eight I/O workers:
+live-placeholder-notices-v43 protocol with a 16 GiB budget and eight I/O workers:
 Run daily run --businesses 50 --batches 8 --ram-gb 16 --workers 8 (90 s maximum).
 Use the production controller's discovery, research, audit, delivery, model
 assessment and rank-publication handoffs. Report which stages actually ran.
