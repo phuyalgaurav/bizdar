@@ -105,8 +105,10 @@ and least recently researched businesses. Within each priority band, intake
 interleaves registry-supplied websites with phone/search candidates. Refill
 accounts for both lanes already occupying the bounded queue, so waiting searches
 cannot consume every new slot while direct website checks remain untouched.
-The controller may retain two bounded batches (at most 100 pending/running jobs)
-so newly acquired businesses can enter research while an older batch waits.
+The controller reserves two batches per lane: at most 100 direct-site jobs and
+100 phone/search jobs pending or running. A full search lane cannot block
+admission into an available direct-site lane. New jobs still interleave within
+their research priority, and each admission pass keeps its original batch limit.
 This adds no active workers and preserves old attempts, reservations and retry
 deadlines. The direct intake API retains its original one-batch default.
 Website capture uses the selected runtime profile's largest domain-page stage:
@@ -235,8 +237,9 @@ reports the remaining resource hold. A newer actual contradictory/inconclusive
 audit, changed identity/source, suppression, or expiry can invalidate current proof.
 
 Research intake counts existing pending/running jobs for the current recipe
-before adding work. A batch target is not permission to add another full batch
-to an existing backlog. Deferred search reports retain their actual retry time;
+in each lane before adding work. A full lane cannot accumulate another batch;
+the independent lane may still accept work within its own bound. Deferred search
+reports retain their actual retry time;
 the controller distinguishes that backlog from missing inputs and wakes at the
 shared cooldown deadline, with a one-second minimum scheduling pause to avoid spinning.
 Normal idle polling and all request/byte/storage guards still apply.
