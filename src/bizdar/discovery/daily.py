@@ -223,7 +223,7 @@ def admit_resources(runtime, config):
 def merge_intelligence(previous, current):
     """Keep the latest queue snapshot and sum actual work across scoring passes."""
     combined = {**previous, **current}
-    for name in ("model_calls", "claimed_score_jobs", "enqueued"):
+    for name in ("model_calls", "claimed_score_jobs", "enqueued", "duplicate_site_inputs"):
         combined[name] = previous.get(name, 0) + current.get(name, 0)
     combined["published"] = bool(previous.get("published") or current.get("published"))
     combined["scoring_passes"] = previous.get("scoring_passes", 0) + current.get(
