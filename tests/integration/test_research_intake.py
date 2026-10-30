@@ -16,12 +16,14 @@ pytestmark = pytest.mark.integration
 
 
 @pytest.fixture
-def intake(database, ingest_snapshot, tmp_path):
+def intake(database, ingest_snapshot, tmp_path, request):
     run, policy, store = ingest_snapshot
+    count = getattr(request, "param", 8)
     raw = b"business_name,business_id,country_code,business_phone,website\n" + b"".join(
         f"Synthetic {'Site' if i % 2 else 'Phone'} {i},{i:03d},CA,"
-        f"519-217-238{i},{'https://site-' + str(i) + '.example.com/' if i % 2 else ''}\n".encode()
-        for i in range(8)
+        f"519-217-{2380 + i},"
+        f"{'https://site-' + str(i) + '.example.com/' if i % 2 else ''}\n".encode()
+        for i in range(count)
     )
     source = store.put(io.BytesIO(raw), max_bytes=4096)
     run["results"][0]["capture"]["artifact"] = {
@@ -30,7 +32,9 @@ def intake(database, ingest_snapshot, tmp_path):
     }
     run["results"][0]["capture"]["hops"][0]["body_bytes"] = source.byte_count
     queued(database, (run, policy, store))
-    assert run_once(database.dsn, tmp_path / "artifacts", policy)["counts"]["new_businesses"] == 8
+    assert (
+        run_once(database.dsn, tmp_path / "artifacts", policy)["counts"]["new_businesses"] == count
+    )
     return store
 
 
@@ -144,3 +148,62 @@ def test_expired_concrete_homepage_gap_still_gets_refresh_priority(database, int
         )
         ids = enqueue_research(conn, intake, "a" * 64, ["CA"], 1)
         assert admitted(conn, ids)[0]["entity_id"] == business
+
+
+def test_full_search_lane_cannot_block_direct_site_admission(database, intake):
+    with database.connect() as conn:
+        # Fill exactly the search lane using current source records; direct
+        # candidates remain unqueued. Keep the claims' real retry deadlines.
+        phone_records = conn.execute(
+            "SELECT r.id FROM source_records r WHERE NOT (r.fields->'normalized' ? 'website')"
+        ).fetchall()
+        old = enqueue_research(
+            conn,
+            intake,
+            "a" * 64,
+            ["CA"],
+            4,
+            preferred_records=[r["id"] for r in phone_records],
+        )
+        assert len(old) == 4 and not any(r["site"] for r in admitted(conn, old))
+        queue = JobQueue(conn)
+        for _ in old:
+            claim = queue.claim("lane-test", lease_seconds=60, job_types=["identity_resolve"])
+            queue.fail(
+                claim.job_id,
+                claim.lease_token,
+                kind="search_egress_cooldown",
+                retryable=True,
+                available_at=datetime.now(UTC) + timedelta(minutes=30),
+            )
+        before = conn.execute(
+            "SELECT id,status,attempt_count,available_at FROM jobs "
+            "WHERE id=ANY(%s::uuid[]) ORDER BY id",
+            (old,),
+        ).fetchall()
+        fresh = enqueue_research(conn, intake, "a" * 64, ["CA"], 4, queue_capacity=4)
+        assert len(fresh) == 4 and all(r["site"] for r in admitted(conn, fresh))
+        assert enqueue_research(conn, intake, "a" * 64, ["CA"], 4, queue_capacity=4) == []
+        assert queue.claim("direct-work", job_types=["identity_resolve"]).job_id in fresh
+        assert (
+            conn.execute(
+                "SELECT id,status,attempt_count,available_at FROM jobs "
+                "WHERE id=ANY(%s::uuid[]) ORDER BY id",
+                (old,),
+            ).fetchall()
+            == before
+        )
+
+
+@pytest.mark.parametrize("intake", [24], indirect=True)
+def test_lane_capacity_is_shared_across_research_priorities(database, intake):
+    with database.connect() as conn:
+        for row in conn.execute("SELECT id FROM businesses ORDER BY canonical_name LIMIT 4"):
+            _audit(conn, row["id"], "discovery.identity_checked", {"outcome": "unresolved"})
+        ids = enqueue_research(conn, intake, "a" * 64, ["CA"], 4, queue_capacity=4)
+        assert len(ids) == 4
+        refill = enqueue_research(conn, intake, "a" * 64, ["CA"], 4, queue_capacity=4)
+        rows = admitted(conn, ids + refill)
+        assert len(rows) == 8
+        assert sum(r["site"] for r in rows) == 4
+        assert enqueue_research(conn, intake, "a" * 64, ["CA"], 4, queue_capacity=4) == []

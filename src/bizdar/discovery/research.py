@@ -169,6 +169,7 @@ def enqueue_research(
     directory_hints=None,
     queue_capacity=None,
 ):
+    """Admit a batch; an explicit buffer bounds each acquisition lane separately."""
     now = now or datetime.now(UTC)
     if now.tzinfo is None:
         raise ValueError("identity refresh requires an aware timestamp")
@@ -183,7 +184,17 @@ def enqueue_research(
     capacity = limit if queue_capacity is None else queue_capacity
     if queue_capacity is not None and (type(capacity) is not int or not limit <= capacity <= 100):
         raise ValueError("identity queue capacity must cover the batch and remain bounded")
-    limit = min(limit, max(0, capacity - occupied["n"]))
+    # With an explicit buffer, each lane owns bounded slots. Search jobs can
+    # retain their real provider cooldown without filling every direct-site
+    # slot. At most 2 * capacity jobs can remain pending/running; this does not
+    # change the shared I/O worker limit or authorize any extra dispatch.
+    if queue_capacity is None:
+        site_slots = search_slots = max(0, capacity - occupied["n"])
+        limit = min(limit, site_slots)
+    else:
+        site_slots = max(0, capacity - occupied["sites"])
+        search_slots = max(0, capacity - (occupied["n"] - occupied["sites"]))
+        limit = min(limit, site_slots + search_slots)
     if limit == 0:
         return []
     candidates = conn.execute(
@@ -226,8 +237,11 @@ def enqueue_research(
         "AND last_captures='0'),false) DESC,COALESCE((NOT registry_website "
         "AND last_outcome='unresolved' AND last_reasons ? "
         "'no_first_party_registry_phone_and_owned_name_match'),false) DESC,"
-        "checked_at ASC NULLS FIRST,canonical_name,business_id) AS position FROM eligible) "
-        "SELECT record_id,business_id FROM lanes ORDER BY priority,position+CASE "
+        "checked_at ASC NULLS FIRST,canonical_name,business_id) AS position FROM eligible), "
+        "admissible AS (SELECT *,row_number() OVER (PARTITION BY registry_website "
+        "ORDER BY priority,position) AS lane_position FROM lanes) "
+        "SELECT record_id,business_id FROM admissible WHERE lane_position<=CASE "
+        "WHEN registry_website THEN %s ELSE %s END ORDER BY priority,position+CASE "
         "WHEN registry_website THEN %s ELSE %s END,registry_website,canonical_name,business_id "
         "LIMIT %s",
         (
@@ -236,6 +250,8 @@ def enqueue_research(
             now,
             recipe_sha256,
             now - timedelta(days=1),
+            site_slots,
+            search_slots,
             occupied["sites"],
             occupied["n"] - occupied["sites"],
             limit,
