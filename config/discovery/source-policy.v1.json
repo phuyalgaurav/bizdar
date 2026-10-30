@@ -34,7 +34,7 @@
     {
       "id": "canada-fintrac-ogl-research-2026-10",
       "catalog_origin": "https://open.canada.ca",
-      "publisher": "Financial Transactions and Reports Analysis Centre of Canada | Centre d'analyse des op\u00e9rations et d\u00e9clarations financi\u00e8res du Canada",
+      "publisher": "Financial Transactions and Reports Analysis Centre of Canada | Centre d'analyse des opérations et déclarations financières du Canada",
       "license_ids": [
         "ca-ogl-lgo"
       ],
@@ -202,6 +202,38 @@
       "policy_evidence_url": "https://www.arcgis.com/sharing/rest/content/items/3cd59a895f404612b57e4c84fc8931be?f=json",
       "valid_until": "2027-01-30T00:00:00Z",
       "attribution_notice": "Source: Brampton Economic Development, Brampton Business Directory, licensed CC BY as declared by its public metadata. Fields are normalized for research; no endorsement, verified current trading, website absence or permission to contact is implied."
+    },
+    {
+      "id": "strathcona-business-ogl-research-2026-10",
+      "catalog_origin": "https://www.arcgis.com",
+      "publisher": "Strathcona County",
+      "license_ids": [
+        "Open Government Licence – Strathcona County"
+      ],
+      "distribution_origins": [
+        "https://utility.arcgis.com"
+      ],
+      "distribution_urls": [
+        "https://utility.arcgis.com/usrsvcs/servers/1cccda52dbfc4e3080a17bc9b374746c/rest/services/Hosted/Business_Directory/FeatureServer/0/query?f=geojson&orderByFields=globalid+ASC&outFields=globalid%2Cname%2Caddress%2Cphone%2Cwebsite%2Clat%2Clong&resultRecordCount=2000&returnGeometry=false&where=UPPER%28globalid%29+LIKE+%27%7B0%25%27",
+        "https://utility.arcgis.com/usrsvcs/servers/1cccda52dbfc4e3080a17bc9b374746c/rest/services/Hosted/Business_Directory/FeatureServer/0/query?f=geojson&orderByFields=globalid+ASC&outFields=globalid%2Cname%2Caddress%2Cphone%2Cwebsite%2Clat%2Clong&resultRecordCount=2000&returnGeometry=false&where=UPPER%28globalid%29+LIKE+%27%7B1%25%27",
+        "https://utility.arcgis.com/usrsvcs/servers/1cccda52dbfc4e3080a17bc9b374746c/rest/services/Hosted/Business_Directory/FeatureServer/0/query?f=geojson&orderByFields=globalid+ASC&outFields=globalid%2Cname%2Caddress%2Cphone%2Cwebsite%2Clat%2Clong&resultRecordCount=2000&returnGeometry=false&where=UPPER%28globalid%29+LIKE+%27%7B2%25%27",
+        "https://utility.arcgis.com/usrsvcs/servers/1cccda52dbfc4e3080a17bc9b374746c/rest/services/Hosted/Business_Directory/FeatureServer/0/query?f=geojson&orderByFields=globalid+ASC&outFields=globalid%2Cname%2Caddress%2Cphone%2Cwebsite%2Clat%2Clong&resultRecordCount=2000&returnGeometry=false&where=UPPER%28globalid%29+LIKE+%27%7B3%25%27",
+        "https://utility.arcgis.com/usrsvcs/servers/1cccda52dbfc4e3080a17bc9b374746c/rest/services/Hosted/Business_Directory/FeatureServer/0/query?f=geojson&orderByFields=globalid+ASC&outFields=globalid%2Cname%2Caddress%2Cphone%2Cwebsite%2Clat%2Clong&resultRecordCount=2000&returnGeometry=false&where=UPPER%28globalid%29+LIKE+%27%7B4%25%27",
+        "https://utility.arcgis.com/usrsvcs/servers/1cccda52dbfc4e3080a17bc9b374746c/rest/services/Hosted/Business_Directory/FeatureServer/0/query?f=geojson&orderByFields=globalid+ASC&outFields=globalid%2Cname%2Caddress%2Cphone%2Cwebsite%2Clat%2Clong&resultRecordCount=2000&returnGeometry=false&where=UPPER%28globalid%29+LIKE+%27%7B5%25%27",
+        "https://utility.arcgis.com/usrsvcs/servers/1cccda52dbfc4e3080a17bc9b374746c/rest/services/Hosted/Business_Directory/FeatureServer/0/query?f=geojson&orderByFields=globalid+ASC&outFields=globalid%2Cname%2Caddress%2Cphone%2Cwebsite%2Clat%2Clong&resultRecordCount=2000&returnGeometry=false&where=UPPER%28globalid%29+LIKE+%27%7B6%25%27",
+        "https://utility.arcgis.com/usrsvcs/servers/1cccda52dbfc4e3080a17bc9b374746c/rest/services/Hosted/Business_Directory/FeatureServer/0/query?f=geojson&orderByFields=globalid+ASC&outFields=globalid%2Cname%2Caddress%2Cphone%2Cwebsite%2Clat%2Clong&resultRecordCount=2000&returnGeometry=false&where=UPPER%28globalid%29+LIKE+%27%7B7%25%27",
+        "https://utility.arcgis.com/usrsvcs/servers/1cccda52dbfc4e3080a17bc9b374746c/rest/services/Hosted/Business_Directory/FeatureServer/0/query?f=geojson&orderByFields=globalid+ASC&outFields=globalid%2Cname%2Caddress%2Cphone%2Cwebsite%2Clat%2Clong&resultRecordCount=2000&returnGeometry=false&where=UPPER%28globalid%29+LIKE+%27%7B8%25%27",
+        "https://utility.arcgis.com/usrsvcs/servers/1cccda52dbfc4e3080a17bc9b374746c/rest/services/Hosted/Business_Directory/FeatureServer/0/query?f=geojson&orderByFields=globalid+ASC&outFields=globalid%2Cname%2Caddress%2Cphone%2Cwebsite%2Clat%2Clong&resultRecordCount=2000&returnGeometry=false&where=UPPER%28globalid%29+LIKE+%27%7B9%25%27",
+        "https://utility.arcgis.com/usrsvcs/servers/1cccda52dbfc4e3080a17bc9b374746c/rest/services/Hosted/Business_Directory/FeatureServer/0/query?f=geojson&orderByFields=globalid+ASC&outFields=globalid%2Cname%2Caddress%2Cphone%2Cwebsite%2Clat%2Clong&resultRecordCount=2000&returnGeometry=false&where=UPPER%28globalid%29+LIKE+%27%7BA%25%27",
+        "https://utility.arcgis.com/usrsvcs/servers/1cccda52dbfc4e3080a17bc9b374746c/rest/services/Hosted/Business_Directory/FeatureServer/0/query?f=geojson&orderByFields=globalid+ASC&outFields=globalid%2Cname%2Caddress%2Cphone%2Cwebsite%2Clat%2Clong&resultRecordCount=2000&returnGeometry=false&where=UPPER%28globalid%29+LIKE+%27%7BB%25%27",
+        "https://utility.arcgis.com/usrsvcs/servers/1cccda52dbfc4e3080a17bc9b374746c/rest/services/Hosted/Business_Directory/FeatureServer/0/query?f=geojson&orderByFields=globalid+ASC&outFields=globalid%2Cname%2Caddress%2Cphone%2Cwebsite%2Clat%2Clong&resultRecordCount=2000&returnGeometry=false&where=UPPER%28globalid%29+LIKE+%27%7BC%25%27",
+        "https://utility.arcgis.com/usrsvcs/servers/1cccda52dbfc4e3080a17bc9b374746c/rest/services/Hosted/Business_Directory/FeatureServer/0/query?f=geojson&orderByFields=globalid+ASC&outFields=globalid%2Cname%2Caddress%2Cphone%2Cwebsite%2Clat%2Clong&resultRecordCount=2000&returnGeometry=false&where=UPPER%28globalid%29+LIKE+%27%7BD%25%27",
+        "https://utility.arcgis.com/usrsvcs/servers/1cccda52dbfc4e3080a17bc9b374746c/rest/services/Hosted/Business_Directory/FeatureServer/0/query?f=geojson&orderByFields=globalid+ASC&outFields=globalid%2Cname%2Caddress%2Cphone%2Cwebsite%2Clat%2Clong&resultRecordCount=2000&returnGeometry=false&where=UPPER%28globalid%29+LIKE+%27%7BE%25%27",
+        "https://utility.arcgis.com/usrsvcs/servers/1cccda52dbfc4e3080a17bc9b374746c/rest/services/Hosted/Business_Directory/FeatureServer/0/query?f=geojson&orderByFields=globalid+ASC&outFields=globalid%2Cname%2Caddress%2Cphone%2Cwebsite%2Clat%2Clong&resultRecordCount=2000&returnGeometry=false&where=UPPER%28globalid%29+LIKE+%27%7BF%25%27"
+      ],
+      "policy_evidence_url": "https://www.arcgis.com/sharing/rest/content/items/b2ec8d3a8b224cbeb7497e69305b6342/data?f=json",
+      "valid_until": "2027-01-30T00:00:00Z",
+      "attribution_notice": "Contains information licensed under the Open Government Licence – Strathcona County. Source: Business Directory, complete persistent-GUID partitions. Business fields and coordinates are normalized for research. No endorsement, verified current trading, website absence, service need or permission to contact is implied."
     }
   ]
 }

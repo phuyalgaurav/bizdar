@@ -246,6 +246,8 @@ func ParseVersion(version string, root Root, capture fetch.Capture, data []byte,
 	}
 	var err error
 	switch root.Family {
+	case StrathconaFamily:
+		page, err = parseStrathcona(page, root, capture, data, mission)
 	case BramptonFamily:
 		page, err = parseBrampton(page, root, capture, data, mission)
 	case YorkFamily:
@@ -518,7 +520,7 @@ func parseDCAT(page Page, root Root, capture fetch.Capture, data []byte, mission
 // SupportedFamily is shared by source validation and durable frontier replay.
 func SupportedFamily(family string) bool {
 	switch family {
-	case "ckan", "stac", "dcat-us", "dcat-rdf", YorkFamily, BramptonFamily:
+	case "ckan", "stac", "dcat-us", "dcat-rdf", YorkFamily, BramptonFamily, StrathconaFamily:
 		return true
 	default:
 		return false
@@ -537,6 +539,9 @@ func ValidateRoot(r Root) error {
 	}
 	if r.Family == YorkFamily && (r.URL != YorkItem || r.Publisher != YorkPublisher || len(r.Countries) != 1 || r.Countries[0] != "CA") {
 		return errors.New("unreviewed York catalog root")
+	}
+	if r.Family == StrathconaFamily && (r.URL != StrathconaItem || r.Publisher != StrathconaPublisher || len(r.Countries) != 1 || r.Countries[0] != "CA") {
+		return errors.New("unreviewed Strathcona catalog root")
 	}
 	if r.Family == BramptonFamily && (r.URL != BramptonItem || r.Publisher != BramptonPublisher || len(r.Countries) != 1 || r.Countries[0] != "CA") {
 		return errors.New("unreviewed Brampton catalog root")

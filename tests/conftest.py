@@ -391,3 +391,102 @@ def captured_brampton_preview(captured_york_preview):
             url=partition_url(i), body_bytes=artifact.byte_count, policy_rule=rule
         )
     return run, policy_bytes, store
+
+
+@pytest.fixture
+def captured_strathcona_preview(captured_york_preview):
+    """Synthetic public directory snapshots; these are never lead labels."""
+    import json
+
+    from bizdar.discovery.strathcona import (
+        FAMILY,
+        ITEM,
+        LICENSE,
+        LICENSE_URL,
+        PUBLISHER,
+        SERVICE,
+        TITLE,
+        partition_url,
+    )
+
+    run, _, store = captured_york_preview
+    policy = json.loads(
+        (Path(__file__).parents[1] / "config/discovery/source-policy.v1.json").read_bytes()
+    )
+    policy["rules"] = [r for r in policy["rules"] if r["publisher"] == PUBLISHER]
+    policy_bytes = canonical(policy)
+    metadata = store.put(
+        io.BytesIO(
+            canonical(
+                {
+                    "id": "1cccda52dbfc4e3080a17bc9b374746c",
+                    "orgId": "B7ZrK1Hv4P1dsm9R",
+                    "owner": "OpenData_Publisher",
+                    "title": TITLE,
+                    "type": "Feature Service",
+                    "access": "public",
+                    "url": SERVICE.removesuffix("/0/query"),
+                    "licenseInfo": LICENSE_URL,
+                }
+            )
+        ),
+        max_bytes=4096,
+    )
+    run["policy_sha256"] = hashlib.sha256(policy_bytes).hexdigest()
+    for i, entry in enumerate(run["results"]):
+        dataset = f"strathcona-business-guid16-{i}"
+        ref = f"urn:sha256:{metadata.sha256}#dataset={dataset}"
+        rule = "source-preview-policy-v1:" + policy["rules"][0]["id"]
+        entry["admission"]["candidate"].update(
+            publisher=PUBLISHER,
+            title=TITLE,
+            catalog_url=ITEM,
+            landing_url=ITEM,
+            distribution_url=partition_url(i),
+            metadata_hash=metadata.sha256,
+            policy_rule=rule,
+            license_evidence_ref=ref,
+            extensions={
+                "acquisition.dataset_id": dataset,
+                "acquisition.family": FAMILY,
+                "acquisition.declared_license": LICENSE,
+                "acquisition.metadata_url": ITEM,
+            },
+        )
+        entry["admission"]["approval"].update(
+            rule=rule,
+            evidence_ref=ref,
+            origins=["https://utility.arcgis.com"],
+            valid_until=policy["rules"][0]["valid_until"],
+        )
+        body = canonical(
+            {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "geometry": None,
+                        "properties": {
+                            "globalid": f"{{{i}0000000-0000-4000-8000-000000000001}}",
+                            "name": f"Synthetic Business {i}",
+                            "website": "www.synthetic.example",
+                            "address": "1 Synthetic Road",
+                            "phone": "202-555-0100",
+                            "lat": 53.5,
+                            "long": -113.3,
+                        },
+                    }
+                ],
+            }
+        )
+        artifact = store.put(io.BytesIO(body), max_bytes=4096)
+        capture = entry["capture"]
+        capture.update(
+            requested_url=partition_url(i),
+            source_url=partition_url(i),
+            artifact={"sha256": artifact.sha256, "byte_count": artifact.byte_count},
+        )
+        capture["hops"][0].update(
+            url=partition_url(i), body_bytes=artifact.byte_count, policy_rule=rule
+        )
+    return run, policy_bytes, store

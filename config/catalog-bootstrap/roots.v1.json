@@ -58,6 +58,14 @@
   ],
   "roots": [
     {
+      "url": "https://www.arcgis.com/sharing/rest/content/items/1cccda52dbfc4e3080a17bc9b374746c?f=json",
+      "family": "strathcona-business-v1",
+      "publisher": "Strathcona County",
+      "countries": [
+        "CA"
+      ]
+    },
+    {
       "url": "https://www.arcgis.com/sharing/rest/content/items/3cd59a895f404612b57e4c84fc8931be?f=json",
       "family": "brampton-business-v1",
       "publisher": "Brampton Economic Development",
