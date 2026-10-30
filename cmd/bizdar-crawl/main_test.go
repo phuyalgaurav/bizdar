@@ -24,6 +24,48 @@ func TestShippedBootstrap(t *testing.T) {
 	}
 }
 
+// A source must survive the same durable queue serialization used by production.
+// Direct crawling alone does not exercise Restore's family validation.
+func TestShippedBootstrapSurvivesDurableFrontierRoundTrip(t *testing.T) {
+	cfg, _, err := config("../../config/catalog-bootstrap/roots.v1.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := frontier.New(1000)
+	count := 0
+	for _, root := range cfg.Roots {
+		for _, u := range root.StartURLs() {
+			if _, err := q.Add(frontier.Entry{Root: root, URL: u, Relation: "bootstrap"}); err != nil {
+				t.Fatal(err)
+			}
+			count++
+		}
+	}
+	wire, err := json.Marshal(q.Snapshot())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved frontier.Snapshot
+	if err := json.Unmarshal(wire, &saved); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := frontier.Restore(saved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, root := range cfg.Roots {
+		for range root.StartURLs() {
+			entry, ok := restored.Pop()
+			if !ok || entry.Root.Family != root.Family || entry.Root.Publisher != root.Publisher {
+				t.Fatal("lost root identity during durable replay")
+			}
+		}
+	}
+	if _, ok := restored.Pop(); ok || len(saved.Pending) != count {
+		t.Fatal("changed frontier membership")
+	}
+}
+
 func TestManifestDecodingPreservesLargeIntegerMetadata(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "manifest.json")
 	if err := os.WriteFile(path, []byte(`{"trace":{"counter":9007199254740993}}`), 0600); err != nil {
