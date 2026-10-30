@@ -2186,6 +2186,47 @@ UI acceptance was unavailable. Private receipts:
 `data/benchmarks/2026-10-30-placeholder-notices-100s/` and
 `data/acceptance/lead-yield-analysis-2026-10-30/`.
 
+## 2026-10-30 13:17:28 NPT, IFM/K2-Type-0.9B, 477ce0bf2430dc91256b1bdec4417f91cc9f2bb5
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no independent holdout; 2 historical legitimate-site controls stayed excluded | 93.302 s; 652 new business entities, 82 identity checks, 39 verified sites and 0 fresh qualified leads | N/A — 1 empty rank snapshot, 0 entries and no ordered relevance labels |
+
+**Result: failed the fresh-lead bar; controller deadline interrupted.** Clean-main
+`live-url-normalization-v44` retained the pinned K2 revision, 16 GiB/eight-worker
+profile, 50-business/eight-batch configuration and warm services. Baseline took
+1.576 s; the controller stopped after interruption at 90.149 s and returned zero
+with application state `stopped`. Final snapshot was saved at 93.286 s. This was
+not a completed cycle. Acquisition completed two distributions and two ingestion
+jobs in 7.159 s, adding 652 source records. Businesses grew from 14,222 to 14,874;
+621 new country/contact keys are deduplication hints, not independently verified firms.
+
+Of 82 completed identity jobs, 39 verified sites and 43 ended unresolved; 58 jobs
+belonged to new-import entities. Thirty identities verified during the window
+reached audits, including 23 new-import businesses. All 41 audits found either
+no confirmed fault (39) or inconclusive evidence (2). All 189 readiness checks
+found no supported new gap. Eight historical/development reviews stayed current
+before and after; none is credited as fresh output. Five retained model responses
+ended unknown and Espresso Coffee Italiano had an unsupported-language disposition
+without inference. Predictions and ranked entries stayed at zero. Total inference
+attempts remain N/A because the interrupted aggregate is incomplete.
+
+The Audi Brampton normalized endpoint returned HTTP 200 in a separately funded
+preflight. Offline replay rejected its old whitespace-mismatched measurements.
+Neither is benchmark lead credit, and the aggregate audit count does not prove
+that this particular business was revisited during the timed run. Four gap-query
+checks were recorded; existing provider holds and Exa quota were retained. Shared
+usage increased by 232 conservatively committed requests and 59,974,600 bytes,
+not measured wire traffic. No canonical seeds, quota resets, signup or paid API
+were used. Original evidence expiry and identity/qualification gates remained.
+
+Validation passed 1,003 unit tests, 424 disposable PostgreSQL tests with 17 optional
+skips, Go/vet, 34 shared fixtures and docs checks. The engine resumed with a fresh
+heartbeat. Later status showed a managed retry after `StaleLeaseError`, not an
+unattended completed cycle. API readiness is not browser UI acceptance. Private
+receipts: `data/benchmarks/2026-10-30-url-normalization-100s/` and
+`data/acceptance/audit-url-normalization-2026-10-30/`.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
@@ -2209,7 +2250,7 @@ GET /api/discovery in both timed snapshots. Preserve its evidence_review priorit
 manifest, original proof references/expiry and snapshot SHA-256. Report these
 research positions separately from saved K2 rank entries; they are not empirical
 relevance accuracy. Repeat the current
-live-placeholder-notices-v43 protocol with a 16 GiB budget and eight I/O workers:
+live-url-normalization-v44 protocol with a 16 GiB budget and eight I/O workers:
 Run daily run --businesses 50 --batches 8 --ram-gb 16 --workers 8 (90 s maximum).
 Use the production controller's discovery, research, audit, delivery, model
 assessment and rank-publication handoffs. Report which stages actually ran.
