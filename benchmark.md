@@ -2050,6 +2050,98 @@ opt-in skips, Go/vet, 34 shared fixtures, docs and source/wheel builds. Private
 receipts: `data/benchmarks/2026-10-30-distinct-scoring-100s/` and
 `data/acceptance/distinct-scoring-2026-10-30/`.
 
+## 2026-10-30 12:35:17 NPT, IFM/K2-Type-0.9B, 86dccfb65de9cad1f3cb171e69f7ed3490a1d54d
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no independent holdout; 2 historical legitimate-site controls stayed excluded | 92.861 s; 102 identity jobs, 24 verified websites, 0 new businesses and 0 fresh qualified leads | N/A — 4 empty rank snapshots, 0 entries and no ordered relevance labels |
+
+**Result: failed; acquisition failed and controller deadline interrupted.** Clean
+main protocol `live-brampton-source-v41` retained the 16 GiB/eight-worker profile,
+50-business batches and existing warm services/caches. Baseline took 1.428 s;
+the controller was interrupted after 90.151 s, returning zero with application
+state `stopped`. Final snapshot was saved at 92.844 s. No complete cycle is credited.
+
+Production acquisition failed with `AcquisitionReportUnavailable` before ingesting
+any records. The Brampton adapter passed direct capture, but durable frontier
+restoration had a separate family list that rejected the new source. Thus this
+run does not demonstrate Brampton intake. The follow-up fix shares family
+validation and adds a save/restore regression over every shipped source.
+
+Existing work continued: 78 identity jobs ended unresolved and 24 verified sites;
+20 identities verified during the timer reached audits. Of 86 audits, 84 found
+no confirmed fault and two were inconclusive. All 24 readiness checks found no
+supported gap. Eight retained model responses all ended unknown, with zero
+accepted predictions or ranking entries. Six evidence reviews were already
+present at baseline and are not fresh leads. Six gap-query checks were recorded.
+Shared usage increased by 209 conservatively committed requests and 87,684,938
+bytes; these are accounting totals, not measured wire traffic.
+
+A funded preflight downloaded one complete 291-row Brampton partition, staging
+289 and quarantining two, without canonical inserts or qualifications. Raw bytes
+may have been warm. The publisher's service edit time is not per-business
+freshness, and operational status is a source declaration. Existing host holds,
+quotas, budgets, source rights and evidence checks remained intact. No Tavily,
+signup, paid API, allowance reset or manually seeded business was used.
+
+The source change passed 976 unit tests, 423 disposable PostgreSQL tests with
+17 optional skips, Go/vet, 34 contract fixtures and docs checks. Automatic
+research resumed with a fresh heartbeat. API checks do not establish browser UI
+acceptance. Private receipts: `data/benchmarks/2026-10-30-brampton-source-100s/`
+and `data/acceptance/fresh-directory-research-2026-10-30/`.
+
+## 2026-10-30 12:39:58 NPT, IFM/K2-Type-0.9B, c6ad8e79c7c7c505eefc8023c376eaac0145d9ef
+
+| Accuracy | Speed | Ranking accuracy |
+|---|---|---|
+| N/A — no independent holdout; 2 historical legitimate-site controls stayed excluded | 92.769 s; 576 new business entities, 68 fresh-import identity checks, 34 verified websites and 0 fresh qualified leads | N/A — 3 empty rank snapshots, 0 entries and no ordered relevance labels |
+
+**Result: intake recovered; fresh-lead benchmark still failed.** Clean main
+protocol `live-brampton-checkpoint-v42` used the pinned K2 revision
+`0648c43e30d20d85b621e3604c397f8af4d5b1de`, 16 GiB planning budget and eight-worker
+ceiling, with unchanged 50-business/eight-batch configuration and warm services.
+Baseline took 1.220 s. The controller exceeded its 90 s allowance, required the
+owned process-group kill after the graceful stop interval, and returned -9.
+Its stage elapsed was 90.221 s. The final snapshot was saved at 92.734 s; measured
+elapsed was 92.769 s. No completed controller aggregate or full cycle is credited.
+
+The durable frontier fix let production capture metadata, admit two complete
+Brampton distributions and finish two ingestion jobs without reported failures
+in 6.342 s. Businesses increased from 10,449 to 11,025 and source records by 576.
+The added entities represented 563 new country/contact keys relative to baseline;
+these keys are deduplication hints, not independently verified distinct firms.
+No source record or operational flag is counted as a lead.
+
+All 68 completed identity jobs belonged to businesses imported during this timer:
+34 verified a website and 34 ended unresolved. Thirty-three of those new-import
+businesses reached audits. All 48 completed audits found no confirmed fault;
+all 34 readiness checks found no supported website gap. Six assessment jobs
+completed: four retained actual model responses and ended unknown; two were
+unsupported-language dispositions without inference. No prediction or rank entry
+was accepted. Total model attempts remain N/A because the interrupted controller
+emitted no complete aggregate. Six historical evidence reviews remained current
+before and after, with zero new qualification IDs. Six gap-query checks were
+recorded. Shared usage grew by 206 conservatively committed requests and
+56,930,537 bytes, not measured wire traffic.
+
+The same 291-row preflight partition may have left warm raw artifacts, but it
+inserted no canonical businesses or qualifications. Background work between runs
+is included in this run's baseline, not its fresh output. Publisher service edit
+time does not establish per-business recency. Original evidence expiry, host
+holds, Exa quota and shared budget history remain intact. No signup, paid API,
+Tavily, quota reset or manually seeded business was used. Pipeline stage
+handoffs now have live fresh-cohort evidence through audits; useful lead
+qualification, accepted predictions and nonempty ranks remain unproven.
+
+The frontier change passed full Go tests and vet, including a real serialization
+round trip for every shipped root. The source change passed 976 unit tests,
+423 disposable PostgreSQL tests with 17 optional skips, 34 contract fixtures and
+documentation checks. The continuous engine was restored with a fresh running
+heartbeat and login startup enabled, and local API checks passed. Browser UI
+acceptance was unavailable. Private receipts:
+`data/benchmarks/2026-10-30-brampton-checkpoint-100s/` and
+`data/acceptance/brampton-checkpoint-2026-10-30/`.
+
 ## Prompt for the next benchmark
 
 Copy this prompt into the next benchmark request:
@@ -2073,7 +2165,7 @@ GET /api/discovery in both timed snapshots. Preserve its evidence_review priorit
 manifest, original proof references/expiry and snapshot SHA-256. Report these
 research positions separately from saved K2 rank entries; they are not empirical
 relevance accuracy. Repeat the current
-live-distinct-site-scoring-v40 protocol with a 16 GiB budget and eight I/O workers:
+live-brampton-checkpoint-v42 protocol with a 16 GiB budget and eight I/O workers:
 Run daily run --businesses 50 --batches 8 --ram-gb 16 --workers 8 (90 s maximum).
 Use the production controller's discovery, research, audit, delivery, model
 assessment and rank-publication handoffs. Report which stages actually ran.
@@ -2097,7 +2189,10 @@ Report successful assessments with a retained model response separately from
 attempted model requests. An empty published list is zero ranked businesses.
 Track whether newly acquired businesses actually reached each downstream stage;
 processing previously retained businesses does not prove a new-cohort full cycle.
-Disclose protocol and batch-size changes when comparing entries. Report selected
+Disclose protocol and batch-size changes when comparing entries. Verify durable
+catalog checkpoint replay for every configured source, not only direct metadata
+capture. A service update timestamp is not per-business freshness. Keep publisher
+operational declarations separate from independently supported current activity. Report selected
 search engines and provider holds. Count local stage attempts separately from
 funded upstream dispatch and cache replay; a spawned local process is not a lead
 or a completed network query. Snapshot durable domain page counters before
