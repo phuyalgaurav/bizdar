@@ -1,8 +1,10 @@
 """Explicit pre-launch homepages are website-build review leads, not repair faults.
 
 A small page must declare a site-wide placeholder in its title/main headings and
-offer no substantive website or external product route. Identity remains governed
-by the existing registry/capture policy. This does not establish buying intent.
+offer no substantive website or external product route. A short, explicit
+website-construction notice also qualifies when ordinary body markup carries it.
+Identity remains governed by the existing registry/capture policy. This does not
+establish buying intent.
 """
 
 import hashlib
@@ -15,8 +17,15 @@ from bs4 import BeautifulSoup
 from bizdar.discovery.identity import host, trading_names
 from bizdar.discovery.pipeline import _audit
 
-POLICY = "website-readiness-review-v2"
+POLICY = "website-readiness-review-v3"
 PLACEHOLDER = re.compile(r"\b(?:coming soon|under construction|launching soon)\b", re.I)
+BODY_NOTICE = re.compile(
+    r"^(?:(?:the|our|this)\s+)?(?:website|web site|site)\s+(?:is\s+)?"
+    r"(?:currently\s+)?under construction(?:[.!,:;]\s*.{0,100})?$",
+    re.I,
+)
+CONSTRUCTION_ONLY = re.compile(r"^under construction[.!]?$", re.I)
+RETURN_NOTICE = re.compile(r"check back soon for (?:the )?(?:latest )?updates", re.I)
 SOCIAL = {"facebook.com", "instagram.com", "linkedin.com", "x.com", "twitter.com"}
 
 
@@ -40,6 +49,18 @@ def evaluate(artifact, body):
         return None
     headings = [re.sub(r"\s+", " ", n.get_text(" ", strip=True)) for n in soup.select("title,h1")]
     signals = [h for h in headings if len(h) <= 180 and PLACEHOLDER.search(h)]
+    if not signals and len(text) <= 300:
+        # This fallback needs an explicit website declaration or the complete
+        # apology/return notice of a placeholder. Generic feature announcements,
+        # project construction captions and body-only "coming soon" are not enough.
+        returning = "sorry for the inconvenience" in text.casefold() and RETURN_NOTICE.search(text)
+        for node in soup.select("p,div,span"):
+            notice = re.sub(r"\s+", " ", node.get_text(" ", strip=True))
+            if len(notice) <= 180 and (
+                BODY_NOTICE.fullmatch(notice) or returning and CONSTRUCTION_ONLY.fullmatch(notice)
+            ):
+                signals.append(notice)
+                break
     if not signals:
         return None
     # Feature announcements and temporary banners on an operating product site

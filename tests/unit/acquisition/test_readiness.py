@@ -95,3 +95,64 @@ def test_capture_must_match_immutable_bytes():
     body = b"<h1>Coming Soon</h1><p>Example Business Inc.</p>"
     with pytest.raises(ValueError, match="checksum"):
         evaluate(artifact(body), body + b"changed")
+
+
+@pytest.mark.parametrize("markup", ["p", "div", "span"])
+def test_short_explicit_website_notice_does_not_depend_on_heading_markup(markup):
+    raw = (
+        "<title>Example Business</title><h1>Example Business</h1>"
+        f"<{markup}>The website is under construction. Please do visit us later!</{markup}>"
+    ).encode()
+    result = evaluate(artifact(raw), raw)
+    assert result and result["version"] == "website-readiness-review-v3"
+    assert result["quote"] == "The website is under construction. Please do visit us later!"
+
+
+def test_standalone_construction_notice_needs_website_return_context():
+    raw = (
+        b"<title>Example Towing Inc.</title><p>UNDER CONSTRUCTION</p>"
+        b"<p>Sorry for the inconvenience - check back soon for the latest updates "
+        b"from Example Towing Inc.</p><a href='tel:5192172389'>Call us</a>"
+    )
+    assert evaluate(artifact(raw), raw)["quote"] == "UNDER CONSTRUCTION"
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        "<a href='/services'>Services</a>",
+        "<form><input name='order'><button>Order</button></form>",
+        "<iframe src='https://app.example.com/'></iframe>",
+        "<button onclick='book()'>Book</button>",
+        "<nav hidden><a href='/products'>Products</a></nav>",
+    ],
+)
+def test_body_notices_preserve_operational_counterevidence(extra):
+    raw = (
+        "<title>Example Business</title><div>The website is under construction.</div>" + extra
+    ).encode()
+    assert evaluate(artifact(raw), raw) is None
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "<div>Our new rewards feature is under construction.</div>",
+        "<p>Coming soon</p><p>Order our products today.</p>",
+        "<p>UNDER CONSTRUCTION</p><p>Our new housing development is taking shape.</p>",
+        "<div hidden>The website is under construction.</div>",
+        "<div aria-hidden='true'>The website is under construction.</div>",
+        "<p>Our construction site is open for business.</p>",
+    ],
+)
+def test_body_feature_announcements_and_hidden_notices_are_not_website_gaps(body):
+    raw = ("<title>Example Business</title><h1>Example Business</h1>" + body).encode()
+    assert evaluate(artifact(raw), raw) is None
+
+
+def test_body_notice_fallback_remains_shorter_than_heading_rule():
+    raw = (
+        "<title>Example Business</title><div>The website is under construction.</div>"
+        "<p>" + "Substantive current business information. " * 10 + "</p>"
+    ).encode()
+    assert evaluate(artifact(raw), raw) is None
