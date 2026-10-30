@@ -19,11 +19,18 @@ pytestmark = pytest.mark.integration
 @pytest.fixture
 def placeholder_identity(database, identity_candidate, request):
     store, claim, packet, row, _, _ = identity_candidate
-    functional = getattr(request, "param", {}).get("functional", False)
+    params = getattr(request, "param", {})
+    functional = params.get("functional", False)
     body = (
         b'<meta property="og:site_name" content="Synthetic Cafe"><h1>Coming Soon</h1>'
         b"<p>Synthetic Cafe, 519-217-2389. A new website is taking shape.</p>"
     )
+    if params.get("body_notice"):
+        body = (
+            b'<meta property="og:site_name" content="Synthetic Cafe"><h1>Synthetic Cafe</h1>'
+            b"<div>The website is under construction. Please do visit us later!</div>"
+            b"<p>Synthetic Cafe, 519-217-2389.</p>"
+        )
     body = (
         b'<html lang="en">'
         + body
@@ -169,7 +176,7 @@ def test_expired_placeholder_capture_is_not_reused_as_a_fresh_lead(database, ide
 
 @pytest.mark.parametrize(
     "placeholder_identity,expected",
-    [({}, 1), ({"functional": True}, 0)],
+    [({}, 1), ({"body_notice": True}, 1), ({"functional": True}, 0)],
     indirect=["placeholder_identity"],
 )
 def test_current_build_gap_enters_correct_service_and_restricted_rank(
