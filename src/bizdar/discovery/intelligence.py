@@ -66,13 +66,59 @@ def recipe(root, config):
     ).hexdigest()
 
 
+def site_input_key(identity, service, language, recipe_sha256, cutoff_day):
+    """One exact public page/context; never a transferable business prediction."""
+    return hashlib.sha256(
+        canonical(
+            {
+                "version": "website-score-content-v1",
+                "producer_recipe": recipe_sha256,
+                "canonical_name": identity.row["canonical_name"],
+                "country": identity.row["country"],
+                "official_url": identity.payload["identity"]["website_url"],
+                "body_sha256": identity.artifact.sha256,
+                "mime_type": identity.artifact.mime_type,
+                "service": service,
+                "language": language,
+                "cutoff_day_utc": cutoff_day,
+            }
+        )
+    ).hexdigest()
+
+
+def current_site_input_exists(conn, store, key, recipe_sha256, service, language, cutoff_day):
+    rows = conn.execute(
+        "SELECT entity_id,extensions->>'identity_ref' AS identity_ref FROM jobs "
+        "WHERE job_type='score' AND status IN ('pending','running','succeeded') "
+        "AND extensions->>'producer_recipe'=%s AND extensions->>'site_input_sha256'=%s "
+        "AND created_at>clock_timestamp()-interval '1 day' "
+        "ORDER BY created_at DESC,id DESC LIMIT 12",
+        (recipe_sha256, key),
+    ).fetchall()
+    for row in rows:
+        try:
+            identity = current_identity(
+                conn, store, row["entity_id"], expected_ref=row["identity_ref"]
+            )
+        except (ValueError, OSError):
+            continue
+        if site_input_key(identity, service, language, recipe_sha256, cutoff_day) == key:
+            return True
+    return False
+
+
 def enqueue_sites(conn, store, recipe_sha256, *, limit):
     """One stable job per current identity/capture/recipe, including negative cases."""
     rows = conn.execute(
         "WITH latest AS (SELECT DISTINCT ON (entity_id) entity_id,payload,recorded_at "
         "FROM audit_events WHERE action='discovery.identity_checked' "
         "ORDER BY entity_id,recorded_at DESC,id DESC) "
-        "SELECT * FROM latest i WHERE payload->>'outcome'='verified' AND NOT EXISTS "
+        "SELECT i.* FROM latest i LEFT JOIN LATERAL (SELECT recorded_at "
+        "FROM audit_events d WHERE d.entity_id=i.entity_id "
+        "AND d.action='discovery.score_input_duplicate' "
+        "AND d.payload->>'identity_ref'=i.payload->>'result_ref' "
+        "AND d.payload->>'recipe_sha256'=%s ORDER BY recorded_at DESC,id DESC LIMIT 1) "
+        "duplicate ON true WHERE payload->>'outcome'='verified' AND NOT EXISTS "
         "(SELECT 1 FROM jobs j WHERE j.job_type='score' AND j.entity_id=i.entity_id "
         "AND j.extensions->>'identity_ref'=i.payload->>'result_ref' "
         "AND j.extensions->>'producer_recipe'=%s) AND NOT EXISTS "
@@ -80,15 +126,17 @@ def enqueue_sites(conn, store, recipe_sha256, *, limit):
         "AND h.action='discovery.score_input_held' "
         "AND h.recorded_at>clock_timestamp()-interval '1 hour' "
         "AND h.payload->>'identity_ref'=i.payload->>'result_ref' "
-        "AND h.payload->>'recipe_sha256'=%s) ORDER BY EXISTS(SELECT 1 FROM audit_events r "
+        "AND h.payload->>'recipe_sha256'=%s) "
+        "ORDER BY duplicate.recorded_at NULLS FIRST,EXISTS(SELECT 1 FROM audit_events r "
         "WHERE r.entity_id=i.entity_id AND r.action='discovery.website_readiness_checked' "
         "AND r.payload->>'identity_ref'=i.payload->>'result_ref' "
         "AND r.payload->>'version'=%s AND r.payload->>'outcome'='pre_launch' "
         "AND (r.payload->>'valid_until')::timestamptz>clock_timestamp()) DESC,"
-        "recorded_at DESC,entity_id LIMIT %s",
-        (recipe_sha256, recipe_sha256, READINESS_POLICY, max(50, limit * 10)),
+        "i.recorded_at DESC,entity_id LIMIT %s",
+        (recipe_sha256, recipe_sha256, recipe_sha256, READINESS_POLICY, max(50, limit * 10)),
     ).fetchall()
-    queued, held = [], 0
+    queued, held, duplicates = [], 0, 0
+    seen_inputs = set()
     for row in rows:
         if len(queued) == limit:
             break
@@ -169,6 +217,26 @@ def enqueue_sites(conn, store, recipe_sha256, *, limit):
             )
             held += 1
             continue
+        cutoff_day = payload.cutoff_at.astimezone(UTC).date().isoformat()
+        key = site_input_key(identity, service, language, recipe_sha256, cutoff_day)
+        if key in seen_inputs or current_site_input_exists(
+            conn, store, key, recipe_sha256, service, language, cutoff_day
+        ):
+            duplicates += 1
+            seen_inputs.add(key)
+            # Queue rotation only: no assessment, prediction or qualification is
+            # copied, and no time-based hold can hide a newly eligible owner.
+            _audit(
+                conn,
+                identity.business_id,
+                "discovery.score_input_duplicate",
+                {
+                    "identity_ref": row["payload"]["result_ref"],
+                    "recipe_sha256": recipe_sha256,
+                    "site_input_sha256": key,
+                },
+            )
+            continue
         saved = store.put(
             io.BytesIO(canonical(payload.model_dump(mode="json"))), max_bytes=256 << 10
         )
@@ -188,11 +256,17 @@ def enqueue_sites(conn, store, recipe_sha256, *, limit):
                         "identity_ref": identity.payload["result_ref"],
                         "producer_recipe": recipe_sha256,
                         "producer": POLICY,
+                        "site_input_sha256": key,
                     },
                 )
             )
         )
-    return {"enqueued": len(queued), "identity_held": held}
+        seen_inputs.add(key)
+    return {
+        "enqueued": len(queued),
+        "identity_held": held,
+        **({"duplicate_site_inputs": duplicates} if duplicates else {}),
+    }
 
 
 def enqueue_directory_gaps(conn, store, root, artifacts, recipe_sha256, *, limit):

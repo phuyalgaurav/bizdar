@@ -12,10 +12,121 @@ from test_score_worker import BoundaryBackend
 from bizdar.contracts.api import SuppressionCommand
 from bizdar.discovery.intelligence import CAMPAIGN_ID, enqueue_sites, publish_sites
 from bizdar.features.worker import run_once
+from bizdar.platform.jobs import JobQueue
 from bizdar.platform.suppressions import suppress
 from tests.support.paths import ROOT
 
 pytestmark = pytest.mark.integration
+
+SHARED_SITE = {
+    "html_language": "en",
+    "shared_name": True,
+    "shared_phone": True,
+    "shared_domain": True,
+}
+
+
+@pytest.mark.parametrize("repair_prospects", [SHARED_SITE], indirect=True)
+def test_same_company_page_is_scored_once_without_copying_assessments(
+    database, repair_prospects, tmp_path
+):
+    store, _ = repair_prospects
+    signature = "e" * 64
+    with database.connect() as conn:
+        first = enqueue_sites(conn, store, signature, limit=5)
+        assert first == {"enqueued": 1, "identity_held": 0, "duplicate_site_inputs": 4}
+        assert enqueue_sites(conn, store, signature, limit=5)["enqueued"] == 0
+    backend = BoundaryBackend()
+    assert run_once(database.dsn, tmp_path / "artifacts", backend)
+    assert backend.calls == 1
+    with database.connect() as conn:
+        assert enqueue_sites(conn, store, signature, limit=5)["enqueued"] == 0
+        rows = conn.execute("SELECT entity_id,status FROM jobs WHERE job_type='score'").fetchall()
+        assert len(rows) == 1 and rows[0]["status"] == "succeeded"
+        assert conn.execute("SELECT count(*) n FROM businesses").fetchone()["n"] == 5
+        assert conn.execute("SELECT count(*) n FROM predictions").fetchone()["n"] == 0
+
+
+@pytest.mark.parametrize("repair_prospects", [SHARED_SITE], indirect=True)
+@pytest.mark.parametrize("case", ["running", "dead", "expired_owner", "suppressed_owner"])
+def test_duplicate_scope_requires_a_live_owner_and_usable_job(database, repair_prospects, case):
+    from datetime import timedelta
+
+    store, entries = repair_prospects
+    signature = "e" * 64
+    with database.connect() as conn:
+        assert enqueue_sites(conn, store, signature, limit=1)["enqueued"] == 1
+        claim = JobQueue(conn).claim("scope-test", job_types=["score"])
+        if case == "dead":
+            JobQueue(conn).fail(
+                claim.job_id,
+                claim.lease_token,
+                kind="synthetic-failure",
+                retryable=False,
+                available_at=datetime.now(UTC),
+            )
+        elif case == "expired_owner":
+            owner = next(
+                e["identity"] for e in entries if e["identity"].business_id == claim.entity_id
+            )
+            conn.execute(
+                "UPDATE evidence_artifacts SET expires_at=%s WHERE id=%s",
+                (datetime.now(UTC) - timedelta(seconds=1), owner.artifact.artifact_id),
+            )
+        elif case == "suppressed_owner":
+            suppress(
+                conn,
+                SuppressionCommand(
+                    schema_version="1.0",
+                    suppression_id=uuid4(),
+                    scope="business",
+                    target_key=str(claim.entity_id),
+                    reason="Synthetic opt-out",
+                    effective_at=datetime.now(UTC),
+                ),
+                actor="test",
+            )
+        result = enqueue_sites(conn, store, signature, limit=1)
+        assert result["enqueued"] == (0 if case == "running" else 1)
+
+
+@pytest.mark.parametrize(
+    "repair_prospects",
+    [
+        {**SHARED_SITE, "shared_domain": False},
+        {**SHARED_SITE, "unique_content": True},
+    ],
+    indirect=True,
+)
+def test_same_brand_with_distinct_pages_remains_independently_eligible(database, repair_prospects):
+    store, _ = repair_prospects
+    with database.connect() as conn:
+        assert enqueue_sites(conn, store, "e" * 64, limit=5)["enqueued"] == 5
+
+
+@pytest.mark.parametrize("repair_prospects", [SHARED_SITE], indirect=True)
+def test_new_processing_recipe_can_assess_the_same_page_again(database, repair_prospects):
+    store, _ = repair_prospects
+    with database.connect() as conn:
+        assert enqueue_sites(conn, store, "e" * 64, limit=5)["enqueued"] == 1
+        assert enqueue_sites(conn, store, "f" * 64, limit=5)["enqueued"] == 1
+
+
+@pytest.mark.parametrize(
+    "repair_prospects", [{**SHARED_SITE, "record_count": 51, "unique_first": True}], indirect=True
+)
+def test_duplicate_page_does_not_strand_a_distinct_page_beyond_the_admission_window(
+    database, repair_prospects
+):
+    store, _ = repair_prospects
+    with database.connect() as conn:
+        # The fifty newest identities all share one page. Rotation must expose
+        # the older distinct page instead of inspecting these clones forever.
+        assert enqueue_sites(conn, store, "e" * 64, limit=5)["enqueued"] == 1
+        assert enqueue_sites(conn, store, "e" * 64, limit=5)["enqueued"] == 1
+        assert (
+            conn.execute("SELECT count(*) n FROM jobs WHERE job_type='score'").fetchone()["n"] == 2
+        )
 
 
 @pytest.mark.parametrize("repair_prospects", [{"html_language": "en"}], indirect=True)

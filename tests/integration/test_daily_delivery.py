@@ -39,9 +39,12 @@ def repair_prospects(database, ingest_snapshot, tmp_path, request):
     run, policy, store = ingest_snapshot
     counterevidence = getattr(request, "param", {}).get("counterevidence")
     shared_phone = getattr(request, "param", {}).get("shared_phone", False)
+    shared_name = getattr(request, "param", {}).get("shared_name", False)
+    record_count = getattr(request, "param", {}).get("record_count", 5)
     raw = b"business_name,business_id,country_code,business_phone\n" + b"".join(
-        f"Synthetic Demo Alpha{i},{i:03d},CA,519-217-238{0 if shared_phone else i}\n".encode()
-        for i in range(5)
+        f"Synthetic Demo Alpha{0 if shared_name else i},{i:03d},CA,"
+        f"519-217-238{0 if shared_phone else i}\n".encode()
+        for i in range(record_count)
     )
     source = store.put(io.BytesIO(raw), max_bytes=4096)
     run["results"][0]["capture"]["artifact"] = {
@@ -50,12 +53,15 @@ def repair_prospects(database, ingest_snapshot, tmp_path, request):
     }
     run["results"][0]["capture"]["hops"][0]["body_bytes"] = source.byte_count
     queued(database, (run, policy, store))
-    assert run_once(database.dsn, tmp_path / "artifacts", policy)["counts"]["new_businesses"] == 5
+    assert (
+        run_once(database.dsn, tmp_path / "artifacts", policy)["counts"]["new_businesses"]
+        == record_count
+    )
     with database.connect() as conn:
         if getattr(request, "param", {}).get("shared_account"):
             root = conn.execute("SELECT id FROM businesses ORDER BY id LIMIT 1").fetchone()["id"]
             conn.execute("UPDATE businesses SET parent_id=%s WHERE id<>%s", (root, root))
-        enqueue_research(conn, store, "a" * 64, ["CA"], 10)
+        enqueue_research(conn, store, "a" * 64, ["CA"], min(50, max(10, record_count)))
         budget = conn.execute(
             "INSERT INTO resource_budgets(scope_key,window_start,window_end,"
             "max_requests,max_bytes) "
@@ -63,8 +69,10 @@ def repair_prospects(database, ingest_snapshot, tmp_path, request):
             "clock_timestamp()+interval '1 day',1000,8388608) RETURNING id"
         ).fetchone()["id"]
     entries = []
-    for index in range(5):
+    for index in range(record_count):
         with database.connect() as conn:
+            if index and index % 50 == 0:
+                enqueue_research(conn, store, "a" * 64, ["CA"], 50)
             claim = JobQueue(conn).claim(
                 "synthetic-delivery", lease_seconds=180, job_types=["identity_resolve"]
             )
@@ -81,6 +89,10 @@ def repair_prospects(database, ingest_snapshot, tmp_path, request):
             ).encode()
             if language := getattr(request, "param", {}).get("html_language"):
                 body = f'<html lang="{language}">'.encode() + body + b"</html>"
+            if getattr(request, "param", {}).get("unique_content") or (
+                getattr(request, "param", {}).get("unique_first") and index == 0
+            ):
+                body += f"<p>Location-specific service information {index}</p>".encode()
             if counterevidence == "working_contact":
                 body += b'<a href="/real-contact/">Contact our office</a>'
             elif counterevidence == "direct_contact":

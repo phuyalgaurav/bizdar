@@ -210,6 +210,15 @@ evidence. `bizdar score-sites --businesses 2` runs this handoff directly. Region
 English HTML tags use the English policy; missing or other language declarations
 remain held. An empty ranking means no candidates passed both checks.
 
+Branch records with the exact same company name, official URL, page bytes,
+country, service, language and UTC cutoff date share one scoring attempt per processing recipe
+while its representative identity remains current, for at most a day. Each
+branch still needs its own verified identity. Failed jobs, expired or suppressed
+representatives, changed content and distinct pages remain eligible. Assessments
+are never copied to another business.
+Duplicate scheduling markers rotate the queue so repeated branch pages cannot
+hide a distinct page beyond the admission window; they grant no qualification.
+
 [Evidence extraction](../src/bizdar/evidence/extract.py) handles retained HTML,
 text, JSON, and bounded PDF extraction. Evidence packets preserve source spans,
 capture lineage, missing data, and exact-text duplicate relationships. Source-HTML
