@@ -2248,7 +2248,11 @@ most 100 pending/running jobs each. It preserves batch size, eight active I/O
 workers, provider deadlines, attempts, funding and evidence gates. Immediately
 before the fix, all 100 pending identity jobs were phone/search work and only one
 never-researched business with a declared website remained in current releases.
-This scheduling correction does not replenish exhausted website-source coverage.
+A later 17:37 UTC audit found the shared host index at its 10,000-entry limit,
+with 9,997 expired deadlines and three future holds. New-host requests were failing
+before dispatch. Therefore, the earlier inference of exhausted usable website
+coverage was incorrect: “already researched” included failed capture attempts.
+The v45 measurements above are unchanged.
 Four gap-query checks increased conservative committed usage by 4 requests and
 7,416,569 bytes, not measured wire traffic. No signup, paid API, canonical seeds,
 allowance reset or evidence renewal was used.
