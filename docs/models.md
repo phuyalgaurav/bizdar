@@ -66,9 +66,10 @@ uv run --extra intelligence bizdar-intelligence work \
   --artifact-directory /path/to/runtime/data/artifacts --once
 ```
 
-An assessment is not a published shortlist; ranking and fenced publication are
-separate stages. The continuous repair-research engine does not automatically
-enqueue and publish all imported businesses through this model path.
+An assessment is not a published shortlist. The continuous engine selects current
+corroborated website captures and explicit directory gaps for scoring; raw imports
+are not automatically ranked. Publication separately replays the matching measured
+creation/repair gate. Search-only absence findings do not enter model ranks.
 
 ## macOS supervision
 

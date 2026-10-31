@@ -9,10 +9,9 @@ reliability, or production-size recovery time.
 ## Prepare tools, private storage and key
 
 Install matching-major PostgreSQL `pg_dump` and `pg_restore` clients. The test
-runtime contains server binaries only. On the development Mac, Homebrew `libpq`
-provides PostgreSQL 18 clients at `/opt/homebrew/opt/libpq/bin`; PostgreSQL 18.6
-clients have been exercised against the pinned 18.3 servers. On another host,
-supply its actual client directory through `--pg-bin` / `BIZDAR_PG_BIN`.
+runtime contains server binaries only. On Apple Silicon, Homebrew `libpq` commonly
+provides clients at `/opt/homebrew/opt/libpq/bin`. Check the installed major version
+and supply the actual client directory through `--pg-bin` / `BIZDAR_PG_BIN`.
 
 ```sh
 uv sync --locked --extra workbench --extra recovery

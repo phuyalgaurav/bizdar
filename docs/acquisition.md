@@ -1,216 +1,128 @@
-# Acquisition, identity, and retained evidence
+# Acquisition, identity, and evidence
 
-Read [starter.md](starter.md) for the system map. The source configuration is
-[mission.v1.json](../config/discovery/mission.v1.json),
-[source-policy.v1.json](../config/discovery/source-policy.v1.json), and
+[Starter](starter.md) gives the system map. Acquisition scope comes from the
+[mission](../config/discovery/mission.v1.json),
+[source policy](../config/discovery/source-policy.v1.json), and
 [catalog roots](../config/catalog-bootstrap/roots.v1.json).
 
-## Acquisition stages
+## Import pipeline
 
-Preview progress and completion are bound to the current source-policy hash.
-When a reviewed rule changes, the coordinator replays already committed catalog
-metadata under the new policy instead of permanently skipping an earlier held
-source. The current direct Belfast catalog identifies Belfast City Council as
-publisher; its rule is distinct from the older UK catalog's OpenDataNI record.
-Both require the declared OGL licence and the approved distribution origin.
-
-The licensed-meat-plant rule additionally restricts approval to the complete
-Ontario registry CSV URL; its overlapping animal/subset exports are not separate
-business inventories. The reviewed Windows-1252 bilingual schema uses mapping v5,
-preserves plant IDs/public phone fields, and derives Canada only from Ontario
-province, a valid Ontario postal code and Canadian source coverage. Missing or
-contradictory country evidence is quarantined. A missing website column makes no
-absence claim. Older mapping recipes keep their original serialized shape and
-country-derivation rules.
-
-`bizdar discover` runs the coordinator in
+`bizdar discover` invokes the coordinator in
 [pipeline.py](../src/bizdar/discovery/pipeline.py):
 
-1. Freeze the mission, policy, configuration, and processing recipe as artifacts.
-2. Run the Go catalog crawler against bounded configured roots and permitted
-   linked catalogs. CKAN, STAC, DCAT-style JSON, and bounded RDF/XML have adapters.
-   By default, commit one durable catalog checkpoint per invocation and preview
-   its new events immediately. The frontier resumes on the next invocation;
-   `--pages` bounds the cycle, while `--catalog-jobs` bounds this batch. Use
-   `--catalog-jobs 0` to run the whole frontier at once.
-   Committed probes remain pending until their previews reach ingestion. Bounded
-   preview batches retain a candidate cursor and skip already admitted captures;
-   a timeout cannot silently discard the remaining distributions.
-3. Check explicit source policy before previewing a supported distribution.
-4. Validate and map supported CSV, JSON, RDF/XML, or XLSX through versioned rules.
-   Catalog metadata and an HTTP 200 alone establish neither permission nor valid
-   business rows. Unsupported mappings remain held rather than guessed.
-5. Enqueue immutable ingestion packets. The Python ingestion worker replays the
-   original source, mapping, policy, and mission before publishing source releases,
-   source records, business identities, and locations under the active lease.
-   Already queued ingestion is drained before new catalog requests.
+1. Freeze mission, policy, configuration, and processing recipe as artifacts.
+2. Run the Go catalog frontier over permitted CKAN, STAC, DCAT-style JSON, or bounded RDF/XML metadata. Commit durable checkpoints and resume pending previews rather than dropping them on timeout.
+3. Check source permission and supported distribution/schema before downloading.
+4. Validate CSV, JSON, RDF/XML, or XLSX with versioned mappings. Quarantine malformed or contradictory rows; do not guess missing identity fields.
+5. Enqueue immutable ingestion packets and replay their source/mapping/policy context before lease-fenced publication.
 
-Source-scoped identities make a repeated import idempotent. Source/business
-records retain original provenance and meaningful operating status. They start
-with unresolved website identity. Direct acquisition and identity writers still
-use the local commissioning administrator; deployment through fully restricted
-producer interfaces remains unfinished.
+Already queued ingestion drains before new catalog work. Preview cursors and
+policy hashes allow incomplete work to resume and reviewed policy changes to
+reconsider retained metadata. Source-scoped IDs make repeat imports idempotent.
+A committed source record is inventory with unresolved website identity.
+
+| Reviewed source family | Important import rule |
+|---|---|
+| Ontario licence/registration data | Retain public business fields, require supported status/expiry, reject individual-person files. Literal website `N/A` means missing metadata only. |
+| Ontario licensed meat plants | Import the complete reviewed CSV, preserving plant IDs and public phones; derive country only from consistent Ontario/postal/source evidence. |
+| York Region business survey | Complete stable-ID partitions under the publisher's licence. Declared URLs remain candidates for current identity checks. |
+| Brampton employer census | Complete GUID partitions under the publisher's CC BY declaration; require its operational flag and consistent locality/postal fields. |
+| Strathcona business directory | Sixteen complete GUID partitions under the county's Open Government Licence; request only scoped business fields and require consistent retained coordinates for Canadian coverage. |
+
+Only exact reviewed metadata, origins, fields, and mappings are admitted. A catalog
+listing, HTTP 200, publisher status flag, or recent service edit time does not
+prove permission, current trading, or a website gap. Old recipes retain their
+original serialized rules. Acquisition/identity still use the local commissioning
+writer; fully restricted producer deployment remains open.
 
 ```sh
 uv run --extra intelligence bizdar discover --pages 24 --previews 8 --jobs 8
-uv run --extra intelligence bizdar research --businesses 6
+uv run --extra intelligence bizdar research --businesses 6 --ram-gb 16 --workers 8
 ```
 
-Append `--runtime-root /path/to/existing/runtime` to reuse a private runtime. These
-commands can make real public requests and consume the shared allowance.
+These commands consume real shared allowances. Append `--runtime-root` to reuse
+an existing private runtime from another checkout.
 
-## Transport and recovery
+## Transport and durable progress
 
-[internal/fetch](../internal/fetch) owns network safety and admission. It rejects
-private/special destinations, unsafe schemes/ports, credentialled URLs, mixed
-DNS, and unapproved redirect destinations. Responses and decompression are
-bounded. Per-host admission, cooldown/backoff state, global SQL budgets, and
-shared domain allowances limit transport before dispatch. Shared host admission
-keeps at most 10,000 host entries. At capacity it reclaims only expired, valid
-records or never-dispatched entries whose host mutex is idle. A waiting claimant
-must verify that its opened mutex still matches the current filesystem entry
-before admission. Future provider holds and active requests remain protected;
-SQL and domain-page usage are separate and unchanged. The v1-to-v2 lock upgrade
-requires every outbound slot to be idle and preserves existing deadlines.
-Artifact headroom is
-checked before allowance is spent and again when bytes are published.
+[internal/fetch](../internal/fetch) rejects private/special destinations, unsafe
+schemes/ports, credentials in URLs, mixed DNS, and unapproved redirects. Responses,
+decompression, navigation, and artifact writes are bounded. It enforces shared
+per-host spacing/cooldowns, domain-page stages, and SQL request/byte/kind budgets
+before dispatch. Uncertain reservations remain charged after interruption.
 
-The configured domain stages are 8, 20, and 50 attempts. A stage is an admitted
-ceiling, not a promise to inspect every page or automatic permission to escalate.
-The identity capture input currently uses the eight-attempt baseline.
+Host admission stores at most 10,000 entries. At capacity it reclaims valid expired
+records or never-dispatched entries only while their host mutex is idle. Claimants
+verify the opened mutex still matches its filesystem entry before dispatch. The
+v2 upgrade requires all outbound slots idle; active requests and future provider
+holds remain protected. SQL spending and domain-page usage are separate ledgers.
 
-`cmd/bizdar-crawl` also exposes durable catalog and static-web queue modes:
-`--enqueue-cycle` / `--work-jobs` and `--enqueue-web-cycle` / `--work-web`. Use
-`go run ./cmd/bizdar-crawl --help` for exact inputs. Their checkpoints bind
-immutable mission/input/budget/recipe references, navigation frontier, committed
-events, and attempt history. Replay validates lineage and checksums before
-continuing. Expired workers cannot publish a successor. An interrupted HTTP
-attempt can repeat; uncertain reservations remain charged.
+Durable catalog/static-web modes in [cmd/bizdar-crawl](../cmd/bizdar-crawl) bind
+inputs, budgets, recipes, navigation, events, and attempt history. Checksum/lineage
+replay and SQL lease fences reject stale publication. An interrupted request may
+repeat without refunding uncertain spending. Static capture does not execute
+JavaScript, submit forms, or enforce robots directives; source permission and
+transport restrictions are separate controls.
 
-Static navigation follows a bounded same-domain link set. The production
-collector does not render JavaScript, submit forms, or implement a general browser
-crawler. Current direct capture does not enforce robots directives; source-policy
-approval and transport restrictions are separate implemented checks.
+## Business and website identity
 
-## Identity research
+[research.py](../src/bizdar/discovery/research.py) first replays current proof
+without renewing its age. Otherwise it checks a registry-declared URL or searches
+through private SearXNG. Captured owned-name evidence must match either the exact
+registry-supplied host or a supported full registered phone. Phone normalization
+covers CA/US, GB, and AU. Numbered legal names, guessed aliases, snippets, and
+directory mentions cannot establish a company's official site.
 
-[research.py](../src/bizdar/discovery/research.py) first attempts to replay
-current retained identity proof. Reuse preserves the original capture and expiry.
-It is recorded separately from new corroboration.
+Candidate selection prioritizes declared URLs, full phones, then business titles.
+Known directory profiles are not company websites. Embedded company links remain
+candidates and counterevidence even when their capture fails. Explicit legal/
+operating aliases are parsed; initials and unrecorded aliases are not invented.
+Publication rechecks source, identity revision, bytes, expiry, suppression, and lease.
 
-Otherwise, a searchable trading name produces an exact query through fixed-origin
-SearXNG with explicit Brave and DuckDuckGo engines. Search candidates are inspected
-through the Go transport. [identity.py](../src/bizdar/discovery/identity.py)
-requires a full supported registry-phone match and a matching ownership
-declaration from `og:site_name`, qualifying own-site organization JSON-LD, or
-copyright text. Numbered legal names without usable trading names and directory
-matches do not establish an official site. Current phone normalization supports
-CA/US, GB, and AU; this is not arbitrary-country identity resolution.
-
-Known directory results can disclose a company website in their snippet text,
-including a bare domain after a “Website” label. The worker reads the complete
-bounded result set, retains the originating directory link, and prioritizes up to
-ten deduplicated website capture candidates. A snippet never verifies identity;
-the same registry-phone and captured ownership checks still apply. The v5 bounded
-absence policy treats these links as counterevidence even when the linked capture
-fails. Legacy findings also pass this current counterevidence fence before being
-shown. Snippets without website links establish no absence on their own.
-
-Broad gap discovery also preserves an exact matching iBegin listing URL in the
-immutable research job, alongside a content-addressed original search report.
-The worker replays that report's input, raw bytes, settled reservation and original
-expiry before using the URL to choose a directory capture. Older queued discovery
-checks recover their URL from the retained report without repeating the search.
-This allows a listing omitted by the business-specific query to be inspected.
-The captured name, full phone, country and explicit website field still have to
-match; admission still checks the complete independent business-specific query.
-A linked company website or incomplete search prevents an absence finding.
-
-The v6 presence policy recognizes scoped PhonePages, CanadaPages, CanadaRegistry,
-Nexdu, reverse-lookup and Kijiji profile URLs. It also recognizes named OGWA
-directory PDFs and regional Westoba category indexes whose search title explicitly
-identifies a business/company directory. Unknown paths and custom subdomains
-remain unresolved. These describe the publisher, not a missing company website.
-The publisher roles are supported by [CanadaRegistry](https://canadaregistry.ca/),
-[Nexdu](https://www.nexdu.com/ca), [CanadaPages](https://www.canadapages.com/yt/cities/),
-[reverse lookup](https://www.411reverselookup.ca/), [Kijiji](https://www.kijiji.ca/)
-and [OGWA](https://ogwa.ca/); scoped profile templates are also retained in original
-search captures. PhonePages currently returns a publisher error, so its classification
-uses the retained business-profile URL/template, never that failed HTTP response.
-Embedded company links remain counterevidence, including links in matching
-association snippets. Directory proof v3 uses presence v6; proof v2 keeps presence
-v5 and proof v1 keeps presence v3. Old findings never gain new publisher coverage.
-Presence v7 keeps v6's publisher membership and permits complete, separately
-captured Brave/DuckDuckGo responses for the same query. Directory proof v4 binds
-both immutable reports and body paths, replays each original reservation, and
-expires at the earliest original capture. The worker retains a scoped directory
-capture while waiting at the other provider's actual cooldown deadline. One
-provider, partial results, stale evidence or a possible company site still cannot
-qualify an absence finding; no combined response or timestamp is synthesized.
-
-Publication replays source fields, identity revision, artifact bytes, current
-source policy, suppression, and lease state. A stale worker cannot turn a
-previously inspected page into current proof.
+Missing-website findings use separate proof. An explicit supported directory
+field must match registered name/phone/country and pass a complete counter-search.
+Search-only findings require complete name and phone searches with independent
+provider coverage. Every raw result is checked, including results outside the
+capture shortlist. Partial results, a possible company domain, stale or unfunded
+responses, and a missing provider hold qualification. A missing registry column
+alone establishes nothing. See [qualification](operations/continuous-research.md#qualification).
 
 ## Search reuse and accounting
 
-[search_cache.py](../src/bizdar/discovery/search_cache.py) reuses exact retained
-queries only after checking immutable input/body bytes, original settled SQL
-accounting, timestamps, engines, and output from the actual offline Go parser.
-Healthy complete reports expire within 24 hours; partial or unknown engine
-completion expires within 15 minutes. Indexing a report never renews its time.
-Legacy recovery also checks the body reference bound by the original immutable
-job result. A hit makes no new search request and does not refund old charges.
+[search_cache.py](../src/bizdar/discovery/search_cache.py) reuses exact queries
+only after replaying immutable inputs/bodies, actual Go parser output, engines,
+timestamps, and settled SQL accounting. Complete results last at most 24 hours;
+partial/unknown completion lasts at most 15 minutes. Reuse neither renews evidence
+nor refunds spending. Historical proof versions retain their original coverage.
 
-Upstream wire bytes are unknown. Search therefore retains conservative per-engine
-request and byte charges; local JSON size is not substituted for upstream traffic.
-New two-engine captures reserve 2 requests and 6.5 MiB plus one local oversize
-detection byte. The pinned search-only image enforces 2 MiB raw/decoded bodies,
-64 KiB headers and one application request per engine, with redirects and the
-SearXNG retry loop disabled. The local JSON envelope is capped at 512 KiB. An
-overflow is an engine error, never a truncated successful response. The Go caller
-checks the bounded profile before reserving; a missing/older image does not spend
-allowance or fall back to the old route. The guarded endpoint and captured JSON
-both identify the profile.
+SearXNG uses explicit Brave/DuckDuckGo engines. The pinned bounded profile permits
+one request per engine, 2 MiB raw/decoded bodies, 64 KiB headers, no redirects or
+engine retry loop, and a 512 KiB local JSON envelope. Overflow is an error. New
+two-engine v2 captures conservatively reserve two requests and 6.5 MiB plus the
+oversize-detection byte; old v1 receipts retain their original 18 MiB accounting.
+Upstream wire size is unknown, so local JSON size is not substituted for traffic.
 
-Capture version `local-business-search-run-v2` binds these limits and charges.
-Legacy v1 captures still replay with their original 18 MiB allowance and timestamps;
-the logical query input/cache key is unchanged. No historical charge is refunded
-or rewritten. The configured operating ceilings are described in the
-[local runtime guide](operations/local-runtime.md#limits-and-troubleshooting). The
-search-kind ceiling counts query pages separately from engine fan-out. Per-phase
-preflight holds an unfunded query/capture; the SQL reservation remains authoritative
-if another worker spends allowance after the preflight.
+Provider errors create shared durable holds. Default protection delays are an
+hour for CAPTCHA, 15 minutes for rate limits, and 24 hours for denial; recognized
+reCAPTCHA/Cloudflare errors retain longer holds. These normalized-error fallbacks
+are not measured Retry-After headers. Cached scheduling hints never extend them.
 
-The image uses libcurl's [size enforcement](https://curl.se/libcurl/c/CURLOPT_MAXFILESIZE_LARGE.html)
-plus bounded response buffers. Its startup tracker-list download is disabled;
-provider URLs are retained without that optional tracking-parameter rewrite.
+The anonymous Exa fallback admits at most 40 attempts per 24 hours, reserves its
+full bounded allowance, and retains original MCP bytes/accounting. Denials hold
+the endpoint for at least 24 hours, honoring longer Retry-After. It may discover a
+positive company site. Current directory proof may pair complete Exa and Brave
+captures, with matching query context and original earliest expiry; Exa never
+counts as DuckDuckGo. No quota reset, signup, or unbounded fallback is automatic.
 
 ## Evidence interpretation
 
-[evidence/extract.py](../src/bizdar/evidence/extract.py) converts retained HTML,
-text, JSON, and bounded PDF into versioned normalized text. PDF extraction runs
-in a bounded subprocess. Packets preserve text offsets, original artifact IDs,
-capture times, official-domain/language context, and missingness. Exact repeated
-text contributes one canonical observation while retaining repeated-capture
-provenance. Near-duplicate fact resolution is not implied by exact deduplication.
+[evidence/extract.py](../src/bizdar/evidence/extract.py) extracts bounded HTML,
+text, JSON, and PDF text with offsets, capture lineage, missingness, and hashes.
+Exact duplicate text contributes one observation while retaining provenance.
+HTML link/form/heading counts do not establish visual quality, accessibility,
+rendered visibility, or a broken user journey.
 
-HTML structure records source-level links, forms, fields, headings, images,
-metadata, and related counts. These observations do not establish visual quality,
-rendered visibility, accessibility conformance, or a failed user journey by
-themselves. Incomplete coverage triggers unknowns/abstention rather than a fabricated
-service need.
-
-Customer-path measurement and daily publication are described in
-[daily repair delivery](operations/continuous-research.md). Queue, artifact,
-and spending invariants are in [runtime contracts](runtime-contracts.md).
-
-Provider protection errors also update the durable shared host deadline. CAPTCHA
-responses hold that provider for at least one hour; rate-limit responses for
-15 minutes, and access-denied responses for 24 hours. Specific reCAPTCHA and
-Cloudflare CAPTCHA errors retain seven- and fifteen-day holds. These are
-conservative fallback delays from SearXNG's normalized errors, not measured
-Retry-After headers. The gate applies across processes before another reservation
-or query, including when every selected engine failed. Partial captures retain
-the full conservative charge and remain ineligible as website-absence evidence.
-Offline cache replay does not renew a provider cooldown.
+[Continuous research](operations/continuous-research.md) explains HTTP audits and
+qualification. [Runtime contracts](runtime-contracts.md) defines queue, artifact,
+and spending invariants; [local runtime](operations/local-runtime.md#limits-and-troubleshooting)
+describes operating limits.
