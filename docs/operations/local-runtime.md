@@ -55,8 +55,7 @@ Containers have no automatic Docker-start restart policy.
 
 ## Reuse an existing runtime
 
-The development checkout, private runtime, and verified model now share the
-single `bizdar` directory. From that directory:
+Use the existing checkout and private data rather than initializing another stack:
 
 ```sh
 uv run bizdar services status
@@ -123,8 +122,10 @@ artifacts remain usable. Paired `BIZDAR_STORAGE_MIN_FREE_BYTES` and
 
 The research engine checks available memory before new stages. Operations reports
 memory, swap, process RSS, disk, saved queue state, budgets, and expiry; failed
-telemetry is unknown rather than zero. Full producer memory/backlog admission,
-database-volume exhaustion protection, and adaptive concurrency remain incomplete.
+telemetry is unknown rather than zero. Research/audit tasks share RAM-aware bounded
+admission (see [parallel work](continuous-research.md#parallel-work-and-ram)).
+This is not an OS memory limit; full producer and database-volume pressure
+commissioning remains open.
 A filesystem precheck does not reserve space against other processes.
 
 CLI diagnostics withhold raw SQL/subprocess errors because they may contain
@@ -136,6 +137,6 @@ After tracked search-setting changes, review generated search settings before
 replacing only that generated file. Password rotation requires deliberate SQL
 and matching private-file updates.
 
-[Daily delivery](continuous-research.md), [database roles](../database.md), and
+[Continuous research](continuous-research.md), [database roles](../database.md), and
 [recovery](recovery.md) cover the related controls. Secrets and raw diagnostic
 outputs stay private.

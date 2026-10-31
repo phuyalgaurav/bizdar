@@ -113,4 +113,4 @@ Useful-business yield needs independently inspected current identities, service
 evidence, counterevidence, and distinct daily deliveries. Purchase calibration
 needs matured/censored real outreach and payment outcomes under a declared offer
 and policy. Saved-read latency, imports, and model confidence cannot substitute
-for those results. Current measured status is in [status.md](status.md).
+for those results. Measured results and the repeat protocol are in [benchmark.md](../benchmark.md).

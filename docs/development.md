@@ -77,18 +77,17 @@ Follow [local runtime](operations/local-runtime.md) for initial service setup.
 Convenience targets accept a separate existing runtime without copying secrets:
 
 ```sh
-make health RUNTIME_ROOT=../bizdar
-make serve RUNTIME_ROOT=../bizdar
-make daily-status RUNTIME_ROOT=../bizdar
-make model MODEL_DIR=../bizdar/models/k2-type-0.9b
+make health RUNTIME_ROOT=/path/to/existing/bizdar
+make serve RUNTIME_ROOT=/path/to/existing/bizdar
+make daily-status RUNTIME_ROOT=/path/to/existing/bizdar
+make model MODEL_DIR=/path/to/existing/bizdar/models/k2-type-0.9b
 ```
 
 The model command starts a foreground server; reuse an existing listener instead
 of launching a duplicate. `make migrate RUNTIME_ROOT=...` deliberately applies
 the current source's migrations and reprovisions bounded runtime roles.
 `services-up`/`services-stop` manage only that runtime's containers and preserve
-volumes. Older runtime checkouts with service definitions under `config/` remain
-supported; new checkouts use `infra/`. Private runtime paths remain unchanged.
+volumes. Service definitions live in `infra/`; private runtime state stays ignored.
 
 ## Changes and review
 
@@ -101,3 +100,12 @@ Run `make check`, then the relevant integration/model/live checks for the affect
 boundary. `uv build` produces both package formats; the wheel must include browser
 assets. A green unit suite does not prove real acquisition, model quality, recovery,
 or daily useful yield. Report skipped and untested boundaries explicitly.
+
+## Keep docs current
+
+Use `starter.md` for the system overview and the linked guides for boundary details.
+Update the relevant guide with behavior changes; avoid duplicate status snapshots
+and hardcoded test/migration counts. Record measured results in `benchmark.md`.
+Run `make check-docs` after moving or removing pages. The frozen API workload in
+`docs/evaluation/workbench-api-workload.md` is hashed by its acceptance test; change
+that protocol deliberately rather than treating it as disposable prose.

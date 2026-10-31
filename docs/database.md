@@ -5,8 +5,8 @@ rank publication, and sales history. Captured bytes and large immutable JSON
 documents live in the private content-addressed filesystem store. PostgreSQL rows
 retain their references and provenance. Valkey is only search cache.
 
-The source of truth is the append-only [migrations](../db/migrations) directory,
-currently `0001`–`0022`. Apply new migrations; never rewrite an applied file.
+The source of truth is the append-only [migrations](../db/migrations) directory.
+Apply new migrations; never rewrite an applied file.
 [database.py](../src/bizdar/platform/database.py) checks migration hashes.
 
 ## Data groups

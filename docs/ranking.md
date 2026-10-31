@@ -1,8 +1,19 @@
 # Ranking and qualification
 
-Bizdar currently has two explicit ordering policies. Neither is a calibrated
-purchase-probability model. The policies share evidence/current-state checks but
-their outputs have different meanings.
+Bizdar separates live evidence-review order, measured repair order, and saved
+model ranks. These share current evidence checks but answer different questions.
+None is a calibrated purchase-probability model.
+
+## Live evidence review order
+
+[ranking/reviews.py](../src/bizdar/ranking/reviews.py) orders already qualified
+findings under `website-review-priority-v1`: repeated customer-path failures,
+explicit missing website fields, unlaunched homepages, then search-only absence.
+Within repair findings it uses failed categories/endpoints; original proof expiry
+and stable IDs break remaining ties. It keeps one position per business and
+returns a content-hashed snapshot bound to the proof. It neither admits leads nor
+adds model scores. Unknown model assessments can still have a qualified finding
+in this separate review queue.
 
 ## Measured repair prospects
 
@@ -104,7 +115,7 @@ need separate labels and validation. Outcome modeling requires a declared offer,
 channel/contact policy, prediction horizon, and matured or correctly censored real
 sales outcomes. Operator-supplied low/base/high offer scenarios remain scenarios.
 
-There is no production payment-probability model, learned profit optimizer, or
-demonstrated improvement over Laya in the current code. Promote stronger ranking
-claims only after independent evidence labels, paired held-out comparisons, and
+There is no validated production payment-probability model or learned profit
+optimizer. Promote stronger ranking claims only after independent evidence labels,
+paired held-out comparisons, and
 prospective commercial checks described in [evaluation](evaluation.md).
