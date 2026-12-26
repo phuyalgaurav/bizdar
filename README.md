@@ -1,11 +1,25 @@
 # Bizdar
 
-Bizdar finds businesses with evidence of a website problem: a missing website,
-an unlaunched homepage, or repeatedly broken customer contact paths. It imports
-permitted public records, checks business identity, retains the evidence, and
-presents qualified findings in a local workbench. Research runs continuously.
+Bizdar checks public business records for evidence that a company needs a website or a repair. Each finding comes with the observations behind it so a reviewer can decide whether to act.
 
-**[Start here: what the app does, its architecture, and its stack](docs/starter.md).**
+A broken booking link is a good example. If the business still offers a working contact form, Bizdar holds the finding. To qualify automatically, all known customer action paths must repeatedly return 404 or 410, with no working or unchecked alternatives left.
+
+## Follow a record
+
+| Stage | What happens | Code |
+| --- | --- | --- |
+| Acquisition | Go workers schedule fetches and collect permitted source records. | [Frontier](internal/frontier) · [Fetch](internal/fetch) |
+| Identity | Python matches a record to a business and keeps the supporting observations. | [Mapping](src/bizdar/mapping) · [Evidence](src/bizdar/evidence) |
+| Qualification | Rules distinguish an unlaunched site, a missing site and broken customer paths. | [Decision criteria](docs/starter.md#what-counts-as-a-lead) |
+| Review | The workbench presents findings for human review and records decisions. | [Ranking](src/bizdar/ranking) · [Workbench](docs/operations/workbench.md) |
+
+PostgreSQL stores job state and evidence across runs. The [runtime contracts](docs/runtime-contracts.md) define how workers exchange data. The [recovery guide](docs/operations/recovery.md) covers interrupted work.
+
+## Measuring yield
+
+The two latest [recorded runs](benchmark.md#latest-runs) took 93.772 and 93.610 seconds. Each imported zero new businesses and produced zero first-time qualified leads. Eight historical reviews remained available in each run. They count as existing inventory.
+
+Those runs left the acquisition question open. Without new businesses or independently labeled examples, they provide no estimate of qualification accuracy. See the [evaluation protocol](docs/evaluation.md) for how those measures are separated.
 
 ## Develop
 
